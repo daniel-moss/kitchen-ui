@@ -53,12 +53,12 @@ export const equipmentCaption = (e: Equipment) =>
   `${e.serial !== "" ? `Serial: ${e.serial}` : "No Serial number"}${TEXT_SEPARATOR}${e.model !== "" ? `Model: ${e.model}` : "No Model number"}`;
 
 /**
- * How a piece is named in a SENTENCE — the activity logs join several with
- * commas, so the manufacturer goes in parentheses instead of the rows'
- * "Name  ·  Manufacturer" (Figma 24450-60498). Created equipment may have no
+ * How a piece is named in a SENTENCE — "Name  ·  Manufacturer", like its row,
+ * and the activity logs join several with commas (Figma 24450-60498; it used to
+ * put the manufacturer in parentheses). Created equipment may have no
  * manufacturer — then the name stands alone.
  */
-export const equipmentSentenceName = (e: Equipment) => (e.manufacturer !== "" ? `${e.name} (${e.manufacturer})` : e.name);
+export const equipmentSentenceName = (e: Equipment) => (e.manufacturer !== "" ? `${e.name}${TEXT_SEPARATOR}${e.manufacturer}` : e.name);
 
 /** Any of manufacturer / model number / serial number missing (node 27171-48494). */
 export const equipmentIncomplete = (e: Equipment) => e.manufacturer === "" || e.model === "" || e.serial === "";
