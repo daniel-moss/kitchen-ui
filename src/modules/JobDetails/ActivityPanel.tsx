@@ -359,7 +359,8 @@ export default function ActivityPanel({ mobile = false, billableSec, lifecycleSe
                 event.kind === "assignees" ||
                 event.kind === "createdFrom" ||
                 event.kind === "forms" ||
-                event.kind === "files" ? (
+                event.kind === "files" ||
+                event.kind === "charges" ? (
                 // The job's lifecycle (Figma 24512-62842) — the status glyph is
                 // the symbol, SOLID and in the status's own color, so the
                 // sentence names the status without one. A typed reason turns

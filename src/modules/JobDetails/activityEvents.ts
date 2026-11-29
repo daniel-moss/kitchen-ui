@@ -95,7 +95,10 @@ export interface ActivityEvent {
     // visibility / complete / save, all on the `clipboard-list` glyph.
     | "forms"
     // The "Files" module (Figma 24453-26236): add / remove / visibility.
-    | "files";
+    | "files"
+    // The Charges modules — labor rates, products, other charges, discounts
+    // (Figma 30697-33457 / 35987 / 36034 / 36081): add / remove / update.
+    | "charges";
   date: Date;
   user: User;
   /** Update events only — the changed fields, in form order. */

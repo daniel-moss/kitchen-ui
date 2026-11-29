@@ -85,6 +85,7 @@ import type { ChargesConceptNumber } from "./ChargesModule/ChargesConcept";
 import SummaryPanel from "./SummaryPanel";
 import TimesheetForm from "./TimesheetForm";
 import { FilesLog } from "./FilesModule";
+import { ChargeLog, ChargeLogProvider, useChargeLogWriter } from "./Charges/chargeLogs";
 import { FormsLog, JobFormsProvider, useFormsLogWriter, useRequiredFormsSync } from "./FormsModule";
 import { SignatureResult } from "./SignatureModule";
 import SessionForm, { Meridiem, SessionDraft } from "./SessionForm";
@@ -2304,6 +2305,31 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
       });
     }
   };
+  // The Charges modules' logs (Figma 30697-33457 / 35987 / 36034 / 36081):
+  // "added / removed / updated <noun> <name>", each type on its pricebook
+  // glyph. An update lists every field of the line (a record in a list).
+  const CHARGE_LOOK = {
+    labor: { noun: "labor rate", icon: semanticIcons.laborRate },
+    product: { noun: "product", icon: semanticIcons.product },
+    other: { noun: "other charge", icon: semanticIcons.other },
+    discount: { noun: "discount", icon: semanticIcons.discount },
+  } as const;
+  const logCharge = (log: ChargeLog) => {
+    const look = CHARGE_LOOK[log.kind];
+    const name = formatNameList([log.name]);
+    pushEvent({
+      kind: "charges",
+      jobStatus: {
+        ...moduleGlyph(look.icon),
+        text: ` ${log.action} ${look.noun} `,
+        ...(log.action === "removed" ? { strikeValue: name } : { value: name }),
+      },
+      changes: log.changes,
+    });
+  };
+  // Every Charges segment on the page — the Summary tab and the Hold job flow.
+  useChargeLogWriter(logCharge);
+
 
   // Work summary / Notes to dispatcher(s): one TextArea property each, so they
   // take the general update-log shape (Figma 24489-50029) — the same accordion
@@ -2974,8 +3000,9 @@ const JobForms = ({
     {/* Complete job — the 5-step flow (Equipment shares the live equipment list;
         the rest is a snapshot). Figma section 24106-16424. */}
     <CompleteJobForm
-      charges={s.charges}
-      chargesTotal={s.chargesSubtotal}
+      job={jobById(s.jobId)!}
+      laborRates={laborRates}
+      onAddLaborRate={onAddLaborRate}
       open={s.completeOpen}
       onClose={() => s.setCompleteOpen(false)}
       // Completing moves the job to "Completed" (stamping "Completed on"),
@@ -3687,11 +3714,13 @@ export default function JobDetails({ record, breakpoint = "auto", roundsTimeUp =
     <CurrentJobIdProvider id={record.id}>
       {/* The job's forms, shared by the Summary tab and the flows (FormsModule). Keyed like the shells. */}
       <JobFormsProvider key={record.id}>
+      <ChargeLogProvider>
         {isDesktop ? (
           <DesktopShell key={record.id} roundsTimeUp={roundsTimeUp} record={record} onBack={onBack} onOpenJob={onOpenJob} onAddLaborRate={onAddLaborRate} laborRates={laborRates} isPublicView={isPublicView} companyHasLogo={companyHasLogo} chargesConcept={chargesConcept} chargesTest={chargesTest} />
         ) : (
           <MobileShell key={record.id} roundsTimeUp={roundsTimeUp} record={record} onBack={onBack} onOpenJob={onOpenJob} onAddLaborRate={onAddLaborRate} laborRates={laborRates} isPublicView={isPublicView} companyHasLogo={companyHasLogo} chargesConcept={chargesConcept} chargesTest={chargesTest} />
         )}
+      </ChargeLogProvider>
       </JobFormsProvider>
     </CurrentJobIdProvider>
   );

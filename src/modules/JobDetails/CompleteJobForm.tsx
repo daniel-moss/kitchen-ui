@@ -1,12 +1,9 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import Avatar from "../../components/Avatar/Avatar";
 import Button from "../../components/Button/Button";
-import Counter from "../../components/Counter/Counter";
 import Dialog from "../../components/Dialog/Dialog";
 import { Divider } from "../../components/Divider/Divider";
 import DisplayModule from "../../components/DisplayModule/DisplayModule";
-import EmptyState from "../../components/EmptyState/EmptyState";
 import SelectField from "../../components/Fields/SelectField/SelectField";
 import TextArea from "../../components/Fields/TextArea/TextArea";
 import TextField from "../../components/Fields/TextField/TextField";
@@ -19,7 +16,6 @@ import LinkButton from "../../components/LinkButton/LinkButton";
 import ListItem from "../../components/ListItem/ListItem";
 import ItemGroup from "../../components/ItemGroup/ItemGroup";
 import ListItemSlotIcon from "../../components/ListItem/ListItemSlotIcon";
-import ItemTextBlock from "../../components/ItemText/ItemText/ItemTextBlock";
 import MenuItem from "../../components/Menu/MenuItem";
 import PopoverFooter from "../../components/Popover/PopoverFooter";
 import Prompt from "../../components/Prompt/Prompt";
@@ -35,7 +31,8 @@ import HoverTooltip from "../../components/Tooltip/HoverTooltip";
 import ValueDisplay from "../../components/ValueDisplay/ValueDisplay";
 import ValueDisplayGroup from "../../components/ValueDisplay/ValueDisplayGroup";
 import { COMPANY, warrantyCoverageOf } from "../../data/db";
-import type { ChargeGroup } from "../../data/db";
+import type { Job, LaborItem } from "../../data/db";
+import ChargesSegment from "./Charges/ChargesSegment";
 import { formatLongDate } from "../EquipmentPanel/equipmentData";
 import { COVERAGE } from "../EquipmentPanel/modules/GeneralDetailsModule";
 import FormsModule, { FormAvatar, FormSummary } from "./FormsModule";
@@ -169,88 +166,13 @@ export function EquipmentDetailModule({
   );
 }
 
-// One charges group as its own DisplayModule (Figma 24395-36688): header (label
-// + Counter + plus) over the line items. NO group-total footer — the 2026-08-07
-// node dropped it; only the Job subtotal below the modules remains. Rows are
-// clickable (noop) and draggable — drag only when the group has more than one
-// row (Daniel; a single row has nothing to reorder).
-function ChargeModule({ group }: { group: ChargeGroup }) {
-  const [items, setItems] = useState(group.items);
-  const draggable = items.length > 1;
-  const reorder = (from: number, to: number) =>
-    setItems((prev) => {
-      const next = [...prev];
-      const [moved] = next.splice(from, 1);
-      next.splice(to, 0, moved);
-      return next;
-    });
-
-  return (
-    <DisplayModule
-      title={group.label}
-      titleSlotRight={<Counter value={items.length} />}
-      slotRight={
-        <HoverTooltip text={`Add ${group.label.toLowerCase()} charge`}>
-          <IconButton icon="plus" variant="ghost" size="md" aria-label={`Add ${group.label.toLowerCase()} charge`} onClick={noop} />
-        </HoverTooltip>
-      }
-      content={
-        <div className={styles.chargeBody}>
-          <ItemGroup onReorder={draggable ? reorder : undefined}>
-            {items.map((it) => {
-              const common = {
-                variant: "titleCaption" as const,
-                title: it.title,
-                caption: it.caption,
-                captionLines: 1 as const,
-                avatar: <Avatar shape="square" content="icon" icon={group.icon} size="xl" />,
-                right: <ItemTextBlock align="right" variant="titleCaption" title={it.total} caption={it.unit} />,
-                slotRight: <IconButton icon="ellipsis" variant="ghost" size="md" aria-label="More actions" onClick={noop} />,
-                isClickable: true as const,
-                onClick: noop,
-              };
-              return draggable ? <ListItem key={it.id} {...common} isDraggable /> : <ListItem key={it.id} {...common} />;
-            })}
-          </ItemGroup>
-        </div>
-      }
-    />
-  );
-}
-
-// One charges group on the SIGNATURE step: the same rows, read-only — no plus,
-// no ⋯, no drag; the row opens the charge (noop) and shows an angle-right
-// (Figma 24395-37211).
-const ChargeSummaryModule = ({ group }: { group: ChargeGroup }) => (
-  <DisplayModule
-    title={group.label}
-    content={
-      <div className={styles.chargeBody}>
-        <ItemGroup>
-          {group.items.map((it) => (
-            <ListItem
-              key={it.id}
-              variant="titleCaption"
-              title={it.title}
-              caption={it.caption}
-              captionLines={1}
-              avatar={<Avatar shape="square" content="icon" icon={group.icon} size="xl" />}
-              right={<ItemTextBlock align="right" variant="titleCaption" title={it.total} caption={it.unit} />}
-              slotRight={<ListItemSlotIcon icon="angle-right" />}
-              isClickable
-              onClick={noop}
-            />
-          ))}
-        </ItemGroup>
-      </div>
-    }
-  />
-);
 
 interface CompleteJobFormProps {
-  /** The job's charges and their total — the review step lists them. */
-  charges: ChargeGroup[];
-  chargesTotal: string;
+  /** The job — its saved charge lines, for the Charges step and the recap. */
+  job: Job;
+  /** The pricebook labor rates and the "New labor rate" action, as on the Charges tab. */
+  laborRates?: LaborItem[];
+  onAddLaborRate?: () => void;
   open: boolean;
   onClose: () => void;
   /**
@@ -289,7 +211,7 @@ interface CompleteJobFormProps {
   mobile?: boolean;
 }
 
-export default function CompleteJobForm({ charges, chargesTotal, open, onClose, onCompleted, onTextsSave, equipmentIds, onEquipmentIdsChange, equipmentPool, jobFacts, mobile = false }: CompleteJobFormProps) {
+export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open, onClose, onCompleted, onTextsSave, equipmentIds, onEquipmentIdsChange, equipmentPool, jobFacts, mobile = false }: CompleteJobFormProps) {
   const [step, setStep] = useState(0);
   // The job's own texts — the Summary step edits the same Work summary and
   // Notes to dispatcher(s) the Tech work tab shows.
@@ -507,31 +429,13 @@ export default function CompleteJobForm({ charges, chargesTotal, open, onClose, 
           </FormModuleGroup>
         )}
 
-        {/* Step 4 — Charges: one DisplayModule per group + Discounts, then the
-            Job subtotal. The groups carry NO total row of their own any more
-            (Figma 24429-51526, 2026-08-07). */}
+        {/* Step 4 — Charges: the Charges tab's segment on the job's SAVED
+            lines, without Profitability — the same step as the Hold job flow
+            (Daniel, 2026-11-29), so adding / editing / removing a line logs
+            like the tab. */}
         {current === "Charges" && (
           <FormModule title="Charges" caption="Add labor rates, products, and any other charges or discounts">
-            <div className={styles.stack}>
-              {charges.map((g) => (
-                <ChargeModule key={g.key} group={g} />
-              ))}
-              {/* Discounts — no discounts yet (empty state). */}
-              <DisplayModule
-                title="Discounts"
-                slotRight={
-                  <HoverTooltip text="Add discount">
-                    <IconButton icon="plus" variant="ghost" size="md" aria-label="Add discount" onClick={noop} />
-                  </HoverTooltip>
-                }
-                content={<EmptyState caption="No discounts here yet" />}
-              />
-              {/* Job subtotal — the sum of the groups, less discounts. */}
-              <div className={styles.jobSubtotal}>
-                <span className={styles.jobSubtotalLabel}>Job subtotal</span>
-                <span className={styles.jobSubtotalValue}>{chargesTotal}</span>
-              </div>
-            </div>
+            <ChargesSegment job={job} mobile={mobile} laborRates={laborRates} onAddLaborRate={onAddLaborRate} showProfitability={false} />
           </FormModule>
         )}
 
@@ -615,14 +519,9 @@ export default function CompleteJobForm({ charges, chargesTotal, open, onClose, 
                   />
                 )}
 
-                {charges.map((g) => (
-                  <ChargeSummaryModule key={g.key} group={g} />
-                ))}
-              </div>
-
-              <div className={styles.jobSubtotal}>
-                <span className={styles.jobSubtotalLabel}>Subtotal</span>
-                <span className={styles.jobSubtotalValue}>{chargesTotal}</span>
+                {/* The charges as they are NOW — the segment read-only, so an
+                    edit in the Charges step shows here too. */}
+                <ChargesSegment job={job} mobile={mobile} readOnly showProfitability={false} />
               </div>
             </div>
 

@@ -59,12 +59,13 @@ import NewOtherChargeForm from "../../OtherCharge/NewOtherChargeForm/NewOtherCha
 import OtherChargeSelectList from "../../OtherCharge/OtherChargeSelectList/OtherChargeSelectList";
 import OtherChargePanel from "../../OtherCharge/SidePanel/OtherChargePanel";
 import { LOCATION_TYPE_ICON, locationTitle } from "../../Product/NewProductForm/InventoryLevelsField";
+import { diffChargeLine, equipmentNamer, useChargeLog } from "./chargeLogs";
 import NewProductForm from "../../Product/NewProductForm/NewProductForm";
 import ProductSelectList from "../../Product/ProductSelectList/ProductSelectList";
 import ProductPanel from "../../Product/SidePanel/ProductPanel";
 import { useAnchoredMenu } from "../../shared/anchoredMenu";
 
-import { LineEquipment, LineEquipmentProvider } from "./lineEquipment";
+import { LineEquipment, LineEquipmentProvider, useLineEquipment } from "./lineEquipment";
 import { noop } from "../shared";
 
 import {
@@ -528,11 +529,24 @@ function ChargesSegmentBody({
   const setList = (kind: Kind, update: (list: Charge[]) => Charge[]) =>
     setLines((current) => ({ ...current, [LIST_OF[kind]]: update(current[LIST_OF[kind]]) }));
 
+  // The activity log (Figma 30697-33457 / 35987 / 36034 / 36081): every add,
+  // edit and delete, through the job page's writer.
+  const log = useChargeLog();
+  const nameEquipment = equipmentNamer(useLineEquipment(job).equipment);
+
   /** "Add" puts a new line at the end; "Save" puts the edited one back in its place. */
-  const commit = (kind: Kind, title: string, patch: Partial<Charge>) =>
+  const commit = (kind: Kind, title: string, patch: Partial<Charge>) => {
+    const before = form?.chargeId == null ? undefined : lines[LIST_OF[kind]].find((charge) => charge.id === form.chargeId);
     setList(kind, (list) =>
       form?.chargeId == null ? [...list, newCharge(title, patch)] : list.map((charge) => (charge.id === form.chargeId ? { ...charge, ...patch } : charge)),
     );
+    if (before == null) {
+      log({ action: "added", kind, name: title });
+    } else {
+      const changes = diffChargeLine(kind, before, { ...before, ...patch }, nameEquipment);
+      if (changes.length > 0) log({ action: "updated", kind, name: before.title, changes });
+    }
+  };
   const editing = <T,>(list: Charge[], pick: (charge: Charge) => T | undefined) =>
     form?.chargeId == null ? null : (pick(list.find((charge) => charge.id === form.chargeId)!) ?? null);
 
@@ -558,6 +572,7 @@ function ChargesSegmentBody({
     // Re-order mode has nothing left to order once one line remains.
     if (lines[LIST_OF[kind]].length <= 2 && reorderKind === kind) setReorderKind(null);
     setList(kind, (list) => list.filter((row) => row.id !== charge.id));
+    log({ action: "removed", kind, name: charge.title });
     const noun = NOUN[kind];
     toast({ type: "success", title: `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted` });
   };
