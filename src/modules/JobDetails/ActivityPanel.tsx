@@ -13,7 +13,7 @@ import { Icon } from "../../components/Icon/Icon";
 
 import roopairsAvatar from "../../assets/roopairs-avatar.jpg";
 
-import { ActivityEvent, ValueIcon } from "./activityEvents";
+import { ActivityEvent, FieldChange, ValueIcon } from "./activityEvents";
 import ActivityUpdateLog, { FieldSubLog, glyph, PeopleValue, PersonValue } from "./ActivityUpdateLog";
 // The Activity tab renders CONCEPT 1 of the Job lifecycle module; the other
 // four live beside it in ./JobLifecycleModule/ and take the same props, so
@@ -93,6 +93,11 @@ const LabelsText = ({ event }: { event: ActivityEvent }) => {
     </>
   );
 };
+
+// The sub-logs a log lists. A field that was empty and stays empty is left out
+// — it says nothing about the change (DS doc "Sub-logs", Daniel 2026-11-29).
+const shownFields = (changes?: FieldChange[]) =>
+  (changes ?? []).filter((c) => !(c.unchanged && c.newValue === "" && (c.newPeople ?? []).length === 0));
 
 // The system's user id — "Roopairs" acts when nobody did (seedActivity).
 const SYSTEM_ID = -1;
@@ -320,7 +325,7 @@ export default function ActivityPanel({ mobile = false, billableSec, lifecycleSe
                   }
                   date={event.date}
                 >
-                  {(event.changes ?? []).map((change) => (
+                  {shownFields(event.changes).map((change) => (
                     <FieldSubLog key={change.label} change={change} />
                   ))}
                 </ActivityLogItem>
@@ -381,7 +386,7 @@ export default function ActivityPanel({ mobile = false, billableSec, lifecycleSe
                       and open an empty accordion. */}
                   {event.changes != null || event.jobStatus?.reason ? (
                     <>
-                      {event.changes?.map((change) => (
+                      {shownFields(event.changes).map((change) => (
                         <FieldSubLog key={change.label} change={change} />
                       ))}
                       {event.jobStatus?.reason ? (
