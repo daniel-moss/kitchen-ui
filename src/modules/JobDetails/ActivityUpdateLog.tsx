@@ -1,9 +1,11 @@
 import { Fragment, ReactNode } from "react";
 
+import ActivityLogRemoved from "../../components/ActivityLog/ActivityLogRemoved";
 import ActivityLogSubItem from "../../components/ActivityLog/ActivityLogSubItem";
 import ActivityLogUpdate from "../../components/ActivityLog/ActivityLogUpdate";
 import { ActivityLogFieldChange } from "../../components/ActivityLog/ActivityLogUpdate.types";
 import ActivityLogValue from "../../components/ActivityLog/ActivityLogValue";
+import AvatarClient from "../../components/Avatar/AvatarClient";
 import AvatarUser from "../../components/Avatar/AvatarUser";
 import { Icon } from "../../components/Icon/Icon";
 
@@ -19,9 +21,13 @@ import { FieldChange, LogPerson, ValueIcon } from "./activityEvents";
 export const glyph = (icon?: ValueIcon) =>
   icon == null ? undefined : <Icon icon={icon.icon} pack={icon.pack} size={14} container="fixedHeight" />;
 
-/** A person as a log value: their xxs avatar, then their name. */
-export const PersonValue = ({ name, avatar, isLeading = false }: { name: string; avatar: string; isLeading?: boolean }) => (
-  <ActivityLogValue icon={<AvatarUser size="xxs" imageSrc={avatar} />} isWhole isLeading={isLeading}>
+/** A person (or a client) as a log value: their xxs avatar, then their name. */
+export const PersonValue = ({ name, avatar, clientType, isLeading = false }: { name: string; avatar: string; clientType?: "business" | "individual"; isLeading?: boolean }) => (
+  <ActivityLogValue
+    icon={clientType != null ? <AvatarClient size="xxs" type={clientType} /> : <AvatarUser size="xxs" imageSrc={avatar} />}
+    isWhole
+    isLeading={isLeading}
+  >
     {name}
   </ActivityLogValue>
 );
@@ -36,7 +42,7 @@ export const PeopleValue = ({ people, isLeading = false }: { people: LogPerson[]
     {people.map((p, index) => (
       <Fragment key={p.name}>
         {index > 0 && ","}
-        <PersonValue name={p.name} avatar={p.avatar} isLeading={isLeading && index === 0} />
+        <PersonValue name={p.name} avatar={p.avatar} clientType={p.clientType} isLeading={isLeading && index === 0} />
       </Fragment>
     ))}
   </>
@@ -50,6 +56,9 @@ export const PeopleValue = ({ people, isLeading = false }: { people: LogPerson[]
 export const FieldSubLog = ({ change }: { change: FieldChange }) => {
   const people = (list: LogPerson[] | undefined, isLeading: boolean) =>
     list != null && list.length > 0 ? <PeopleValue people={list} isLeading={isLeading} /> : undefined;
+  if (change.removedOnly) {
+    return <ActivityLogSubItem title={change.label} caption={<ActivityLogRemoved>{change.oldValue}</ActivityLogRemoved>} />;
+  }
   return (
     <ActivityLogSubItem
       title={change.label}

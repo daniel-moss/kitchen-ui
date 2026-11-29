@@ -129,7 +129,10 @@ interface DetailsPanelProps {
   convertedInto?: ConvertedObject[];
   /** The job's service location (owned by the shell — it clears the equipment on change). */
   location: JobLocation;
-  onLocationChange: (next: JobLocation) => void;
+  /** A location change would remove required forms (the prompt lists "Forms"). */
+  hasLocationForms?: boolean;
+  /** `cleared` = the job contacts the change removes, for the activity log. */
+  onLocationChange: (next: JobLocation, cleared: { reporter: JobContact | null; supervisor: JobContact | null }) => void;
   /** The location pool (shell state — the New-location form appends to it). */
   locations: JobLocation[];
   onAddLocation: (next: JobLocation) => void;
@@ -409,7 +412,7 @@ const LABEL_POOL: string[] = JOB_LABELS.map((label) => label.name);
 
 // ---- the panel ---------------------------------------------------------------
 
-export default function DetailsPanel({ mobile = false, scheduling, onSchedulingChange, onReschedule, assignees, onAssigneesChange, assigneeStats, job, locked = false, isPublicView = false, companyHasLogo = true, recallTo = null, location, onLocationChange, locations, onAddLocation, equipmentCount, jobProperties, onJobPropertiesChange, jobSources, onCreateJobSource, lastModified, onJobChange, onContactChange, onLabelsChange, billing, onBillingChange, onOpenJob, convertedInto = [] }: DetailsPanelProps) {
+export default function DetailsPanel({ mobile = false, scheduling, onSchedulingChange, onReschedule, assignees, onAssigneesChange, assigneeStats, job, locked = false, isPublicView = false, companyHasLogo = true, recallTo = null, location, onLocationChange, hasLocationForms = false, locations, onAddLocation, equipmentCount, jobProperties, onJobPropertiesChange, jobSources, onCreateJobSource, lastModified, onJobChange, onContactChange, onLabelsChange, billing, onBillingChange, onOpenJob, convertedInto = [] }: DetailsPanelProps) {
   // ---- job contacts ----
   const [reporter, setReporter] = useState<JobContact | null>(INITIAL_REPORTER);
   const [supervisor, setSupervisor] = useState<JobContact | null>(INITIAL_SUPERVISOR);
@@ -573,17 +576,20 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
   const receivedByUser = users.find((u) => u.id === jobProperties.receivedBy);
 
   // What a location change would clear — the prompt lists only what exists.
+  // What a location change touches, in the log's order (Figma 24374-22698).
+  // Billing intention is reset, not cleared — hence "Will be updated".
   const clearing = [
-    ...(equipmentCount > 0 ? ["Equipment"] : []),
+    ...(billing.intention !== "inheritLocation" ? ["Billing intention"] : []),
     ...(reporter != null ? ["Job reporter"] : []),
     ...(supervisor != null ? ["Site supervisor"] : []),
+    ...(equipmentCount > 0 ? ["Equipment"] : []),
+    ...(hasLocationForms ? ["Forms"] : []),
   ];
 
   const applyLocation = (next: JobLocation) => {
-    // The shell clears the equipment AND resets the billing intention — the
-    // latter silently on purpose: the prompt does not mention billing
-    // (Daniel, 2026-07-28), so it must not write an activity log either.
-    onLocationChange(next);
+    // The shell clears the equipment, resets the billing intention and writes
+    // the "updated Service location" log, which lists these contacts too.
+    onLocationChange(next, { reporter, supervisor });
     setReporter(null);
     setSupervisor(null);
     setPendingLocation(null);
@@ -1422,7 +1428,7 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
         body={
           <div className={styles.clearPrompt}>
             <p>Changing the location will clear data that belongs to the current location.</p>
-            <p>Will be cleared</p>
+            <p>Will be updated</p>
             <ul>
               {clearing.map((item) => (
                 <li key={item}>{item}</li>

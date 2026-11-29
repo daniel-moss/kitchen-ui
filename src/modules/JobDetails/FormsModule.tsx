@@ -564,23 +564,36 @@ export function useRequiredFormsSync() {
       if (from != null) removeRequired(shared, `service:${from.id}`, from.name);
       addRequired(shared, requiredFormsFor(toId, []), (label) => label);
     },
+    /**
+     * Brings / takes the forms each piece of equipment requires. `silent`
+     * skips the removal logs — the caller names the forms in its own log (a
+     * location change, Figma 30697-49710). Returns the removed forms' names.
+     */
     equipment: (
       added: { id: string; label: string; logLabel: string; category?: string }[],
       removed: { id: string; logLabel: string }[],
-    ) => {
-      if (shared == null) return;
-      for (const piece of removed) removeRequired(shared, `equipment:${piece.id}`, piece.logLabel);
+      { silent = false }: { silent?: boolean } = {},
+    ): string[] => {
+      if (shared == null) return [];
+      const names = removed.flatMap((piece) => removeRequired(shared, `equipment:${piece.id}`, piece.logLabel, silent));
       for (const piece of added) addRequired(shared, requiredFormsFor(undefined, [piece]), () => piece.logLabel);
+      return names;
     },
+    /** The forms that removing these equipment pieces would take along. */
+    leavingWith: (equipmentIds: string[]): string[] =>
+      shared == null ? [] : equipmentIds.flatMap((id) => leavingForms(shared, `equipment:${id}`).map((f) => f.name)),
   };
 }
 
-function removeRequired(data: JobFormsData, by: string, logLabel: string) {
-  // A required form leaves only while it holds no saved data.
-  const leaving = data.forms.filter((f) => f.requiredBy === by && isRequiredState(f));
-  if (leaving.length === 0) return;
+// A required form leaves only while it holds no saved data.
+const leavingForms = (data: JobFormsData, by: string) => data.forms.filter((f) => f.requiredBy === by && isRequiredState(f));
+
+function removeRequired(data: JobFormsData, by: string, logLabel: string, silent = false): string[] {
+  const leaving = leavingForms(data, by);
+  if (leaving.length === 0) return [];
   data.setForms((prev) => prev.filter((f) => !leaving.some((l) => l.id === f.id)));
-  data.logRef.current?.({ kind: "requiredRemoved", names: leaving.map((f) => f.name), requiredFor: logLabel });
+  if (!silent) data.logRef.current?.({ kind: "requiredRemoved", names: leaving.map((f) => f.name), requiredFor: logLabel });
+  return leaving.map((f) => f.name);
 }
 
 function addRequired(data: JobFormsData, rows: ReturnType<typeof requiredFormsFor>, logLabelOf: (label: string) => string) {

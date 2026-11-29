@@ -7,6 +7,7 @@ import { joinWithSeparator } from "../../../utils/textSeparator";
 import { locationTitle } from "../../Product/NewProductForm/InventoryLevelsField";
 
 import type { FieldChange } from "../activityEvents";
+import { formatFullDate } from "../SchedulingForm";
 import { formatAmount, negative, serviceDates, subtypeName } from "./lineDisplay";
 
 // The Charges modules' activity logs (Figma "Labor Rates" 30697-33457,
@@ -37,7 +38,8 @@ function fieldsOf(kind: ChargeKind, charge: Charge, equipmentName: EquipmentName
     const labor = charge.labor!;
     const hourly = labor.type === "hourly";
     const perHour = (n: number) => (hourly ? `${formatAmount(n)}/hr` : formatAmount(n));
-    const dates = serviceDates(labor);
+    // The log spells the day out in full, like the other log dates.
+    const dates = serviceDates(labor, (iso) => formatFullDate(new Date(iso)));
     return [
       { label: "Subtype", value: subtypeName(LABOR_SUBTYPES, labor.subtypeId) ?? "" },
       { label: dates.plural ? "Service dates" : "Service date", value: dates.text ?? "" },

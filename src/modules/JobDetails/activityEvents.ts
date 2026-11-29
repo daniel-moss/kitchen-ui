@@ -1,4 +1,5 @@
 import { IconPack } from "../../components/Icon/Icon.types";
+import { CLIENTS as DB_CLIENTS } from "../../data/db";
 import { User, users } from "../../data/users";
 import { Billing, BILLING_INTENTION_LABELS, billingClientName } from "./BillingForm";
 import { JobProperties, MODULE_DATE } from "./JobPropertiesForm";
@@ -25,7 +26,16 @@ export interface ValueIcon {
 export interface LogPerson {
   name: string;
   avatar: string;
+  /** A client, not a person — the value gets the client avatar of this type. */
+  clientType?: "business" | "individual";
 }
+
+/** A client as a log value (its avatar follows the client's type); none for "". */
+export const clientValue = (name: string): LogPerson[] | undefined => {
+  if (name === "") return undefined;
+  const client = DB_CLIENTS.find((row) => row.name === name);
+  return [{ name, avatar: "", clientType: client?.clientType === "Individual" ? "individual" : "business" }];
+};
 
 /** One changed field inside an update event. */
 export interface FieldChange {
@@ -53,6 +63,9 @@ export interface FieldChange {
    * "Sub-logs"). `newValue` / `newPeople` carry that value.
    */
   unchanged?: boolean;
+  /** Only removed, nothing replaces it (a location change's Forms): the old
+   *  value struck through, with no arrow (Figma 30697-49710). */
+  removedOnly?: boolean;
 }
 
 const TYPE_ICON = (value: string): ValueIcon =>
@@ -71,6 +84,8 @@ export interface ActivityEvent {
     | "equipment"
     | "contact"
     | "labels"
+    // The Service location change (Figma 30697-49710) and what it cleared.
+    | "location"
     // Time-tracking events (Figma 24453-26325): the tech's check-in / check-out
     // and status switches, plus the three time-session edits.
     | "checkin"
@@ -373,7 +388,8 @@ export function diffBilling(before: Billing, after: Billing): FieldChange[] {
   const fromClient = before.intention === "differentClient" ? billingClientName(before.clientId) : "";
   const toClient = after.intention === "differentClient" ? billingClientName(after.clientId) : "";
   if (fromClient !== toClient) {
-    changes.push({ label: "Billing client", oldValue: fromClient, newValue: toClient });
+    // A client value carries the client avatar (Daniel, 2026-11-29).
+    changes.push({ label: "Billing client", oldValue: fromClient, newValue: toClient, oldPeople: clientValue(fromClient), newPeople: clientValue(toClient) });
   }
 
   return changes;

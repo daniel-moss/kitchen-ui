@@ -322,9 +322,24 @@ export function seedActivity(job: Job): ActivityEvent[] {
       });
       return;
     }
+    // The signature is taken in the Complete flow just before the job
+    // completes, so its log comes first (Figma "Job Actions" 24592-40478).
+    const signature = t.status === "completed" ? seedSignature(job) : undefined;
+    if (signature != null) {
+      events.push({
+        ...base,
+        date: new Date(at.getTime() - 60_000),
+        kind: "jobStatus",
+        jobStatus:
+          signature.state === "collected"
+            ? { icon: "signature", color: "", text: " collected the signature" }
+            : { icon: "signature", color: "", text: " skipped the signature", reason: signature.skipReason, reasonTitle: "Skip reason" },
+      });
+    }
     events.push({ ...base, kind: "jobStatus", jobStatus: { ...(GLYPH[t.status] ?? GLYPH.draft), ...sentence(t.status, t.note) } });
   });
-  return events;
+  // Ids follow the final order (a signature log adds an event).
+  return events.map((event, index) => ({ ...event, id: index + 1 }));
 }
 
 // ---- the lifecycle breakdown -----------------------------------------------

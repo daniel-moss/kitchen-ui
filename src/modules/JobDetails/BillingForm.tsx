@@ -167,7 +167,7 @@ export default function BillingForm({ open, onClose, initial, onSave, mobile = f
     // preventDefault keeps clicks inside the picker from re-toggling the radio
     // (the whole RadioItem is a <label>).
     <div className={styles.clientPicker} onClick={(e) => e.preventDefault()}>
-      <Input label="Default billing client">
+      <Input label="Billing client">
         <SelectField
           value={selectedClient?.name}
           isValid={!clientError}
@@ -230,7 +230,7 @@ export default function BillingForm({ open, onClose, initial, onSave, mobile = f
       <SelectPopoverList
         pop={clientPop}
         mobile={mobile}
-        title="Default billing client"
+        title="Billing client"
         searchable
         searchPlaceholder="Client..."
         footer={

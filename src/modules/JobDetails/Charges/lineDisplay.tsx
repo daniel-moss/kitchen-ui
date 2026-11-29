@@ -36,11 +36,13 @@ export const laborAmount = (labor: LaborLine) => (labor.type === "hourly" ? roun
  * "Jan 1, 2027" for one day; a range carries the year on BOTH dates,
  * "Jan 1, 2027 -> Jan 2, 2027" (Figma 29380-43083, Daniel 2026-11-13).
  */
-export function serviceDates(labor: LaborLine): { plural: boolean; text?: string } {
+/** `format` = how one day reads: the module's short date by default; the
+ *  activity log passes the full date (Daniel, 2026-11-29). */
+export function serviceDates(labor: LaborLine, format: (iso: string) => string = formatDay): { plural: boolean; text?: string } {
   const { serviceStart: start, serviceEnd: end } = labor;
   if (start == null) return { plural: false };
-  if (end == null || sameDay(start, end)) return { plural: false, text: formatDay(start) };
-  return { plural: true, text: `${formatDay(start)} -> ${formatDay(end)}` };
+  if (end == null || sameDay(start, end)) return { plural: false, text: format(start) };
+  return { plural: true, text: `${format(start)} -> ${format(end)}` };
 }
 
 /**

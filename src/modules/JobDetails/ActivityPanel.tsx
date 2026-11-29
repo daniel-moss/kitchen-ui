@@ -371,6 +371,7 @@ export default function ActivityPanel({ mobile = false, billableSec, lifecycleSe
               ) : event.kind === "jobStatus" ||
                 event.kind === "scheduling" ||
                 event.kind === "assignees" ||
+                event.kind === "location" ||
                 event.kind === "createdFrom" ||
                 event.kind === "forms" ||
                 event.kind === "files" ||

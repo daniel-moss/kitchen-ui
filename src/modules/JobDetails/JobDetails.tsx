@@ -3,6 +3,7 @@ import { MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, u
 import clsx from "clsx";
 
 import { formatNameList } from "../../components/ActivityLog/fieldList";
+import { joinWithSeparator } from "../../utils/textSeparator";
 import Avatar from "../../components/Avatar/Avatar";
 import AvatarWarning from "../../components/Avatar/AvatarWarning";
 import ItemText from "../../components/ItemText/ItemText/ItemText";
@@ -47,6 +48,7 @@ import Dialog from "../../components/Dialog/Dialog";
 import ActivityPanel from "./ActivityPanel";
 import {
   ActivityEvent,
+  clientValue,
   diffBilling,
   diffEquipment,
   diffJobProperties,
@@ -1583,14 +1585,38 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // the equipment (equipment belongs to a location); the Details panel clears
   // its own contacts + billing in the same confirm.
   const [location, setLocation] = useState<JobLocation>(() => seedLocation(record));
-  const changeLocation = (next: JobLocation) => {
+  // "updated Service location" (Figma 30697-49710): ONE log naming the new
+  // client + location and everything the change touched, in this order:
+  // Client (shown even when it stays — unchanged value), Location, Billing
+  // intention (only when it changed), Job reporter / Site supervisor /
+  // Equipment (only when they were set), Forms (only when the removed
+  // equipment took required forms along — named here, not in their own log).
+  const changeLocation = (next: JobLocation, cleared: { reporter: JobContact | null; supervisor: JobContact | null }) => {
+    const contact = (label: string, person: JobContact | null): FieldChange[] =>
+      person == null ? [] : [{ label, oldValue: person.name, newValue: "", oldPeople: [{ name: person.name, avatar: person.avatar ?? "" }] }];
+    const pieces = equipmentIds.flatMap((id) => {
+      const e = equipmentPool.find((row) => row.id === id);
+      return e == null ? [] : [e];
+    });
+    const resetBilling: Billing = { intention: "inheritLocation", clientId: null };
     setLocation(next);
     setEquipmentIds([]);
-    // Billing falls back to the default intention — set directly, NOT through
-    // changeBilling: the change-location prompt does not mention billing, so
-    // it must not write a "Billing intention" activity log either.
-    setBilling({ intention: "inheritLocation", clientId: null });
+    setBilling(resetBilling);
+    const forms = requiredForms.equipment([], pieces.map((e) => ({ id: e.id, logLabel: equipmentSentenceName(e) })), { silent: true });
+    const changes: FieldChange[] = [
+      next.client === location.client
+        ? { label: "Client", oldValue: next.client, newValue: next.client, newPeople: clientValue(next.client), unchanged: true }
+        : { label: "Client", oldValue: location.client, newValue: next.client, oldPeople: clientValue(location.client), newPeople: clientValue(next.client) },
+      { label: "Location", oldValue: joinWithSeparator(location.name, location.address), newValue: joinWithSeparator(next.name, next.address) },
+      ...diffBilling(billing, resetBilling),
+      ...contact("Job reporter", cleared.reporter),
+      ...contact("Site supervisor", cleared.supervisor),
+      ...(pieces.length > 0 ? [{ label: "Equipment", oldValue: formatNameList(pieces.map(equipmentSentenceName)), newValue: "" }] : []),
+      ...(forms.length > 0 ? [{ label: "Forms", oldValue: formatNameList(forms), newValue: "", removedOnly: true }] : []),
+    ];
+    pushEvent({ kind: "location", jobStatus: { ...moduleGlyph("location-dot"), text: " updated ", value: "Service location" }, changes });
   };
+
   // The location pool is state too — the New-location form appends to it.
   const [locations, setLocations] = useState<JobLocation[]>(LOCATIONS);
   const addLocation = (next: JobLocation) => setLocations((prev) => [...prev, next]);
@@ -2172,6 +2198,13 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
       completedAt: formatStatusTimestamp(new Date()),
     }));
     setSignature(result);
+    // The signature is taken in the Complete flow before the job completes, so
+    // its log comes first (Figma "Job Actions" 24592-40478): "collected the
+    // signature", or "skipped the signature" with the reason as a sub-log.
+    pushJobStatus(moduleGlyph("signature"),
+      result.state === "collected"
+        ? { text: " collected the signature" }
+        : { text: " skipped the signature", reason: result.skipReason, reasonTitle: "Skip reason" });
     pushJobStatus(JOB_GLYPH.completed, { text: " completed the job" });
     systemCheckOut();
   };
@@ -2855,6 +2888,8 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     setServiceValues,
     equipmentIds,
     isEquipmentRequired,
+    // Would a location change take required forms along? (the prompt lists "Forms")
+    hasLocationForms: requiredForms.leavingWith(equipmentIds).length > 0,
     setEquipmentIds,
     changeEquipmentIds,
     saveEquipment,
@@ -3369,7 +3404,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
             <DetailsPanel isPublicView={isPublicView} companyHasLogo={companyHasLogo} scheduling={s.scheduling} onSchedulingChange={s.confirmSchedule} onReschedule={() => s.setRescheduleOpen(true)}
           assignees={s.assignees}
           onAssigneesChange={s.changeAssignees}
-          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
+          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
           </ScrollArea>
         </div>
       {/* The actions overflow menu card — it leads with Download PDF on every
@@ -3598,7 +3633,7 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
           <DetailsPanel mobile isPublicView={isPublicView} companyHasLogo={companyHasLogo} scheduling={s.scheduling} onSchedulingChange={s.confirmSchedule} onReschedule={() => s.setRescheduleOpen(true)}
           assignees={s.assignees}
           onAssigneesChange={s.changeAssignees}
-          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
+          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
             ) : t === "service" ? (
               <ServicePanel mobile isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} />
             ) : t === "timesheet" ? (
