@@ -46,7 +46,7 @@ import ServiceCallForm, { ServiceCallDraft, serviceCallDraftHasContent } from ".
 import { Equipment } from "./equipment";
 import { formatStatusTimestamp, STATUS_TS } from "./jobState";
 import { usersById } from "../../data/users";
-import { FORM_TEMPLATES, historyOf, jobById } from "../../data/db";
+import { equipmentById, FORM_TEMPLATES, historyOf, JOB_FORMS, jobById, SERVICES } from "../../data/db";
 import { useCurrentJobId } from "./currentJob";
 import { noop, useAnchoredMenu } from "./shared";
 
@@ -60,10 +60,18 @@ type FormState = "notStarted" | "requiredService" | "requiredEquipment" | "inPro
 /**
  * One "Forms" module Activity log (Figma 24592-40934). Every shape the node
  * draws, and nothing else:
- *   added / removed  — one or several names, the removed ones struck through
- *   visibility       — "updated {name} visibility to Public|Private"
- *   renamed          — "renamed a form: ~~old~~ → new"
- *   completed / saved — "completed a form {name}" / "saved changes to a form {name}"
+ *   added / removed  — "added form(s) …", "removed form(s) ~~…~~"
+ *   visibility       — "updated form {name} visibility to [lock] Private | [globe] Public"
+ *   renamed          — "renamed form: ~~old~~ → new"
+ *   completed / saved / updated — "completed form {name}" (first submit) /
+ *                      "saved changes to form {name}" / "updated form {name}"
+ *                      (a completed form submitted again)
+ *   duplicated       — "duplicated form {name}"
+ *   requiredAdded / requiredRemoved — ROOPAIRS added / removed the forms a
+ *                      service or a piece of equipment requires: "… required
+ *                      for {service | equipment}"
+ * The same logs come from every place the module shows — the Summary tab and
+ * the Complete / Hold job flows.
  */
 export type FormsLog =
   | { kind: "added"; names: string[] }
@@ -71,7 +79,11 @@ export type FormsLog =
   | { kind: "visibility"; name: string; visibility: "public" | "private" }
   | { kind: "renamed"; from: string; to: string }
   | { kind: "completed"; name: string }
-  | { kind: "saved"; name: string };
+  | { kind: "saved"; name: string }
+  | { kind: "updated"; name: string }
+  | { kind: "duplicated"; name: string }
+  | { kind: "requiredAdded"; names: string[]; requiredFor: string }
+  | { kind: "requiredRemoved"; names: string[]; requiredFor: string };
 
 export interface FormSummary {
   id: number;
@@ -90,6 +102,8 @@ interface JobForm {
   state: FormState;
   /** The service / equipment the form is required for (required states). */
   requiredFor?: string;
+  /** What required it — `service:<id>` or `equipment:<id>` — so it can leave with it. */
+  requiredBy?: string;
   /** Who saved/completed the form (live flows; demo rows fall back to defaults). */
   statusBy?: string;
   /** When it was saved/completed (formatted; demo rows fall back to STATUS_TS). */
@@ -470,9 +484,37 @@ function seedJobForms(jobId: string): JobForm[] {
     `${at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} at ` +
     at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ /g, " ");
   const techs = job.assigneeIds;
-  return INITIAL_FORMS.map((form, index) =>
+  const seeded = INITIAL_FORMS.map((form, index) =>
     form.state === "completed" ? { ...form, statusBy: techName(techs[index % Math.max(1, techs.length)] ?? techs[0]), statusAt: stamp } : form,
   );
+  // The forms the job's service and equipment REQUIRE are on it from the start
+  // (the New job form adds them the same way), not filled yet.
+  let id = 50;
+  const required: JobForm[] = requiredFormsFor(job.serviceId, job.equipmentIds.flatMap((eqId) => {
+    const row = equipmentById(eqId);
+    return row == null ? [] : [{ id: row.id, label: row.displayName, category: row.category }];
+  })).map((r) => ({ id: id++, name: r.template, template: r.template, visibility: "public", state: r.state, requiredFor: r.label, requiredBy: r.by }));
+  return [...required, ...seeded];
+}
+
+/**
+ * The forms a service and pieces of equipment REQUIRE (db `JOB_FORMS`): one
+ * entry per template and trigger. `label` is what the row caption names.
+ */
+function requiredFormsFor(serviceId: string | undefined, equipment: { id: string; label: string; category?: string }[]) {
+  const out: { template: string; label: string; by: string; state: FormState }[] = [];
+  const service = serviceId == null ? undefined : SERVICES.find((row) => row.id === serviceId);
+  for (const form of JOB_FORMS) {
+    if (service != null && form.requiredForServiceIds?.includes(service.id)) {
+      out.push({ template: form.name, label: service.name, by: `service:${service.id}`, state: "requiredService" });
+    }
+    for (const piece of equipment) {
+      if (piece.category != null && form.requiredForEquipmentCategories?.includes(piece.category as never)) {
+        out.push({ template: form.name, label: piece.label, by: `equipment:${piece.id}`, state: "requiredEquipment" });
+      }
+    }
+  }
+  return out;
 }
 
 function useJobFormsState(jobId: string) {
@@ -484,7 +526,10 @@ function useJobFormsState(jobId: string) {
   const [hotSideDraft, setHotSideDraft] = useState<HotSideDraft | null>(DEMO_HOT_SIDE_DRAFT);
   // Ice Machine starts EMPTY — the row to fill by hand (Daniel, 2026-08-06).
   const [iceMachineDraft, setIceMachineDraft] = useState<IceMachineDraft | null>(null);
-  return { forms, setForms, nextId, setNextId, stepDraft, setStepDraft, serviceDraft, setServiceDraft, hotSideDraft, setHotSideDraft, iceMachineDraft, setIceMachineDraft };
+  // The page's activity-log writer, registered by the job shell — so EVERY
+  // Forms module under the provider logs, the flows' steps included.
+  const logRef = useRef<((log: FormsLog) => void) | undefined>(undefined);
+  return { forms, setForms, nextId, setNextId, stepDraft, setStepDraft, serviceDraft, setServiceDraft, hotSideDraft, setHotSideDraft, iceMachineDraft, setIceMachineDraft, logRef };
 }
 
 type JobFormsData = ReturnType<typeof useJobFormsState>;
@@ -494,6 +539,64 @@ const JobFormsContext = createContext<JobFormsData | null>(null);
 export function JobFormsProvider({ children }: { children: ReactNode }) {
   const data = useJobFormsState(useCurrentJobId());
   return <JobFormsContext.Provider value={data}>{children}</JobFormsContext.Provider>;
+}
+
+/** Registers the page's activity-log writer for every Forms module under the provider. */
+export function useFormsLogWriter(write: (log: FormsLog) => void) {
+  const shared = useContext(JobFormsContext);
+  useEffect(() => {
+    if (shared != null) shared.logRef.current = write;
+  });
+}
+
+/**
+ * Keeps the REQUIRED forms in step with the job's service and equipment
+ * (Figma 24592-40934): a new trigger adds its forms, a trigger that leaves
+ * takes its forms along — only those with no saved data. Roopairs logs each
+ * change: one log for the service, one per piece of equipment.
+ */
+export function useRequiredFormsSync() {
+  const shared = useContext(JobFormsContext);
+  return {
+    service: (fromId: string | undefined, toId: string | undefined) => {
+      if (shared == null || fromId === toId) return;
+      const from = fromId == null ? undefined : SERVICES.find((row) => row.id === fromId);
+      if (from != null) removeRequired(shared, `service:${from.id}`, from.name);
+      addRequired(shared, requiredFormsFor(toId, []), (label) => label);
+    },
+    equipment: (
+      added: { id: string; label: string; logLabel: string; category?: string }[],
+      removed: { id: string; logLabel: string }[],
+    ) => {
+      if (shared == null) return;
+      for (const piece of removed) removeRequired(shared, `equipment:${piece.id}`, piece.logLabel);
+      for (const piece of added) addRequired(shared, requiredFormsFor(undefined, [piece]), () => piece.logLabel);
+    },
+  };
+}
+
+function removeRequired(data: JobFormsData, by: string, logLabel: string) {
+  // A required form leaves only while it holds no saved data.
+  const leaving = data.forms.filter((f) => f.requiredBy === by && isRequiredState(f));
+  if (leaving.length === 0) return;
+  data.setForms((prev) => prev.filter((f) => !leaving.some((l) => l.id === f.id)));
+  data.logRef.current?.({ kind: "requiredRemoved", names: leaving.map((f) => f.name), requiredFor: logLabel });
+}
+
+function addRequired(data: JobFormsData, rows: ReturnType<typeof requiredFormsFor>, logLabelOf: (label: string) => string) {
+  // One log per trigger, so group the rows by what required them.
+  const byTrigger = new Map<string, typeof rows>();
+  for (const row of rows) {
+    if (data.forms.some((f) => f.requiredBy === row.by && f.template === row.template)) continue;
+    byTrigger.set(row.by, [...(byTrigger.get(row.by) ?? []), row]);
+  }
+  let id = data.nextId;
+  for (const group of byTrigger.values()) {
+    const added: JobForm[] = group.map((row) => ({ id: id++, name: row.template, template: row.template, visibility: "public", state: row.state, requiredFor: row.label, requiredBy: row.by }));
+    data.setForms((prev) => [...added, ...prev]);
+    data.logRef.current?.({ kind: "requiredAdded", names: added.map((f) => f.name), requiredFor: logLabelOf(group[0].label) });
+  }
+  data.setNextId(id);
 }
 
 /** The shared forms when a JobFormsProvider is above, else this module's own. */
@@ -573,8 +676,11 @@ export default function FormsModule({
   // The job's forms and their saved answers \u2014 SHARED by every Forms module of
   // the job page when a JobFormsProvider is above (the Summary tab and the
   // Hold flow's Forms step), else this module's own.
-  const { forms, setForms, nextId, setNextId, stepDraft, setStepDraft, serviceDraft, setServiceDraft, hotSideDraft, setHotSideDraft, iceMachineDraft, setIceMachineDraft } =
+  const { forms, setForms, nextId, setNextId, stepDraft, setStepDraft, serviceDraft, setServiceDraft, hotSideDraft, setHotSideDraft, iceMachineDraft, setIceMachineDraft, logRef } =
     useJobFormsData();
+  // Every log goes to the caller's `onLog`, else to the page's writer — so the
+  // Complete / Hold flows' Forms steps log exactly like the Summary tab.
+  const report = (log: FormsLog) => (onLog ?? logRef.current)?.(log);
   // Which group is being added to — each GroupLabel has its own plus ("Add
   // public forms" / "Add private forms"); the committed copies land in it.
   const [addTarget, setAddTarget] = useState<"public" | "private" | null>(null);
@@ -666,7 +772,7 @@ export default function FormsModule({
 
   const rename = (form: JobForm, name: string) => {
     setForms((prev) => prev.map((f) => (f.id === form.id ? { ...f, name } : f)));
-    if (name !== form.name) onLog?.({ kind: "renamed", from: form.name, to: name });
+    if (name !== form.name) report({ kind: "renamed", from: form.name, to: name });
   };
   // Duplicate = a fresh not-started copy right after the original (cleared fields).
   const duplicate = (form: JobForm) => {
@@ -677,18 +783,19 @@ export default function FormsModule({
     });
     setNextId((n) => n + 1);
     detailedToast("The form is duplicated", form.name);
+    report({ kind: "duplicated", name: form.name });
   };
   const toggleVisibility = (form: JobForm) => {
     const toPrivate = form.visibility === "public";
     setForms((prev) => prev.map((f) => (f.id === form.id ? { ...f, visibility: toPrivate ? "private" : "public" } : f)));
     detailedToast(toPrivate ? "The form is now private" : "The form is now public", form.name);
-    onLog?.({ kind: "visibility", name: form.name, visibility: toPrivate ? "private" : "public" });
+    report({ kind: "visibility", name: form.name, visibility: toPrivate ? "private" : "public" });
   };
   // Remove just deletes the copy. The Add list is unaffected — it always shows
   // every template the workspace has.
   const remove = (form: JobForm) => {
     setForms((prev) => prev.filter((f) => f.id !== form.id));
-    onLog?.({ kind: "removed", names: [form.name] });
+    report({ kind: "removed", names: [form.name] });
   };
 
   // ---- Add-list staging -------------------------------------------------------
@@ -719,7 +826,7 @@ export default function FormsModule({
     setAddTarget(null);
     // ONE log for the whole Add, however many copies it commits — the node
     // writes "added forms A, B", not a log per form.
-    onLog?.({ kind: "added", names });
+    report({ kind: "added", names });
   };
 
   // Reorder within one visibility group (forms keep their added order otherwise).
@@ -752,9 +859,11 @@ export default function FormsModule({
     setForms((prev) =>
       prev.map((f) => (f.template === template ? { ...f, state, statusBy: shortName(VIEWER), statusAt: formatStatusTimestamp(new Date()) } : f)),
     );
-    const name = forms.find((f) => f.template === template)?.name ?? template;
-    if (state === "completed") onLog?.({ kind: "completed", name });
-    if (state === "progressSaved") onLog?.({ kind: "saved", name });
+    const form = forms.find((f) => f.template === template);
+    const name = form?.name ?? template;
+    // Submitting a form that was ALREADY completed is an update, not a second completion.
+    if (state === "completed") report({ kind: form?.state === "completed" ? "updated" : "completed", name });
+    if (state === "progressSaved") report({ kind: "saved", name });
   };
   // Save progress: keep whatever was filled, no validation. An untouched form
   // stays notStarted (no toast) — saving nothing is not progress.

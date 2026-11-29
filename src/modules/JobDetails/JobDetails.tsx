@@ -60,7 +60,7 @@ import { JobContact } from "./contacts";
 import { Billing } from "./BillingForm";
 import DetailsPanel from "./DetailsPanel";
 import { JobLocation, LOCATIONS } from "./jobData";
-import { chargesOf, chargesTotal, COMPANY, ESTIMATES, INVOICES, inventoryProductsOf, jobById, parentEstimateOf, recallOf, subStatusesFor, TODAY } from "../../data/db";
+import { chargesOf, chargesTotal, COMPANY, ESTIMATES, INVOICES, inventoryProductsOf, jobById, parentEstimateOf, recallOf, SERVICES, subStatusesFor, TODAY } from "../../data/db";
 import type { ConvertedObject } from "./DetailsPanel";
 import type { LaborItem } from "../../data/db/types";
 import { useCurrentJobId, CurrentJobIdProvider } from "./currentJob";
@@ -74,7 +74,7 @@ import PauseJobForm from "./PauseJobForm";
 import { defaultScheduling, durationLabel, formatFullDate, Scheduling, scheduledForLabel } from "./SchedulingForm";
 import { defaultServiceValues, ServiceValues } from "./ServiceForm";
 import ServicePanel from "./ServicePanel";
-import { Equipment } from "./equipment";
+import { Equipment, equipmentSentenceName } from "./equipment";
 import { EquipmentFormValues } from "./EquipmentForm";
 import { defaultJobProperties, JobProperties, JOB_SOURCES, JobSource, sourceRequiresId } from "./JobPropertiesForm";
 import { NewEquipment } from "../NewEquipmentForm/NewEquipmentForm.types";
@@ -84,7 +84,7 @@ import type { ChargesConceptNumber } from "./ChargesModule/ChargesConcept";
 import SummaryPanel from "./SummaryPanel";
 import TimesheetForm from "./TimesheetForm";
 import { FilesLog } from "./FilesModule";
-import { FormsLog, JobFormsProvider } from "./FormsModule";
+import { FormsLog, JobFormsProvider, useFormsLogWriter, useRequiredFormsSync } from "./FormsModule";
 import { SignatureResult } from "./SignatureModule";
 import SessionForm, { Meridiem, SessionDraft } from "./SessionForm";
 import RescheduleJobForm, { RescheduleResult } from "./RescheduleJobForm";
@@ -1774,6 +1774,19 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
       ...prev,
       { id: prev.length + 1, kind: "equipment", date: new Date(), user: viewer, added, removed },
     ]);
+    // Each piece that came or went brings / takes its required forms — one
+    // Roopairs log per piece.
+    const piece = (id: string) => pool.find((e) => e.id === id);
+    requiredForms.equipment(
+      next.filter((id) => !equipmentIds.includes(id)).flatMap((id) => {
+        const e = piece(id);
+        return e == null ? [] : [{ id, label: e.name, logLabel: equipmentSentenceName(e), category: e.category }];
+      }),
+      equipmentIds.filter((id) => !next.includes(id)).flatMap((id) => {
+        const e = piece(id);
+        return e == null ? [] : [{ id, logLabel: equipmentSentenceName(e) }];
+      }),
+    );
   };
 
   // Saving the Equipment form (Figma 24465-35321) — the picked equipment. The
@@ -1898,6 +1911,12 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
       ...prev,
       { id: prev.length + 1, kind: "updated", date: new Date(), user: viewer, changes },
     ]);
+    // A new service brings its required forms; the old one takes its own along
+    // (logged after the user's own update, as Roopairs).
+    if (next.service !== serviceValues.service) {
+      const idOf = (name: string) => SERVICES.find((row) => row.name === name)?.id;
+      requiredForms.service(idOf(serviceValues.service), idOf(next.service));
+    }
   };
 
   const avatarStatus = displayStatus(job, scheduling);
@@ -2102,7 +2121,12 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     if (result.notes !== jobTexts.notes) logTextProperty("Notes to dispatcher(s)", jobTexts.notes, result.notes);
     jobTexts.setSummary(result.summary);
     jobTexts.setNotes(result.notes);
-    if (result.files.length > 0) setJobFiles((files) => [...files, ...result.files.map((file) => toModuleFile(file, viewer.id))]);
+    if (result.files.length > 0) {
+      setJobFiles((files) => [...files, ...result.files.map((file) => toModuleFile(file, viewer.id))]);
+      // The same "added file / files" log as the Files module (Figma
+      // 24453-26236) — the log follows the files, not the form they came from.
+      logFiles({ kind: "added", names: result.files.map((file) => toModuleFile(file, viewer.id).name) });
+    }
     pauseJob("on-hold", result.subStatus, result.reason, result.clock);
   };
   // Resume back to active with a fresh sub-status (updates "Active on").
@@ -2186,43 +2210,67 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // the same regular `clipboard-list` glyph.
   const logForms = (log: FormsLog) => {
     const forms = moduleGlyph("clipboard-list");
+    const noun = (names: string[]) => (names.length === 1 ? "form" : "forms");
     if (log.kind === "added") {
       pushEvent({
         kind: "forms",
-        jobStatus: { ...forms, text: ` added ${log.names.length === 1 ? "a form" : "forms"} `, value: log.names.join(", ") },
+        jobStatus: { ...forms, text: ` added ${noun(log.names)} `, value: log.names.join(", ") },
       });
     } else if (log.kind === "removed") {
       // The removed names are struck through, like every value that is gone.
       pushEvent({
         kind: "forms",
-        jobStatus: { ...forms, text: ` removed ${log.names.length === 1 ? "a form" : "forms"} `, strikeValue: log.names.join(", ") },
+        jobStatus: { ...forms, text: ` removed ${noun(log.names)} `, strikeValue: log.names.join(", ") },
       });
+    } else if (log.kind === "requiredAdded" || log.kind === "requiredRemoved") {
+      // Roopairs adds / removes the forms a service or a piece of equipment
+      // requires — the system acted, not the user who picked the trigger.
+      const added = log.kind === "requiredAdded";
+      pushEvent({
+        kind: "forms",
+        user: SYSTEM_USER,
+        jobStatus: {
+          ...forms,
+          text: ` ${added ? "added" : "removed"} ${noun(log.names)} `,
+          ...(added ? { value: log.names.join(", ") } : { strikeValue: log.names.join(", ") }),
+          tailText: " required for ",
+          tailValue: log.requiredFor,
+        },
+      });
+    } else if (log.kind === "duplicated" || log.kind === "updated") {
+      pushEvent({ kind: "forms", jobStatus: { ...forms, text: ` ${log.kind} form `, value: log.name } });
     } else if (log.kind === "visibility") {
       pushEvent({
         kind: "forms",
         jobStatus: {
           ...forms,
-          text: " updated ",
+          text: " updated form ",
           value: log.name,
-          tailText: " visibility to ",
+          // No trailing space: the value's icon brings its own 6px.
+          tailText: " visibility to",
           tailValue: log.visibility === "private" ? "Private" : "Public",
+          tailIcon: { icon: log.visibility === "private" ? "lock" : "globe", pack: "regular" },
         },
       });
     } else if (log.kind === "renamed") {
-      pushEvent({ kind: "forms", jobStatus: { ...forms, text: " renamed a form: ", strikeValue: log.from, value: log.to } });
+      pushEvent({ kind: "forms", jobStatus: { ...forms, text: " renamed form: ", strikeValue: log.from, value: log.to } });
     } else {
-      const verb = log.kind === "completed" ? " completed a form " : " saved changes to a form ";
+      const verb = log.kind === "completed" ? " completed form " : " saved changes to form ";
       pushEvent({ kind: "forms", jobStatus: { ...forms, text: verb, value: log.name } });
     }
-  };
+  };  // Every Forms module on the page — the Summary tab AND the Complete / Hold
+  // flows' Forms steps — writes through this.
+  useFormsLogWriter(logForms);
+  const requiredForms = useRequiredFormsSync();
 
-  // The "Files" module's logs (Figma 24453-26236): "added a file / files",
-  // "removed a file / files" struck through, and "updated file <name> visibility to
+
+  // The "Files" module's logs (Figma 24453-26236): "added file / files",
+  // "removed file / files" struck through, and "updated file <name> visibility to
   // [lock] Private | [globe] Public". One `file` symbol for all (2026-11-29);
   // the visibility value carries its own icon.
   const logFiles = (log: FilesLog) => {
     if (log.kind === "added" || log.kind === "removed") {
-      const noun = log.names.length === 1 ? "a file" : "files";
+      const noun = log.names.length === 1 ? "file" : "files";
       const names = log.names.join(", ");
       pushEvent({
         kind: "files",
