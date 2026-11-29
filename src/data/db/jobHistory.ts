@@ -105,7 +105,9 @@ export function historyOf(job: Job): JobHistory {
   // 3. Past due is the CLOCK, not an action — nobody did it, so it carries no
   //    user (see the db's own note on statusChangedAt).
   if (job.status === "pastDue") {
-    transitions.push({ status: "pastDue", at: iso(plus(scheduled, 60)) });
+    // The minute after "Scheduled for" passes (Figma "Job Past Due" — production
+    // counts a scheduled job past due as soon as its start time is behind).
+    transitions.push({ status: "pastDue", at: iso(plus(scheduled, 1)) });
     return { transitions, sessions };
   }
 

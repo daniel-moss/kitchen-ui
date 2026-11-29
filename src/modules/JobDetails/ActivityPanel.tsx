@@ -8,6 +8,7 @@ import ActivityLogSubtle from "../../components/ActivityLog/ActivityLogSubtle";
 import ActivityLogSubItem from "../../components/ActivityLog/ActivityLogSubItem";
 import ActivityLogValue from "../../components/ActivityLog/ActivityLogValue";
 import { formatNameList } from "../../components/ActivityLog/fieldList";
+import { TEXT_SEPARATOR } from "../../utils/textSeparator";
 import Avatar from "../../components/Avatar/Avatar";
 import AvatarUser from "../../components/Avatar/AvatarUser";
 import { Icon } from "../../components/Icon/Icon";
@@ -99,6 +100,19 @@ const LabelsText = ({ event }: { event: ActivityEvent }) => {
 // — it says nothing about the change (DS doc "Sub-logs", Daniel 2026-11-29).
 const shownFields = (changes?: FieldChange[]) =>
   (changes ?? []).filter((c) => !(c.unchanged && c.newValue === "" && (c.newPeople ?? []).length === 0));
+
+// Who a summary went to on one channel: each contact on its own line, their
+// avatar and name, then the phone or e-mail it was sent to.
+const ContactLines = ({ contacts }: { contacts: { name: string; avatar: string; detail: string }[] }) => (
+  <>
+    {contacts.map((c) => (
+      <span key={c.name} style={{ display: "block" }}>
+        <PersonValue name={c.name} avatar={c.avatar} isLeading />
+        {c.detail !== "" && `${TEXT_SEPARATOR}${c.detail}`}
+      </span>
+    ))}
+  </>
+);
 
 // The system's user id — "Roopairs" acts when nobody did (seedActivity).
 const SYSTEM_ID = -1;
@@ -405,6 +419,30 @@ export default function ActivityPanel({ mobile = false, billableSec, lifecycleSe
                   text={<LabelsText event={event} />}
                   date={event.date}
                 />
+              ) : event.kind === "summarySent" && event.summary != null ? (
+                // "sent the summary to <client>" (Figma 24592-40478): a sub-log
+                // per channel used — each contact on its own line, with the
+                // phone or e-mail it went to — then the message, if any.
+                <ActivityLogItem
+                  key={event.id}
+                  symbol={<Icon icon="paper-plane" size={14} />}
+                  text={
+                    <>
+                      {event.user.name}
+                      <S> sent the summary to </S>
+                      {event.summary.client}
+                    </>
+                  }
+                  date={event.date}
+                >
+                  {event.summary.text.length > 0 && (
+                    <ActivityLogSubItem title="via Text message" caption={<ContactLines contacts={event.summary.text} />} />
+                  )}
+                  {event.summary.email.length > 0 && (
+                    <ActivityLogSubItem title="via Email" caption={<ContactLines contacts={event.summary.email} />} />
+                  )}
+                  {event.summary.message !== "" && <ActivityLogSubItem title="Message to client" caption={event.summary.message} />}
+                </ActivityLogItem>
               ) : event.kind === "contact" ? (
                 // The standard DS update log (Daniel, 2026-11-27 — it had its
                 // own "added" / "removed" verbs): a filled slot is "Value

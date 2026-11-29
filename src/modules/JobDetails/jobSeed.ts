@@ -213,7 +213,7 @@ const GLYPH: Record<string, { icon: string; color: string; rotate?: number }> = 
   draft: { icon: "circle-dashed", color: "var(--gray-a8)" },
   unscheduled: { icon: "circle-dashed", color: "var(--violet-a9)" },
   upcoming: { icon: "circle-half-stroke", color: "var(--blue-a9)", rotate: 180 },
-  pastDue: { icon: "circle-exclamation", color: "var(--tomato-9)" },
+  pastDue: { icon: "circle-exclamation", color: "var(--tomato-a9)" },
   active: { icon: "circle-play", color: "var(--jade-9)" },
   quickPaused: { icon: "circle-pause", color: "var(--amber-9)" },
   onHoldExternal: { icon: "circle-stop", color: "var(--crimson-9)" },
@@ -230,14 +230,15 @@ const SYSTEM = { id: -1, firstName: "Roopairs", lastName: "", name: "Roopairs", 
 function sentence(status: string, note: string | undefined): Omit<JobStatusLog, "icon" | "color"> {
   switch (status) {
     case "pastDue":
-      return { text: " — the job passed its scheduled time" };
+      // Roopairs is the actor (Figma 30697-35933); the log's time is when.
+      return { text: " marked the job ", value: "Past due" };
     case "active":
       return { text: " started the job" };
     case "quickPaused":
-      return { text: " quick-paused the job", reason: note, reasonTitle: "Pause reason" };
+      return { text: " paused the job", reason: note, reasonTitle: "Pause reason" };
     case "onHoldExternal":
     case "onHoldInternal":
-      return { text: " put the job on hold", reason: note, reasonTitle: "Pause reason" };
+      return { text: " put the job on hold", reason: note, reasonTitle: "Hold reason" };
     case "completed":
       return { text: " completed the job" };
     case "finalized":

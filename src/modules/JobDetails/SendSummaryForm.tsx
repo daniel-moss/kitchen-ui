@@ -284,9 +284,11 @@ interface SendSummaryFormProps {
    */
   afterCompletion?: boolean;
   mobile?: boolean;
+  /** What was sent — the contacts per channel and the message — for the activity log. */
+  onSent?: (sent: { text: JobContact[]; email: JobContact[]; message: string }) => void;
 }
 
-export default function SendSummaryForm({ open, onClose, afterCompletion = false, mobile = false }: SendSummaryFormProps) {
+export default function SendSummaryForm({ open, onClose, afterCompletion = false, mobile = false, onSent }: SendSummaryFormProps) {
   const [channels, setChannels] = useState<Record<ContactChannel, boolean>>({ text: false, email: false });
   const [picks, setPicks] = useState<Record<ContactChannel, string[]>>({ text: [], email: [] });
   const [message, setMessage] = useState(DEFAULT_MESSAGE);
@@ -333,6 +335,11 @@ export default function SendSummaryForm({ open, onClose, afterCompletion = false
       setShowErrors(true);
       return;
     }
+    onSent?.({
+      text: channels.text ? contactsOf(picks.text) : [],
+      email: channels.email ? contactsOf(picks.email) : [],
+      message: message.trim(),
+    });
     toast({ type: "success", title: "Summary sent" });
     onClose();
   };

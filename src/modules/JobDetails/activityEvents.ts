@@ -98,7 +98,9 @@ export interface ActivityEvent {
     | "files"
     // The Charges modules — labor rates, products, other charges, discounts
     // (Figma 30697-33457 / 35987 / 36034 / 36081): add / remove / update.
-    | "charges";
+    | "charges"
+    // The job summary sent to the client (Figma 24592-40478 "Summary Sent").
+    | "summarySent";
   date: Date;
   user: User;
   /** Update events only — the changed fields, in form order. */
@@ -155,6 +157,16 @@ export interface ActivityEvent {
    * `calendar-lines-pen` (Figma 24522-89331).
    */
   symbolIcon?: string;
+  /**
+   * "summarySent" only — who got the summary, per channel (each contact with
+   * their phone / e-mail), the client it went to, and the message.
+   */
+  summary?: {
+    client: string;
+    text: (LogPerson & { detail: string })[];
+    email: (LogPerson & { detail: string })[];
+    message: string;
+  };
 }
 
 /**

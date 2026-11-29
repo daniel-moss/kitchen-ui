@@ -61,7 +61,7 @@ import { JobContact } from "./contacts";
 import { Billing } from "./BillingForm";
 import DetailsPanel from "./DetailsPanel";
 import { JobLocation, LOCATIONS } from "./jobData";
-import { chargesOf, chargesTotal, COMPANY, ESTIMATES, INVOICES, inventoryProductsOf, jobById, parentEstimateOf, recallOf, SERVICES, subStatusesFor, TODAY } from "../../data/db";
+import { chargesOf, chargesTotal, COMPANY, ESTIMATES, INVOICES, inventoryProductsOf, jobById, JOBS, parentEstimateOf, recallOf, SERVICES, subStatusesFor, TODAY } from "../../data/db";
 import type { ConvertedObject } from "./DetailsPanel";
 import type { LaborItem } from "../../data/db/types";
 import { useCurrentJobId, CurrentJobIdProvider } from "./currentJob";
@@ -1134,8 +1134,7 @@ const JOB_GLYPH = {
   finalized: { icon: "circle-check", color: "var(--jade-9)" },
 } satisfies Record<string, JobGlyph>;
 
-// The pause logs name the SUB-STATUS when the company has them; without any,
-// they fall back to the pause type's own name (Daniel, 2026-08-05).
+// The glyph tells quick-pause from on hold.
 const pauseGlyph = (type: string) => (type === "quick-pause" ? JOB_GLYPH.quickPaused : JOB_GLYPH.onHold);
 
 // Not every log has a person behind it. FINALIZING is the system's doing — the
@@ -1146,8 +1145,6 @@ const SYSTEM_USER: User = { id: -1, firstName: "Roopairs", lastName: "", name: "
 // A MODULE glyph: regular weight, plain gray — `color: ""` is what tells the
 // renderer this is not a job status. Used by the "created from" and Forms logs.
 const moduleGlyph = (icon: string): JobGlyph => ({ icon, color: "" });
-const pauseStatusName = (type: string, subStatus: string) =>
-  subStatus !== "" ? subStatus : type === "quick-pause" ? "Quick-pause" : "On-hold";
 
 // "09:35" + "AM" → a Date on `date` (12-hour → 24-hour).
 const combineDateTime = (date: Date, clock: string, meridiem: Meridiem): Date => {
@@ -1612,11 +1609,12 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     const estimate = ESTIMATES.find((row) => row.jobId === record.id && row.status === "draft");
     return estimate != null ? { kind: "estimate", id: estimate.id } : null;
   });
-  const createDraft = (kind: DraftChild["kind"]) => {
-    // The next free number of the table — "INV-3165", "EST-2265".
+  // The next free number of the table — "INV-3165", "EST-2265".
+  const nextDraftId = (kind: DraftChild["kind"]) => {
     const ids = (kind === "invoice" ? INVOICES : ESTIMATES).map((row) => Number(row.id.split("-")[1]));
-    setDraftChild({ kind, id: `${kind === "invoice" ? "INV" : "EST"}-${Math.max(...ids) + 1}` });
+    return `${kind === "invoice" ? "INV" : "EST"}-${Math.max(...ids) + 1}`;
   };
+  const createDraft = (kind: DraftChild["kind"]) => setDraftChild({ kind, id: nextDraftId(kind) });
   // The Related module's "Converted into" rows: every invoice or estimate made
   // from the job (an estimate the job was made FROM is its parent, not a
   // child), plus a draft "created" in this session.
@@ -1737,14 +1735,35 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // color, and a typed reason becomes the log's single sub-log.
   const pushJobStatus = (glyph: JobGlyph, parts: Omit<JobStatusLog, "icon" | "color">) =>
     pushEvent({ kind: "jobStatus", jobStatus: { ...glyph, ...parts } });
-  // "… the job" on its own, or "… the job with status <sub-status>".
-  const pushJobStatusWithSub = (glyph: JobGlyph, verb: string, subStatus: string, reason: string, reasonTitle: string) =>
+  // "… the job" on its own, or "… the job with <Active status>: <sub-status>"
+  // (Figma 30657-47817). The reason, when typed, is the log's sub-log.
+  const pushJobStatusWithSub = (glyph: JobGlyph, verb: string, subStatus: string, reason: string, reasonTitle: string, label = "Active status") =>
     pushJobStatus(
       glyph,
       subStatus === ""
         ? { text: ` ${verb}`, reason, reasonTitle }
-        : { text: ` ${verb} with status `, value: subStatus, reason, reasonTitle },
+        : { text: ` ${verb} with `, label, value: subStatus, reason, reasonTitle },
     );
+  // A sub-status changed while the status stays: "updated <Active status>:
+  // ~~old~~ → new", the reason as "Status change reason". An empty side reads
+  // "No value", like any field.
+  const pushSubStatusChange = (glyph: JobGlyph, label: string, from: string, to: string, reason: string) =>
+    pushJobStatus(glyph, {
+      text: " updated ",
+      label,
+      strikeValue: from || "No value",
+      value: to || "No value",
+      reason,
+      reasonTitle: "Status change reason",
+    });
+  // Quick-pause and on hold are two statuses with their own words (Figma
+  // 30657-47817): "paused the job with Pause status" / "put the job on hold
+  // with Hold status".
+  const PAUSE_WORDS = {
+    "quick-pause": { verb: "paused the job", label: "Pause status", reasonTitle: "Pause reason" },
+    "on-hold": { verb: "put the job on hold", label: "Hold status", reasonTitle: "Hold reason" },
+  } as const;
+  const pauseWords = (type: string) => PAUSE_WORDS[type === "quick-pause" ? "quick-pause" : "on-hold"];
 
   // "Last modified" (Job properties module) — Daniel, 2026-08-03: it updates
   // EVERY time the user changes anything on the job, not just this module.
@@ -2110,16 +2129,10 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
       statusMessageLabel: undefined,
       pausedAt: formatStatusTimestamp(new Date()),
     }));
-    // One wording for both types — the status names the sub-status, or the pause
-    // type itself when the company has none (Figma 24512-62842). The glyph is
-    // what tells quick-pause from on-hold. Pausing with "Check out" (or "Check
-    // in") writes TWO logs, like starting a job — job action first.
-    pushJobStatus(pauseGlyph(type), {
-      text: " paused the job with status ",
-      value: pauseStatusName(type, subStatus),
-      reason,
-      reasonTitle: "Pause reason",
-    });
+    // Pausing with "Check out" (or "Check in") writes TWO logs, like starting a
+    // job — job action first.
+    const words = pauseWords(type);
+    pushJobStatusWithSub(pauseGlyph(type), words.verb, subStatus, reason, words.reasonTitle, words.label);
     applyCheckInOut(clock.checkIn, clock.checkOut, clock.status);
   };
   // "Hold" from the Detailed flow: the Summary step's drafts are applied
@@ -2189,7 +2202,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     setJob((j) => ({ ...j, status: "finalized", finalizedAt: formatStatusTimestamp(new Date()) }));
     pushEvent({
       kind: "createdFrom",
-      jobStatus: { ...moduleGlyph(how === "invoiced" ? "circle-dollar" : "clock"), text: ` marked as ${how}` },
+      jobStatus: { ...moduleGlyph(how === "invoiced" ? semanticIcons.invoice : semanticIcons.estimate), text: ` marked the job as ${how}` },
     });
     pushEvent({
       kind: "jobStatus",
@@ -2201,20 +2214,37 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // "Create invoice" / "Create estimate" / "Create recall" open nothing yet
   // (Daniel, 2026-08-07) — but each still writes its log, naming the object it
   // would have made (Figma 24592-40478).
+  // The ids name the object the action made (Figma 24592-40478): the draft
+  // invoice / estimate the job now has, and the recall job's next free number.
   const CREATED_FROM = {
-    // Real ids from the database (2026-09-28) — these used to be INV-10001 and
-    // EST-10001, which exist nowhere.
-    invoice: { icon: "circle-dollar", text: " created a related invoice ", value: INVOICES[0]?.id ?? "" },
-    estimate: { icon: "clock", text: " created a related estimate ", value: ESTIMATES[0]?.id ?? "" },
-    recall: { icon: "clock-rotate-left", text: " created a recall ", value: record.id },
+    invoice: { icon: semanticIcons.invoice, text: " created related invoice ", value: () => nextDraftId("invoice") },
+    estimate: { icon: semanticIcons.estimate, text: " created related estimate ", value: () => nextDraftId("estimate") },
+    recall: {
+      icon: semanticIcons.jobRecall,
+      text: " created recall job ",
+      value: () => `JOB-${Math.max(...JOBS.map((row) => Number(row.id.split("-")[1]))) + 1}`,
+    },
   };
   const logCreatedFrom = (what: keyof typeof CREATED_FROM) => {
     const it = CREATED_FROM[what];
     pushEvent({
       kind: "createdFrom",
-      jobStatus: { ...moduleGlyph(it.icon), text: it.text, value: it.value, valueLink: true },
+      jobStatus: { ...moduleGlyph(it.icon), text: it.text, value: it.value(), valueLink: true },
     });
   };
+  // "sent the summary to <client>" (Figma 24592-40478 "Summary Sent"): one
+  // sub-log per channel used, each contact on its own line, then the message.
+  const logSummarySent = (sent: { text: JobContact[]; email: JobContact[]; message: string }) =>
+    pushEvent({
+      kind: "summarySent",
+      summary: {
+        client: location.client,
+        text: sent.text.map((c) => ({ name: c.name, avatar: c.avatar ?? "", detail: c.phone ?? "" })),
+        email: sent.email.map((c) => ({ name: c.name, avatar: c.avatar ?? "", detail: c.email ?? "" })),
+        message: sent.message,
+      },
+    });
+
 
   // The "Forms" module's logs (Figma 24592-40934). The module owns its forms,
   // so it reports each change and the sentence is assembled here — every one on
@@ -2349,29 +2379,25 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // "Change job active status" (Figma 24101-15203): the sub-status, its
   // reason as the status message, and the viewer's Check In / Out choice.
   const doChangeActive = ({ subStatus, reason, checkIn, checkOut, status }: ChangeActiveStatusResult) => {
+    const was = job.subStatus ?? "";
     setJob((j) => ({ ...j, subStatus: subStatus || undefined, statusMessage: reason || undefined, statusMessageLabel: reason ? "Status change reason" : undefined }));
-    // A typed reason rides along as the log's sub-log (Figma 24517-63481).
-    if (subStatus !== "") {
-      pushJobStatus(JOB_GLYPH.active, {
-        text: " changed active status to ",
-        value: subStatus,
-        reason,
-        reasonTitle: "Status change reason",
-      });
-    }
+    // "updated Active status: ~~old~~ → new" (Figma 30657-47817).
+    if (subStatus !== "" && subStatus !== was) pushSubStatusChange(JOB_GLYPH.active, "Active status", was, subStatus, reason);
     applyCheckInOut(checkIn, checkOut, status);
   };
   // Change the pause Type / sub-status / reason (stays paused; keeps "Paused on").
   const doChangePause = (type: string, subStatus: string, reason: string, clock: CheckInOutResult) => {
+    const wasType = job.status === "quickPaused" ? "quick-pause" : "on-hold";
+    const wasSub = job.subStatus ?? "";
     setJob((j) => ({ ...j, status: type === "quick-pause" ? "quickPaused" : "onHold", subStatus: subStatus || undefined, statusMessage: reason || undefined, statusMessageLabel: undefined }));
-    // The Pause reason is a NEW one each time, so it is this log's sub-log
-    // (Figma 24517-63511).
-    pushJobStatus(pauseGlyph(type), {
-      text: " changed pause status to ",
-      value: pauseStatusName(type, subStatus),
-      reason,
-      reasonTitle: "Pause reason",
-    });
+    const words = pauseWords(type);
+    if (type !== wasType) {
+      // Switching quick-pause ↔ on hold enters the OTHER status, so it reads
+      // like pausing / putting on hold anew.
+      pushJobStatusWithSub(pauseGlyph(type), words.verb, subStatus, reason, words.reasonTitle, words.label);
+    } else if (subStatus !== wasSub) {
+      pushSubStatusChange(pauseGlyph(type), words.label, wasSub, subStatus, reason);
+    }
     applyCheckInOut(clock.checkIn, clock.checkOut, clock.status);
   };
 
@@ -2909,6 +2935,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     signature,
     logForms,
     logFiles,
+    logSummarySent,
     logTextProperty,
     saveJobTexts,
     changeActiveOpen,
@@ -3039,6 +3066,7 @@ const JobForms = ({
       onClose={() => s.setSendSummaryOpen(false)}
       afterCompletion={s.sendSummaryAfterCompletion}
       mobile={mobile}
+      onSent={s.logSummarySent}
     />
     {/* "Download PDF" (Figma 24592-39416) — every Download PDF action opens it. */}
     <DownloadPdfForm
