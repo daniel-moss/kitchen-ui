@@ -100,6 +100,12 @@ export interface ActivityEvent {
   user: User;
   /** Update events only — the changed fields, in form order. */
   changes?: FieldChange[];
+  /**
+   * Equipment events only — the "Make equipment required" switch (Figma
+   * 24450-60498): true → "made equipment required", false → "made equipment
+   * optional". Set instead of `added` / `removed`.
+   */
+  equipmentRequired?: boolean;
   /** Equipment AND label events — what was put on / taken off the job. */
   added?: string[];
   removed?: string[];

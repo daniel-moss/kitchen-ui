@@ -37,6 +37,14 @@ const MONTH_LABEL = new Intl.DateTimeFormat("en-US", { month: "long", year: "num
 const EquipmentText = ({ event }: { event: ActivityEvent }) => {
   const added = event.added ?? [];
   const removed = event.removed ?? [];
+  if (event.equipmentRequired != null) {
+    return (
+      <>
+        {event.user.name}
+        <S> made equipment {event.equipmentRequired ? "required" : "optional"}</S>
+      </>
+    );
+  }
   return (
     <>
       {event.user.name}

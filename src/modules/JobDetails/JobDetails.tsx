@@ -1794,6 +1794,13 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   const saveEquipment = ({ equipmentIds: next, isEquipmentRequired: required }: EquipmentFormValues) => {
     changeEquipmentIds(next);
     setIsEquipmentRequired(required);
+    // The switch is its own log, after the list change (Figma 24450-60498).
+    if (required !== isEquipmentRequired) {
+      setActivityEvents((prev) => [
+        ...prev,
+        { id: prev.length + 1, kind: "equipment", date: new Date(), user: viewer, equipmentRequired: required },
+      ]);
+    }
   };
 
   // The New-equipment form (Figma 21897-7658), opened from the Equipment form's
