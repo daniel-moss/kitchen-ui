@@ -14,7 +14,7 @@ import { Icon } from "../../components/Icon/Icon";
 import roopairsAvatar from "../../assets/roopairs-avatar.jpg";
 
 import { ActivityEvent, ValueIcon } from "./activityEvents";
-import ActivityUpdateLog, { FieldSubLog, glyph, PeopleValue } from "./ActivityUpdateLog";
+import ActivityUpdateLog, { FieldSubLog, glyph, PeopleValue, PersonValue } from "./ActivityUpdateLog";
 // The Activity tab renders CONCEPT 1 of the Job lifecycle module; the other
 // four live beside it in ./JobLifecycleModule/ and take the same props, so
 // any of them can be swapped in here to try it (Daniel, 2026-08-07).
@@ -145,6 +145,9 @@ const TIME_SYMBOLS: Partial<Record<ActivityEvent["kind"], string>> = {
   sessionAdded: "stopwatch",
   sessionUpdated: "stopwatch",
   sessionDeleted: "stopwatch",
+  // A status switch is a time-tracking event too (Daniel, 2026-11-29 — it used
+  // to show the status's own icon as its symbol; the icon now sits on the value).
+  status: "stopwatch",
 };
 
 // Check-in / check-out / status switch — one line each, the status emphasised.
@@ -153,7 +156,14 @@ const TIME_SYMBOLS: Partial<Record<ActivityEvent["kind"], string>> = {
 const TimeStatusText = ({ event }: { event: ActivityEvent }) => (
   <>
     {event.user.name}
-    {event.kind === "checkout" ? (
+    {event.kind === "checkout" && event.checkedOut != null ? (
+      // The system's check-out names everyone it checked out (Figma
+      // 24453-26325 "Auto Checked Out").
+      <>
+        <S> checked out</S>
+        <PeopleValue people={event.checkedOut} />
+      </>
+    ) : event.kind === "checkout" ? (
       <S> checked out</S>
     ) : event.kind === "checkin" && !event.status ? (
       // Checked in with no status — the company has the tech statuses off.
@@ -165,8 +175,8 @@ const TimeStatusText = ({ event }: { event: ActivityEvent }) => (
       </>
     ) : (
       <>
-        <S> changed status to </S>
-        {event.status}
+        <S> changed status to</S>
+        <ActivityLogValue icon={glyph(statusIcon(event.status))}>{event.status ?? ""}</ActivityLogValue>
       </>
     )}
   </>
@@ -193,7 +203,8 @@ const SessionText = ({ event }: { event: ActivityEvent }) => {
   return (
     <>
       {event.user.name}
-      <S> {deleted ? "deleted" : "added"} time session</S>
+      <S> {deleted ? "deleted" : "added"} time session{event.forPerson != null ? " for" : ""}</S>
+      {event.forPerson != null && <PersonValue name={event.forPerson.name} avatar={event.forPerson.avatar} />}
       {deleted ? <Muted>{value}</Muted> : value}
     </>
   );
@@ -228,7 +239,14 @@ const JobStatusText = ({ event }: { event: ActivityEvent }) => {
           <PeopleValue people={log.tailPeople} />
         </Muted>
       ) : (
-        log.tailValue != null && (log.tailStrike ? <Muted>{log.tailValue}</Muted> : log.tailValue)
+        log.tailValue != null &&
+        (log.tailStrike ? (
+          <Muted>{log.tailValue}</Muted>
+        ) : log.tailIcon != null ? (
+          <ActivityLogValue icon={glyph(log.tailIcon)}>{log.tailValue}</ActivityLogValue>
+        ) : (
+          log.tailValue
+        ))
       )}
     </>
   );
@@ -278,24 +296,29 @@ export default function ActivityPanel({ mobile = false, billableSec, lifecycleSe
                   date={event.date}
                 />
               ) : event.kind === "sessionUpdated" ? (
-                // A session edit follows the SAME update-log rules as a module
-                // (Figma 24453-26459 one field / 24511-62572 several): one
-                // changed field reads inline, more than one becomes the
-                // accordion — naming the session itself (`subject`) instead of
-                // the changed properties.
-                <ActivityUpdateLog
+                // A session edit is an ACTION log (Daniel, 2026-11-29): always
+                // the accordion with all 3 fields — Status, Start time, End
+                // time — unchanged ones as the value only (Figma 24453-26325).
+                <ActivityLogItem
                   key={event.id}
-                  userName={event.user.name}
-                  changes={event.changes ?? []}
-                  date={event.date}
                   symbol={<Icon icon="stopwatch" size={14} />}
-                  verb="updated time session"
-                  subject={<SessionValue status={event.status} range={event.sessionRange} isLeading />}
-                />
+                  text={
+                    <>
+                      {event.user.name}
+                      <S> updated time session{event.forPerson != null ? " for" : ""}</S>
+                      {event.forPerson != null && <PersonValue name={event.forPerson.name} avatar={event.forPerson.avatar} />}
+                      <SessionValue status={event.status} range={event.sessionRange} />
+                    </>
+                  }
+                  date={event.date}
+                >
+                  {(event.changes ?? []).map((change) => (
+                    <FieldSubLog key={change.label} change={change} />
+                  ))}
+                </ActivityLogItem>
               ) : event.kind === "checkin" || event.kind === "checkout" || event.kind === "status" ? (
                 <ActivityLogItem
                   key={event.id}
-                  // A status switch is named by its own status icon.
                   symbol={<Icon icon={TIME_SYMBOLS[event.kind] ?? categoryIcon(event.status)} size={14} />}
                   text={<TimeStatusText event={event} />}
                   date={event.date}

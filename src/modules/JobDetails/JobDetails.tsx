@@ -71,7 +71,7 @@ import { toModuleFile } from "../FilesModule/FilesModule";
 import HoldJobDetailedForm, { HoldJobDetailedResult } from "./HoldJobDetailedForm";
 import { useJobFiles, useJobTexts } from "./jobWork";
 import PauseJobForm from "./PauseJobForm";
-import { defaultScheduling, durationLabel, Scheduling, scheduledForLabel } from "./SchedulingForm";
+import { defaultScheduling, durationLabel, formatFullDate, Scheduling, scheduledForLabel } from "./SchedulingForm";
 import { defaultServiceValues, ServiceValues } from "./ServiceForm";
 import ServicePanel from "./ServicePanel";
 import { Equipment } from "./equipment";
@@ -1092,18 +1092,15 @@ const WEEKDAY_DATE_YEAR_FMT = new Intl.DateTimeFormat("en-US", { weekday: "long"
 // shown ONLY when it is not the current one (Daniel's rule).
 const weekdayDate = (d: Date) => (d.getFullYear() === new Date().getFullYear() ? WEEKDAY_DATE_FMT : WEEKDAY_DATE_YEAR_FMT).format(d);
 
-// Session moments in the ACTIVITY LOG are short: "Mon, Jan 1 at 11:30 AM"
-// (Figma 24453-26325). Year only when it is not the current one, like every
-// other date in the app.
-const SHORT_DATE_FMT = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }); // "Mon, Jan 1"
-const SHORT_DATE_YEAR_FMT = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
-const shortDate = (d: Date) => (d.getFullYear() === new Date().getFullYear() ? SHORT_DATE_FMT : SHORT_DATE_YEAR_FMT).format(d);
-const sessionMoment = (d: Date) => `${shortDate(d)} at ${TIME_FMT.format(d)}`;
+// Session moments in the ACTIVITY LOG are FULL, with the year: "Monday,
+// January 1, 2026 at 11:30 AM" (Figma 24453-26325, 2026-11-29 — they used to
+// be the short "Mon, Jan 1").
+const sessionMoment = (d: Date) => `${formatFullDate(d)} at ${TIME_FMT.format(d)}`;
 // The same moment rebuilt from a stored session's labels ("January 1, 2026" +
 // "11:30 AM"), for the side of an edit that is already logged.
 const storedMoment = (dateLabel?: string, timeLabel?: string) =>
-  dateLabel == null || timeLabel == null ? "" : `${shortDate(new Date(dateLabel))} at ${timeLabel}`;
-/** A session's range in a log: "Mon, Jan 1 at 9:00 AM → Mon, Jan 1 at 2:30 PM". */
+  dateLabel == null || timeLabel == null ? "" : `${formatFullDate(new Date(dateLabel))} at ${timeLabel}`;
+/** A session's range in a log: "<start> → <end>", both full moments. */
 const sessionRangeLabel = (start: string, end: string) => `${start} → ${end}`;
 
 /** "Monday, January 1 at 12:00 PM" — how a slot is written in the logs. */
@@ -2119,8 +2116,9 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     applyCheckInOut(checkIn, checkOut, status);
   };
   // Complete: the work is done, so the job leaves Active for "Completed" and
-  // its sub-status goes with it. The tech STAYS CHECKED IN — completing the job
-  // does not stop their timer, they check out by hand (Daniel, 2026-08-07).
+  // its sub-status goes with it. The SYSTEM then checks out everyone still
+  // checked in — the viewer and any other tech (Daniel, 2026-11-29; it used to
+  // leave them checked in). Production does not do this yet.
   const completeJob = (result: SignatureResult) => {
     setJob((j) => ({
       ...j,
@@ -2132,6 +2130,22 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     }));
     setSignature(result);
     pushJobStatus(JOB_GLYPH.completed, { text: " completed the job" });
+    // Everyone with a running session, in the order they appear on the job.
+    const running = sessions.filter((sess) => sess.active);
+    if (running.length > 0) {
+      const now = new Date();
+      setSessions((prev) =>
+        prev.map((sess) => {
+          if (!sess.active) return sess;
+          const start = new Date(`${sess.dateLabel} ${sess.startLabel}`);
+          const durationSec = Number.isNaN(start.getTime()) ? sess.durationSec : Math.max(0, Math.round((now.getTime() - start.getTime()) / 1000));
+          return { ...sess, active: false, endLabel: TIME_FMT.format(now), endDateLabel: FULL_DATE_FMT.format(now), endWeekdayLabel: weekdayDate(now), durationSec };
+        }),
+      );
+      setCheckedIn(false);
+      const ids = [...new Set(running.map((sess) => sess.userId ?? viewer.id))];
+      pushEvent({ kind: "checkout", user: SYSTEM_USER, checkedOut: people(ids) });
+    }
   };
   // "Mark as invoiced" / "Mark as estimated" write TWO logs (Figma 24592-40478
   // + 24567-140255): the user's own action, then the SYSTEM's — the user never
@@ -2202,9 +2216,10 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     }
   };
 
-  // The "Files" module's logs (Figma 24453-26236): "added a file / files"
-  // (file-plus), "removed a file / files" struck through (file-minus), and
-  // "updated <name> visibility to Private | Public" (lock | globe).
+  // The "Files" module's logs (Figma 24453-26236): "added a file / files",
+  // "removed a file / files" struck through, and "updated file <name> visibility to
+  // [lock] Private | [globe] Public". One `file` symbol for all (2026-11-29);
+  // the visibility value carries its own icon.
   const logFiles = (log: FilesLog) => {
     if (log.kind === "added" || log.kind === "removed") {
       const noun = log.names.length === 1 ? "a file" : "files";
@@ -2213,18 +2228,20 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
         kind: "files",
         jobStatus:
           log.kind === "added"
-            ? { ...moduleGlyph("file-plus"), text: ` added ${noun} `, value: names }
-            : { ...moduleGlyph("file-minus"), text: ` removed ${noun} `, strikeValue: names },
+            ? { ...moduleGlyph("file"), text: ` added ${noun} `, value: names }
+            : { ...moduleGlyph("file"), text: ` removed ${noun} `, strikeValue: names },
       });
     } else {
       pushEvent({
         kind: "files",
         jobStatus: {
-          ...moduleGlyph(log.visibility === "private" ? "lock" : "globe"),
-          text: " updated ",
+          ...moduleGlyph("file"),
+          text: " updated file ",
           value: log.name,
-          tailText: " visibility to ",
+          // No trailing space: the value's icon brings its own 6px.
+          tailText: " visibility to",
           tailValue: log.visibility === "private" ? "Private" : "Public",
+          tailIcon: { icon: log.visibility === "private" ? "lock" : "globe", pack: "regular" },
         },
       });
     }
@@ -2341,12 +2358,18 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     setEditingSession(session);
     setSessionFormOpen(true);
   };
+  // Whose session a log names — only when it is not the viewer's own.
+  const sessionOwnerFor = (userId: number | undefined) => {
+    const owner = users.find((u) => u.id === (userId ?? viewer.id));
+    return owner == null || owner.id === viewer.id ? undefined : { name: owner.name, avatar: owner.avatar };
+  };
   const confirmDeleteSession = () => {
     if (deleteTarget != null) {
       setSessions((prev) => prev.filter((s) => s.id !== deleteTarget.id));
       // The whole session is struck through in the log (Figma 24453-26470).
       pushEvent({
         kind: "sessionDeleted",
+        forPerson: sessionOwnerFor(sessions.find((row) => row.id === deleteTarget.id)?.userId),
         status: deleteTarget.category,
         sessionRange: sessionRangeLabel(
           storedMoment(deleteTarget.dateLabel, deleteTarget.startLabel),
@@ -2383,13 +2406,13 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     );
 
     // The activity log (Figma 24453-26325). Adding names the whole session;
-    // editing lists only the fields that really moved, in FORM order (status,
-    // start, end) — the update-log rules then pick the row or the accordion.
+    // editing is an ACTION log: all 3 fields in FORM order (status, start,
+    // end), the unchanged ones marked — always the accordion.
     const startMoment = sessionMoment(startDt);
     const endMoment = sessionMoment(endDt);
     const range = sessionRangeLabel(startMoment, endMoment);
     if (editingSession == null) {
-      pushEvent({ kind: "sessionAdded", status: draft.category, sessionRange: range });
+      pushEvent({ kind: "sessionAdded", forPerson: sessionOwnerFor(sessionUserId), status: draft.category, sessionRange: range });
     } else {
       const was = editingSession;
       const changes: FieldChange[] = [
@@ -2404,8 +2427,17 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
         },
         { label: "Start time", oldValue: storedMoment(was.dateLabel, was.startLabel), newValue: startMoment },
         { label: "End time", oldValue: storedMoment(was.endDateLabel ?? was.dateLabel, was.endLabel), newValue: endMoment },
-      ].filter((c) => c.oldValue !== c.newValue);
-      if (changes.length > 0) pushEvent({ kind: "sessionUpdated", changes, status: draft.category, sessionRange: range });
+      ].map((c) => ({ ...c, unchanged: c.oldValue === c.newValue }));
+      if (changes.some((c) => !c.unchanged)) {
+        pushEvent({
+          kind: "sessionUpdated",
+          forPerson: sessionOwnerFor(sessions.find((row) => row.id === was.id)?.userId),
+          // Without tech statuses there is no Status field to list.
+          changes: techStatusesEnabled() ? changes : changes.filter((c) => c.label !== "Status"),
+          status: draft.category,
+          sessionRange: range,
+        });
+      }
     }
 
     // Figma toast 24105-15803 — same copy as check-out.
@@ -2461,7 +2493,8 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     pushEvent({
       kind: "assignees",
       jobStatus: {
-        icon: added.length > 0 && removed.length > 0 ? "user" : added.length > 0 ? "user-plus" : "user-minus",
+        // One `user` symbol for every Assignees log (Figma 30657-48484, 2026-11-29).
+        icon: "user",
         color: "",
         // The avatars bring their own gaps, so the sentence adds no trailing space.
         text: added.length > 0 ? " assigned" : " unassigned",

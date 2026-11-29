@@ -121,6 +121,17 @@ export interface ActivityEvent {
    * strikes it through.
    */
   sessionRange?: string;
+  /**
+   * Session events only — WHOSE session it is, when it is not the person who
+   * acted (an admin adding / editing / deleting a tech's time): "… time
+   * session for [avatar] Kate Charles …" (Figma 24453-26325).
+   */
+  forPerson?: LogPerson;
+  /**
+   * The SYSTEM's check-out (Roopairs, when a job is completed): everyone it
+   * checked out, each with their avatar.
+   */
+  checkedOut?: LogPerson[];
   /** Job-status events — the timeline glyph and the sentence, in parts. */
   jobStatus?: JobStatusLog;
   /**
@@ -171,6 +182,8 @@ export interface JobStatusLog {
   tailValue?: string;
   /** Render `tailValue` struck through (the unassigned half of an Assignees log). */
   tailStrike?: boolean;
+  /** The tail value's own icon — a file's visibility (lock / globe). */
+  tailIcon?: ValueIcon;
   /**
    * PEOPLE as the value instead of `value` / `tailValue` — each name renders
    * with its xxs avatar, like every other person in a log (Assignees, Daniel

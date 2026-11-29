@@ -54,8 +54,11 @@ export const FieldSubLog = ({ change }: { change: FieldChange }) => {
     <ActivityLogSubItem
       title={change.label}
       oldValue={people(change.oldPeople, true) ?? change.oldValue}
+      oldIcon={glyph(change.oldIcon)}
       // An unchanged value opens the caption line; a new one follows the arrow.
       newValue={people(change.newPeople, change.unchanged === true) ?? change.newValue}
+      newIcon={glyph(change.newIcon)}
+      newIconColor={change.newIcon?.color}
       isUnchanged={change.unchanged}
     />
   );
