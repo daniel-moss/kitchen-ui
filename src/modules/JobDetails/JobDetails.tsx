@@ -2124,10 +2124,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // (Equipment and Charges were saved as they changed), then the job goes on
   // hold exactly as from the one-dialog flow.
   const holdJobDetailed = (result: HoldJobDetailedResult) => {
-    if (result.summary !== jobTexts.summary) logTextProperty("Work summary", jobTexts.summary, result.summary);
-    if (result.notes !== jobTexts.notes) logTextProperty("Notes to dispatcher(s)", jobTexts.notes, result.notes);
-    jobTexts.setSummary(result.summary);
-    jobTexts.setNotes(result.notes);
+    saveJobTexts(result);
     if (result.files.length > 0) {
       setJobFiles((files) => [...files, ...result.files.map((file) => toModuleFile(file, viewer.id))]);
       // The same "added file / files" log as the Files module (Figma
@@ -2312,6 +2309,14 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // Service and Job properties use for a single long-text field.
   const logTextProperty = (label: string, oldValue: string, newValue: string) =>
     pushEvent({ kind: "updated", changes: [{ label, oldValue, newValue, longText: true }] });
+  // A flow's Work summary / Notes to dispatcher(s) are the job's own texts —
+  // saving them is the same as editing the modules, log included.
+  const saveJobTexts = (texts: { summary: string; notes: string }) => {
+    if (texts.summary !== jobTexts.summary) logTextProperty("Work summary", jobTexts.summary, texts.summary);
+    if (texts.notes !== jobTexts.notes) logTextProperty("Notes to dispatcher(s)", jobTexts.notes, texts.notes);
+    jobTexts.setSummary(texts.summary);
+    jobTexts.setNotes(texts.notes);
+  };
 
   // Change the active sub-status / status message (stays active).
   // "Change job active status" (Figma 24101-15203): the sub-status, its
@@ -2878,6 +2883,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     logForms,
     logFiles,
     logTextProperty,
+    saveJobTexts,
     changeActiveOpen,
     setChangeActiveOpen,
     changePauseOpen,
@@ -2974,6 +2980,7 @@ const JobForms = ({
       // Completing moves the job to "Completed" (stamping "Completed on"),
       // files the signature into the Summary tab's Signature module, and hands
       // straight over to the Send-summary form (Daniel, 2026-08-07).
+      onTextsSave={s.saveJobTexts}
       onCompleted={(signature) => {
         s.setCompleteOpen(false);
         s.completeJob(signature);

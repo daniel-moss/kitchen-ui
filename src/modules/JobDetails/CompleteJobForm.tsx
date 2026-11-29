@@ -53,6 +53,8 @@ import SignaturePad from "./SignaturePad";
 import { SignatureResult } from "./SignatureModule";
 import { recordFor } from "./ServicePanel";
 import useSummaryGenerator from "./summaryGenerator";
+import { useJobTexts } from "./jobWork";
+import { useCurrentJobId } from "./currentJob";
 
 import styles from "./CompleteJobForm.module.scss";
 
@@ -257,6 +259,12 @@ interface CompleteJobFormProps {
    * into the Summary tab's Signature module and opens the Send-summary form.
    */
   onCompleted: (signature: SignatureResult) => void;
+  /**
+   * The Summary step's Work summary and Notes to dispatcher(s) — the SAME texts
+   * as the job's modules (Daniel, 2026-11-29). Reported just before
+   * `onCompleted`, so the caller saves and logs them like a module edit.
+   */
+  onTextsSave?: (texts: { summary: string; notes: string }) => void;
   /** The job's equipment (ids into the pool) — the LIVE list, shared with the
    *  Equipment module (Daniel: equipment is shared, the rest is a snapshot). */
   equipmentIds: string[];
@@ -281,10 +289,13 @@ interface CompleteJobFormProps {
   mobile?: boolean;
 }
 
-export default function CompleteJobForm({ charges, chargesTotal, open, onClose, onCompleted, equipmentIds, onEquipmentIdsChange, equipmentPool, jobFacts, mobile = false }: CompleteJobFormProps) {
+export default function CompleteJobForm({ charges, chargesTotal, open, onClose, onCompleted, onTextsSave, equipmentIds, onEquipmentIdsChange, equipmentPool, jobFacts, mobile = false }: CompleteJobFormProps) {
   const [step, setStep] = useState(0);
-  const [workSummary, setWorkSummary] = useState("");
-  const [notes, setNotes] = useState("");
+  // The job's own texts — the Summary step edits the same Work summary and
+  // Notes to dispatcher(s) the Tech work tab shows.
+  const savedTexts = useJobTexts(useCurrentJobId());
+  const [workSummary, setWorkSummary] = useState(savedTexts.summary);
+  const [notes, setNotes] = useState(savedTexts.notes);
   const [formsDone, setFormsDone] = useState({ all: false, any: false, count: 0 });
   const [forms, setForms] = useState<FormSummary[]>([]);
   const [skipFormsOpen, setSkipFormsOpen] = useState(false);
@@ -325,8 +336,8 @@ export default function CompleteJobForm({ charges, chargesTotal, open, onClose, 
     gen.reset();
     if (!open) return;
     setStep(0);
-    setWorkSummary("");
-    setNotes("");
+    setWorkSummary(savedTexts.summary);
+    setNotes(savedTexts.notes);
     setSkipFormsOpen(false);
     setEquipmentListOpen(false);
     setSummaryError(false);
@@ -380,6 +391,7 @@ export default function CompleteJobForm({ charges, chargesTotal, open, onClose, 
       setSignatureErrors(true);
       return;
     }
+    onTextsSave?.({ summary: workSummary, notes });
     onCompleted({ state: "collected", signedBy: signedBy.trim(), date: new Date(), ink: captureInk.current?.() ?? undefined });
   };
 
@@ -725,6 +737,7 @@ export default function CompleteJobForm({ charges, chargesTotal, open, onClose, 
                 setSkipSignatureOpen(false);
                 // Skipping still completes the job — the module shows the
                 // "skipped" state with this reason instead of the ink.
+                onTextsSave?.({ summary: workSummary, notes });
                 onCompleted({ state: "skipped", skipReason: skipReason.trim(), date: new Date() });
               }}
             >
