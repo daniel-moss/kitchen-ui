@@ -2161,22 +2161,27 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     }));
     setSignature(result);
     pushJobStatus(JOB_GLYPH.completed, { text: " completed the job" });
-    // Everyone with a running session, in the order they appear on the job.
-    const running = sessions.filter((sess) => sess.active);
-    if (running.length > 0) {
-      const now = new Date();
-      setSessions((prev) =>
-        prev.map((sess) => {
-          if (!sess.active) return sess;
-          const start = new Date(`${sess.dateLabel} ${sess.startLabel}`);
-          const durationSec = Number.isNaN(start.getTime()) ? sess.durationSec : Math.max(0, Math.round((now.getTime() - start.getTime()) / 1000));
-          return { ...sess, active: false, endLabel: TIME_FMT.format(now), endDateLabel: FULL_DATE_FMT.format(now), endWeekdayLabel: weekdayDate(now), durationSec };
-        }),
-      );
-      setCheckedIn(false);
-      const ids = [...new Set(running.map((sess) => sess.userId ?? viewer.id))];
-      pushEvent({ kind: "checkout", user: SYSTEM_USER, checkedOut: people(ids) });
-    }
+    systemCheckOut();
+  };
+  // ROOPAIRS ends running sessions and logs one "checked out" naming everyone
+  // (Figma "Auto Checked Out"): when a job is completed (everyone), and when a
+  // checked-in tech is unassigned (only them — only assignees can be checked in).
+  const systemCheckOut = (onlyUserIds?: number[]) => {
+    const owner = (sess: StoredSession) => sess.userId ?? viewer.id;
+    const running = sessions.filter((sess) => sess.active && (onlyUserIds == null || onlyUserIds.includes(owner(sess))));
+    if (running.length === 0) return;
+    const now = new Date();
+    setSessions((prev) =>
+      prev.map((sess) => {
+        if (!running.some((r) => r.id === sess.id)) return sess;
+        const start = new Date(`${sess.dateLabel} ${sess.startLabel}`);
+        const durationSec = Number.isNaN(start.getTime()) ? sess.durationSec : Math.max(0, Math.round((now.getTime() - start.getTime()) / 1000));
+        return { ...sess, active: false, endLabel: TIME_FMT.format(now), endDateLabel: FULL_DATE_FMT.format(now), endWeekdayLabel: weekdayDate(now), durationSec };
+      }),
+    );
+    const ids = [...new Set(running.map(owner))];
+    if (ids.includes(viewer.id)) setCheckedIn(false);
+    pushEvent({ kind: "checkout", user: SYSTEM_USER, checkedOut: people(ids) });
   };
   // "Mark as invoiced" / "Mark as estimated" write TWO logs (Figma 24592-40478
   // + 24567-140255): the user's own action, then the SYSTEM's — the user never
@@ -2504,8 +2509,8 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   //   Schedule / Reschedule action → "(re)scheduled the job", an accordion
   //     listing EVERY field of the form — Scheduled for, Est. duration,
   //     Assignees; an unchanged field shows its value only (DS "Sub-logs")
-  //   Unschedule action → "unscheduled the job": Scheduled for and Assignees
-  //     → No value (production keeps the duration and clears the techs)
+  //   Unschedule action → "unscheduled the job": Scheduled for → No value
+  //     and the reason; the techs and the duration stay
   //   module edit → the DS update log ("updated Est. duration: …", or both
   //     fields as the accordion), hourglass for the duration alone
   // ONE status log per action (Daniel, 2026-11-27 — it used to be a
@@ -2532,7 +2537,11 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
         reason: reason?.text,
         reasonTitle: reason?.title,
       },
-      changes: schedulingActionFields(was, next, people(teamWas), people(teamNext)),
+      // Unscheduled lists Scheduled for only; Scheduled / Rescheduled list the
+      // whole form.
+      changes: schedulingActionFields(was, next, people(teamWas), people(teamNext)).filter(
+        (change) => how !== "unscheduled" || change.label === "Scheduled for",
+      ),
     });
   };
 
@@ -2542,7 +2551,8 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   const changeAssignees = (next: number[]) => {
     // Each name carries its avatar, like every other person in a log.
     const added = people(next.filter((id) => !assignees.includes(id)));
-    const removed = people(assignees.filter((id) => !next.includes(id)));
+    const removedIds = assignees.filter((id) => !next.includes(id));
+    const removed = people(removedIds);
     setAssignees(next);
     if (added.length === 0 && removed.length === 0) return;
     pushEvent({
@@ -2559,6 +2569,8 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
         tailPeople: removed.length > 0 ? removed : undefined,
       },
     });
+    // An unassigned tech who is still checked in is checked out by Roopairs.
+    if (removedIds.length > 0) systemCheckOut(removedIds);
   };
 
   // The ONE Scheduling save (Daniel, 2026-08-05): the module's pen and the
@@ -2612,18 +2624,16 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // "Unschedule reason".
   // Unscheduling checks out every assignee who is checked in (Figma
   // 27245-62594) — the form's warning banner names them first.
-  // Like production, unscheduling also takes the techs off the job (the
-  // duration stays) — the "unscheduled" log lists both.
+  // Unscheduling clears ONLY "Scheduled for" — the techs and the duration stay
+  // (Daniel, 2026-11-29: a job can be unscheduled and assigned at once).
+  // Production differs: its Unschedule action also clears the techs.
   const unscheduleJob = (reason: string) => {
-    // One status log: the fields, then the reason.
-    confirmSchedule({ ...scheduling, date: null, time: "" }, "unscheduled", [], { title: "Unschedule reason", text: reason });
-    setAssignees([]);
+    // One status log: Scheduled for, then the reason (Figma 30657-47820).
+    confirmSchedule({ ...scheduling, date: null, time: "" }, "unscheduled", assignees, { title: "Unschedule reason", text: reason });
     setJob((j) => ({ ...j, subStatus: undefined, statusMessage: reason, statusMessageLabel: "Unschedule reason" }));
-    if (checkedIn) {
-      setCheckedIn(false);
-      endActiveSession();
-      pushEvent({ kind: "checkout" });
-    }
+    // The form checks out whoever is checked in (Figma 27245-62594) — the
+    // system's doing, so the same "Auto Checked Out" log as Complete.
+    systemCheckOut(assignees);
   };
   // Who the "Unschedule job" form lists: assignees with a running session, its
   // live time and check-in status.
