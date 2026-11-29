@@ -155,7 +155,7 @@ interface Part {
 // clean, an inspection, a consultation.
 const PARTS_BY_SERVICE: Record<string, Part[]> = {
   "Walk-in cooler repair": [
-    { title: 'Walk-in door gasket, 48"', caption: "Magnetic replacement gasket for a 48-inch walk-in door.", price: 86, qty: 1 },
+    { title: "Walk-in door gasket, 48 in", caption: "Magnetic replacement gasket for a 48-inch walk-in door.", price: 86, qty: 1 },
     { title: "R-404A refrigerant", caption: "Low-temperature refrigerant, sold per pound.", price: 24, qty: 3 },
   ],
   "Walk-in cooler compressor replacement": [
@@ -230,7 +230,7 @@ const PARTS_BY_SERVICE: Record<string, Part[]> = {
 // with no fitting product stay unlinked.
 const PART_PRODUCT: Record<string, string> = {
   "R-404A refrigerant": "prod-r404a",
-  'Walk-in door gasket, 48"': "prod-door-gasket-48",
+  "Walk-in door gasket, 48 in": "prod-door-gasket-48",
   "Replacement compressor": "prod-compressor-2hp",
   "Freezer door gasket": "prod-door-gasket-36",
   "Hinge kit": "prod-door-hinge",

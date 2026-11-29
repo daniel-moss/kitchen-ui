@@ -2,6 +2,7 @@ import { MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, u
 
 import clsx from "clsx";
 
+import { formatNameList } from "../../components/ActivityLog/fieldList";
 import Avatar from "../../components/Avatar/Avatar";
 import AvatarWarning from "../../components/Avatar/AvatarWarning";
 import ItemText from "../../components/ItemText/ItemText/ItemText";
@@ -2223,13 +2224,13 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     if (log.kind === "added") {
       pushEvent({
         kind: "forms",
-        jobStatus: { ...forms, text: ` added ${noun(log.names)} `, value: log.names.join(", ") },
+        jobStatus: { ...forms, text: ` added ${noun(log.names)} `, value: formatNameList(log.names) },
       });
     } else if (log.kind === "removed") {
       // The removed names are struck through, like every value that is gone.
       pushEvent({
         kind: "forms",
-        jobStatus: { ...forms, text: ` removed ${noun(log.names)} `, strikeValue: log.names.join(", ") },
+        jobStatus: { ...forms, text: ` removed ${noun(log.names)} `, strikeValue: formatNameList(log.names) },
       });
     } else if (log.kind === "requiredAdded" || log.kind === "requiredRemoved") {
       // Roopairs adds / removes the forms a service or a piece of equipment
@@ -2241,7 +2242,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
         jobStatus: {
           ...forms,
           text: ` ${added ? "added" : "removed"} ${noun(log.names)} `,
-          ...(added ? { value: log.names.join(", ") } : { strikeValue: log.names.join(", ") }),
+          ...(added ? { value: formatNameList(log.names) } : { strikeValue: formatNameList(log.names) }),
           tailText: " required for ",
           tailValue: log.requiredFor,
         },
@@ -2280,7 +2281,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   const logFiles = (log: FilesLog) => {
     if (log.kind === "added" || log.kind === "removed") {
       const noun = log.names.length === 1 ? "file" : "files";
-      const names = log.names.join(", ");
+      const names = formatNameList(log.names);
       pushEvent({
         kind: "files",
         jobStatus:

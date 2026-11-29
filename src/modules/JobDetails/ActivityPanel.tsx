@@ -7,6 +7,7 @@ import Muted from "../../components/ActivityLog/ActivityLogRemoved";
 import ActivityLogSubtle from "../../components/ActivityLog/ActivityLogSubtle";
 import ActivityLogSubItem from "../../components/ActivityLog/ActivityLogSubItem";
 import ActivityLogValue from "../../components/ActivityLog/ActivityLogValue";
+import { formatNameList } from "../../components/ActivityLog/fieldList";
 import Avatar from "../../components/Avatar/Avatar";
 import AvatarUser from "../../components/Avatar/AvatarUser";
 import { Icon } from "../../components/Icon/Icon";
@@ -51,13 +52,13 @@ const EquipmentText = ({ event }: { event: ActivityEvent }) => {
       {added.length > 0 && (
         <>
           <S> added equipment </S>
-          {added.join(", ")}
+          {formatNameList(added)}
         </>
       )}
       {removed.length > 0 && (
         <>
           <S> {added.length > 0 ? "and removed" : "removed"} equipment </S>
-          <Muted>{removed.join(", ")}</Muted>
+          <Muted>{formatNameList(removed)}</Muted>
         </>
       )}
     </>
@@ -78,7 +79,7 @@ const LabelsText = ({ event }: { event: ActivityEvent }) => {
       {added.length > 0 && (
         <>
           <S> added {noun(added)} </S>
-          {added.join(", ")}
+          {formatNameList(added)}
         </>
       )}
       {removed.length > 0 && (
@@ -87,7 +88,7 @@ const LabelsText = ({ event }: { event: ActivityEvent }) => {
             {" "}
             {added.length > 0 ? "and removed" : "removed"} {noun(removed)}{" "}
           </S>
-          <Muted>{removed.join(", ")}</Muted>
+          <Muted>{formatNameList(removed)}</Muted>
         </>
       )}
     </>

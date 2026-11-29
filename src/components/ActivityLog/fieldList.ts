@@ -14,3 +14,12 @@ export function formatFieldList(names: string[]): string {
   if (names.length <= MAX_LISTED_FIELDS) return names.join(", ");
   return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
 }
+
+/**
+ * A list of names (forms, files, labels, equipment, charges) in a log sentence:
+ * commas only. A name that has a comma of its own is wrapped in quotes, so the
+ * list still reads right — 'Gasket kit, "Walk-in door gasket, 48 in"'.
+ */
+export function formatNameList(names: string[]): string {
+  return names.map((name) => (name.includes(",") ? `"${name}"` : name)).join(", ");
+}

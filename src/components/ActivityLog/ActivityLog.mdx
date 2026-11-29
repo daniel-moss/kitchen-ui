@@ -296,8 +296,9 @@ body-500-compact `--text-strong`, commas and the "and N more" count included.
 
 The sentence names up to three fields, in the order of the form. With more than
 three, it names the first two and counts the rest. Commas separate the names.
-"And" comes only before the count, or between two actions in one sentence. The
-rule is `formatFieldList` in
+"And" comes only before the count, or between two actions in one sentence. A
+name that has its own comma is wrapped in quotes, so the list still reads right
+(`formatNameList` for lists of values). The rule is `formatFieldList` in
 `fieldList.ts`; `subject` replaces the list when the fields belong to one
 object, such as a time session.
 
