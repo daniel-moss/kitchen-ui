@@ -75,7 +75,7 @@ const SUB_STATUS_ROWS: {
 ];
 
 const VIEWER_PERMISSION_ROWS: { key: keyof ViewerPermissions; label: string; caption: string }[] = [
-  { key: "editJobsFull", label: "Edit jobs (full)", caption: 'Off: a completed job has no "Mark as invoiced" or "Mark as estimated"' },
+  { key: "editJobsFull", label: "Edit jobs (full)", caption: 'Off: a completed job has no "Mark as invoiced" or "Mark as estimated", and the Hold job flow cannot skip the minimum attachments' },
   { key: "createJobs", label: "Create jobs", caption: 'Off: no "Create recall"' },
   { key: "createEstimates", label: "Create estimates", caption: 'Off: a completed job has no "Create estimate"' },
   { key: "editEstimates", label: "Edit estimates", caption: 'Off: a completed job has no "Resume draft estimate"' },
@@ -375,6 +375,14 @@ function SettingsForm({ mobile }: { mobile: boolean }) {
           value={String(settings.maxFileUploadSizeMb)}
           validate={wholeNumber(1)}
           onCommit={(next) => update({ maxFileUploadSizeMb: Number(next) })}
+        />
+        <TextSetting
+          label="Minimum attachments per job"
+          keyboard="numeric"
+          helpText="0 turns it off. The Detailed Hold job flow asks for this many files on the job"
+          value={String(settings.minimumAttachmentsPerJob)}
+          validate={wholeNumber(0)}
+          onCommit={(next) => update({ minimumAttachmentsPerJob: Number(next) })}
         />
       </FormModule>
 

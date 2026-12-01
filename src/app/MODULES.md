@@ -564,6 +564,15 @@ resume, changeActiveStatus, pause, hold), editable in fields under each switch
 the db id index) are gone. A removed sub-status leaves its jobs with the plain
 status label.
 
+**Minimum attachments per job** (`minimumAttachmentsPerJob`, 2026-11-29): production
+`minimum_attachments_per_job` (staff set it in the admin; 0 = off). Read ONLY by
+the Detailed "Hold job" flow's Summary step (Figma 30697-68130): the Files module
+says "N files required", and Next counts EVERY file on the job (the saved ones plus
+the uploaded ones added in the step). Short of it: an error under the Dropzone, or
+— with Viewer permissions → "Edit jobs (full)" on — the "Skip files?" prompt; its
+skip moves on and marks the Summary step `warning` until a later Next meets the
+minimum. The Complete-job flow does not use it yet (Daniel). No activity log yet.
+
 **Inventory locations** (`inventoryLocations`, 2026-11-16): the company's
 locations moved INTO the settings (they start as the db's
 `INVENTORY_LOCATIONS`). While Inventory is on, `InventoryLocationsSettings.tsx`

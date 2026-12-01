@@ -1,5 +1,6 @@
 import Dropzone from "../../../components/Dropzone/Dropzone";
 import FormModule from "../../../components/FormModule/FormModule";
+import InputHelpText from "../../../components/InputHelpText/InputHelpText";
 import { COMPANY } from "../../../data/db";
 import { acceptDroppedFiles, ManagedFile, useUploadSimulation } from "../../AddFilesForm/files";
 import FileList from "../../AddFilesForm/FileList";
@@ -12,14 +13,20 @@ import styles from "./FilesModule.module.scss";
 // the functionality is INHERITED from that module), just inline: no Dialog,
 // no Upload button — the files are form state committed with the job.
 
-export default function FilesModule({ value, onChange, mobile }: FilesModuleProps) {
+// Required (Figma "Hold job" Summary → Files 30697-68173): the caption says how
+// many, and an error help text sits right under the Dropzone.
+export default function FilesModule({ value, onChange, mobile, requiredCaption, errorMessage }: FilesModuleProps) {
   useUploadSimulation(value, (updater) => onChange(updater(value)));
 
   const remaining = COMPANY.maxFileUploads - value.length;
   const atLimit = remaining <= 0;
 
   return (
-    <FormModule title="Files" titleCondition="optional">
+    <FormModule
+      title="Files"
+      titleCondition={requiredCaption == null ? "optional" : undefined}
+      caption={requiredCaption}
+    >
       <div className={styles.stack}>
         <Dropzone
           title={atLimit ? undefined : `Add up to ${remaining} ${remaining === 1 ? "file" : "files"}`}
@@ -28,6 +35,11 @@ export default function FilesModule({ value, onChange, mobile }: FilesModuleProp
           isWarning={atLimit}
           onFilesSelected={(dropped) => onChange([...value, ...acceptDroppedFiles(dropped, value.length)])}
         />
+        {errorMessage != null && (
+          <InputHelpText status="error" slotLeft>
+            {errorMessage}
+          </InputHelpText>
+        )}
         <FileList files={value} onChange={onChange} mobile={mobile} />
       </div>
     </FormModule>

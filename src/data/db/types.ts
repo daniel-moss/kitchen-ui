@@ -1753,7 +1753,7 @@ export interface ReasonHelpTexts {
  * the checked action asks for.
  */
 export interface ViewerPermissions {
-  /** `jobs_edit_permission` FULL — "Mark as invoiced" / "Mark as estimated". */
+  /** `jobs_edit_permission` FULL — "Mark as invoiced" / "Mark as estimated", skipping the minimum attachments. */
   editJobsFull: boolean;
   /** `jobs_create_permission` — "Create recall". */
   createJobs: boolean;
@@ -1792,6 +1792,13 @@ export interface CompanySettings {
   maxFileUploads: number;
   /** Max file size in MB. Production default 100. */
   maxFileUploadSizeMb: number;
+  /**
+   * Production `minimum_attachments_per_job`: how many files a job must have
+   * before it is put on hold. 0 = off. Every file on the job counts, not only
+   * the ones the flow adds. A viewer with full job edit permissions may skip
+   * it. Read by the Detailed "Hold job" flow's Summary step.
+   */
+  minimumAttachmentsPerJob: number;
   /**
    * Custom job ids (production `job_custom_id_generation_mode`): "off" hides
    * the "Job ID" field, "manual" shows it and requires a value, "automatic"

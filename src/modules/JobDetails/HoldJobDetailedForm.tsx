@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Button from "../../components/Button/Button";
 import Dialog from "../../components/Dialog/Dialog";
 import EmptyState from "../../components/EmptyState/EmptyState";
+import Prompt from "../../components/Prompt/Prompt";
 import TextArea from "../../components/Fields/TextArea/TextArea";
 import FormModule from "../../components/FormModule/FormModule";
 import FormModuleGroup from "../../components/FormModule/FormModuleGroup";
@@ -23,7 +24,7 @@ import { CheckInOutResult } from "./CheckInOutField";
 import { EquipmentDetailModule } from "./CompleteJobForm";
 import { Equipment, EquipmentAvatar } from "./equipment";
 import FormsModule from "./FormsModule";
-import { useJobTexts } from "./jobWork";
+import { useJobFiles, useJobTexts } from "./jobWork";
 import { usePauseFields } from "./PauseJobForm";
 import { recordFor } from "./ServicePanel";
 import useSummaryGenerator from "./summaryGenerator";
@@ -46,6 +47,12 @@ import formStyles from "./jobForm.module.scss";
 // 3. Summary (redesigned 2026-11-16, Figma 27267-68476) — Work summary
 //    (REQUIRED) with its caption and the Generate button (from completed
 //    forms, as in the Complete-job flow), Notes to dispatcher(s), Files.
+//    Files are REQUIRED while the company's "Minimum attachments per job" is
+//    above 0 (Figma 30697-68130): every file on the job counts, not only the
+//    ones added here. Short of it, Next shows an error — or, for a viewer with
+//    full job edit permissions, the "Skip files?" prompt (30697-68198), whose
+//    skip moves on and marks the step with the warning state (30697-73040).
+//    Coming back and meeting the minimum clears the warning on the next Next.
 // 4. Charges — works the same as the Charges tab: the line items and the
 //    Subtotal, NO Profitability (Daniel).
 // 5. Status — the "Hold job" dialog's fields, the same build (`usePauseFields`):
@@ -131,6 +138,15 @@ export default function HoldJobDetailedForm({
   const [files, setFiles] = useState<ManagedFile[]>([]);
   const [summaryError, setSummaryError] = useState(false);
   const [equipmentError, setEquipmentError] = useState(false);
+  // The minimum attachments: the job's saved files plus the uploaded ones added here.
+  const [jobFiles] = useJobFiles(job.id);
+  const minimumFiles = COMPANY.minimumAttachmentsPerJob;
+  const fileCount = jobFiles.length + files.filter((file) => file.progress == null).length;
+  const filesShort = minimumFiles > 0 && fileCount < minimumFiles;
+  const [filesError, setFilesError] = useState(false);
+  const [skipFilesOpen, setSkipFilesOpen] = useState(false);
+  const [filesSkipped, setFilesSkipped] = useState(false);
+  const countOf = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
   // The Equipment side panel ("Edit"). The record stays after closing so the
   // slide-out can play (the Service tab's rule).
   const [previewed, setPreviewed] = useState<EquipmentRecord | null>(null);
@@ -153,6 +169,9 @@ export default function HoldJobDetailedForm({
     setFiles([]);
     setSummaryError(false);
     setEquipmentError(false);
+    setFilesError(false);
+    setSkipFilesOpen(false);
+    setFilesSkipped(false);
     setPanelOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -164,7 +183,11 @@ export default function HoldJobDetailedForm({
     files.length > 0 ||
     pauseFields.dirty;
 
-  const progressOf = (i: number): StepItemProgress => (i === step ? "current" : i < step ? "completed" : "incompleted");
+  const progressOf = (i: number): StepItemProgress => {
+    if (i === step) return "current";
+    if (i < step) return STEP_LABELS[i] === "Summary" && filesSkipped ? "warning" : "completed";
+    return "incompleted";
+  };
 
   const next = () => {
     // Equipment: required when the job says so (Figma "Equipment" Input 29570-48030).
@@ -177,6 +200,13 @@ export default function HoldJobDetailedForm({
       setSummaryError(true);
       return;
     }
+    // Summary: the company's minimum attachments (full edit rights may skip it).
+    if (current === "Summary" && filesShort) {
+      if (COMPANY.viewerPermissions.editJobsFull) setSkipFilesOpen(true);
+      else setFilesError(true);
+      return;
+    }
+    if (current === "Summary") setFilesSkipped(false);
     setStep((s) => Math.min(s + 1, STEP_LABELS.length - 1));
   };
 
@@ -299,7 +329,15 @@ export default function HoldJobDetailedForm({
           >
             <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} />
           </FormModule>
-          <FilesStepModule value={files} onChange={setFiles} mobile={mobile} />
+          <FilesStepModule
+            value={files}
+            onChange={setFiles}
+            mobile={mobile}
+            requiredCaption={minimumFiles > 0 ? `${countOf(minimumFiles)} required` : undefined}
+            errorMessage={
+              filesError && filesShort ? `${countOf(minimumFiles)} required. Add ${minimumFiles - fileCount} more.` : undefined
+            }
+          />
         </FormModuleGroup>
       )}
 
@@ -324,6 +362,24 @@ export default function HoldJobDetailedForm({
         {pauseFields.fields}
       </div>
       {pauseFields.list}
+
+      {/* "Skip files?" (Figma 30697-68198) — only for full job edit rights. */}
+      <Prompt
+        open={skipFilesOpen}
+        breakpoint={mobile ? "mobile" : "desktop"}
+        title="Skip files?"
+        body={`${countOf(minimumFiles)} required. ${countOf(fileCount)} added. Are you sure you want to continue?`}
+        actionLabel="Skip files"
+        actionIcon="warning"
+        actionIconPack="solid"
+        actionIconClassName={completeStyles.warnIcon}
+        onAction={() => {
+          setSkipFilesOpen(false);
+          setFilesSkipped(true);
+          setStep((s) => Math.min(s + 1, STEP_LABELS.length - 1));
+        }}
+        onCancel={() => setSkipFilesOpen(false)}
+      />
 
       {/* "Edit" → the Equipment side panel (Figma annotation). Like the Service
           tab's, its edits stay in the panel for now. */}

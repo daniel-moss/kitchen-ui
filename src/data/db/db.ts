@@ -2519,6 +2519,7 @@ export const COMPANY: CompanySettings = {
   phone: "(415) 555-0142",
   maxFileUploads: 25,
   maxFileUploadSizeMb: 100,
+  minimumAttachmentsPerJob: 0,
   jobCustomIdGenerationMode: "manual",
   // Sub-statuses are a per-company switch thrown on the backend. This company
   // asks for one, and requires it, when a job is active, paused or on hold
