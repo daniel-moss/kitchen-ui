@@ -25,7 +25,6 @@ export const glyph = (icon?: ValueIcon) =>
 export const PersonValue = ({ name, avatar, clientType, isLeading = false }: { name: string; avatar: string; clientType?: "business" | "individual"; isLeading?: boolean }) => (
   <ActivityLogValue
     icon={clientType != null ? <AvatarClient size="xxs" type={clientType} /> : <AvatarUser size="xxs" imageSrc={avatar} />}
-    isWhole
     isLeading={isLeading}
   >
     {name}

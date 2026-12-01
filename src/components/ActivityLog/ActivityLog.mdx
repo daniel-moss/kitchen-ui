@@ -176,7 +176,7 @@ The consumer writes the sentence and marks the lighter runs with
 <Canvas of={ActivityLogStories.LogWraps} />
 
 A value that has its own icon, such as a priority or a status, shows that icon
-before it. The icon and its value never break across two lines. When they move
+before it. The icon and the first word of its value never break across two lines. When they move
 to a new line, the icon starts at the edge with no space before it. Wrap the
 value in **ActivityLogValue** with its `icon`: it keeps the icon with the
 value's first word, and draws the 6px before the icon as its own box in front of
@@ -188,11 +188,11 @@ them, so a line break leaves that space at the end of the line above. Inside
 <Canvas of={ActivityLogStories.LogValueIcons} />
 
 A value that is a person shows their avatar before the name. It follows the
-same rules as an icon. The avatar and the name never break across two lines,
-and a new line starts with the avatar at the edge. In a list of people, each
-name has its own avatar. Pass an `AvatarUser` at `size="xxs"` (16px) as the
-`icon` of **ActivityLogValue**, with `isWhole` so the whole name stays with
-it; it gets the same `--size-1_5` (6px) after it.
+same rules as an icon. The avatar and the first name never break across two
+lines, and a new line starts with the avatar at the edge. The surname moves to
+the next line when there is no room for it. In a list of people, each name has
+its own avatar. Pass an `AvatarUser` at `size="xxs"` (16px) as the `icon` of
+**ActivityLogValue**; it gets the same `--size-1_5` (6px) after it.
 The comma sits right after the name before it. Inside `ActivityLogRemoved` the
 name is struck through, but the avatar keeps its colours.
 

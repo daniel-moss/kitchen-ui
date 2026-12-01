@@ -294,7 +294,7 @@ export const LogValueIcons: Story = {
 const personValue = (name: string, isLeading = false) => {
   const user = users.find((u) => u.name === name);
   return (
-    <ActivityLogValue icon={<AvatarUser size="xxs" imageSrc={user?.avatar} />} isWhole isLeading={isLeading}>
+    <ActivityLogValue icon={<AvatarUser size="xxs" imageSrc={user?.avatar} />} isLeading={isLeading}>
       {name}
     </ActivityLogValue>
   );
