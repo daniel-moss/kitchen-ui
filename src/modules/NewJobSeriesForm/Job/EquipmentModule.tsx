@@ -52,6 +52,7 @@ export default function EquipmentModule({
       // The form hands back label NAMES; only the ones that exist in the db's
       // EQUIPMENT_LABELS become ids (a label invented in the form is not a row).
       labelIds: EQUIPMENT_LABELS.filter((label) => created.labels.includes(label.name)).map((label) => label.id),
+      createdAt: new Date().toISOString(),
     };
     sessionEquipment.push(row);
     return toEquipment(row);

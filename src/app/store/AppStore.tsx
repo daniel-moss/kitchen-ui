@@ -657,7 +657,19 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       live.push(
         row.status === seed.status
           ? seed
-          : { ...seed, status: row.status, statusChangedAt: row.lastModifiedAt ?? seed.statusChangedAt },
+          : {
+              ...seed,
+              status: row.status,
+              statusChangedAt: row.lastModifiedAt ?? seed.statusChangedAt,
+              // Completed this session → completed now; Finalized keeps the
+              // completion it already had; any other status was never completed.
+              completedAt:
+                row.status === "completed"
+                  ? (row.lastModifiedAt ?? seed.completedAt)
+                  : row.status === "finalized"
+                    ? (seed.completedAt ?? row.lastModifiedAt)
+                    : null,
+            },
       );
     }
     return {

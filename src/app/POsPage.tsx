@@ -643,8 +643,9 @@ const EMPTY_SELECTION: FilterSelection = [];
 // pages' field-set rule, FLAGGED the same way: my choice, no node names one.
 // The associated ids are a DELIBERATE deviation from production (its
 // `keywords` does not search them): typing "JOB-1201" here finds the job's
-// orders, which is the Associated question's identity half — the filter
-// stays presence-only on purpose.
+// orders. Since 2026-12-02 the three Associated filters answer that identity
+// question too (multi-select, one row per linked estimate / invoice / job —
+// see poFilters.tsx); the search keeps the ids as a quick shortcut.
 const searchHaystack = (po: PORow) =>
   [
     po.id,

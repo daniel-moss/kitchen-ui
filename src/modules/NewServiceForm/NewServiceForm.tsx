@@ -64,6 +64,7 @@ export default function NewServiceForm({ open, onClose, onCreated, breakpoint = 
       name: trimmed,
       defaultPriority: priority,
       defaultDurationMinutes: duration ?? undefined,
+      createdAt: new Date().toISOString(),
     });
     toast({ type: "success", variant: "detailed", title: "Service created", caption: trimmed });
     onClose();

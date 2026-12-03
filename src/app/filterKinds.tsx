@@ -9,6 +9,9 @@ import { createPortal } from "react-dom";
 
 import clsx from "clsx";
 
+import { decimalText, isBlank, isMoneyText, padMoneyOnBlur } from "../modules/Product/NewProductForm/productRules";
+
+import AlertBanner from "../components/AlertBanner/AlertBanner";
 import Button from "../components/Button/Button";
 import Chip from "../components/Chip/Chip";
 import ChipGroup from "../components/Chip/ChipGroup";
@@ -372,6 +375,19 @@ export function countFilter<TRow>(
   return amountFilter("count", read, ladder);
 }
 
+// ---- the DAYS kind ---------------------------------------------------------
+
+/**
+ * Options + matcher for a DAYS filter — the Clients list's two "Default"
+ * filters (2026-12-02). The ladder picks the filter's own absent row.
+ */
+export function daysFilter<TRow>(
+  read: (row: TRow) => number | null,
+  ladder: string[],
+): { options: FilterOption[]; matches: FilterDef<TRow>["matches"] } {
+  return amountFilter("days", read, ladder);
+}
+
 // ---- the DISCOUNT kind ------------------------------------------------------
 
 /**
@@ -430,7 +446,7 @@ export function percentFilter<TRow>(
  * which read as a hole in the filter.
  */
 function amountFilter<TRow>(
-  kind: "duration" | "money" | "count" | "percent" | "discount",
+  kind: "duration" | "money" | "count" | "percent" | "discount" | "days",
   read: (row: TRow) => number | null,
   /** WHICH of the kind's presets the list shows; unset = all of them. */
   ladder?: string[],
@@ -885,6 +901,7 @@ function DateCustom({ def, value, onApply, onClose, open, breakpoint }: DateCust
   // so a trip through Month cannot silently rewrite it.
   const lastDayCompare = useRef<DateCompare>(draft.compare ?? "after");
   const setTimeframe = (next: DateTimeframe) => {
+    setSubmitted(false);
     if (timeframe === "day" && draft.compare != null) lastDayCompare.current = draft.compare;
     setDraft((current) => ({
       ...current,
@@ -900,9 +917,16 @@ function DateCustom({ def, value, onApply, onClose, open, breakpoint }: DateCust
   // `to`, so a half-finished range can never survive the switch.
   const setCompare = (next: DateCompare) => setDraft((current) => ({ ...current, compare: next, to: null }));
 
-  // Apply stays disabled until there is something to apply: one day, or BOTH
-  // ends of a range (Daniel, 2026-08-23).
+  // Apply is ALWAYS enabled (Daniel, 2026-12-02, Figma 14096-8066): it
+  // "1. Validates inputs. 2. Applies the value. 3. Closes the Dialog." A
+  // missing date is marked only after Apply is pressed ("Missing Value —
+  // Validates when submitting the form"), with the DateField's own "Choose
+  // [Label]" copy. Month and Year have no field: with nothing picked, Apply
+  // shows an error AlertBanner ("Select month" / "Select year", Figma
+  // 15992-70665 / 15992-73407) that disappears as soon as a period is picked.
   const ready = range ? draft.from != null && draft.to != null : draft.from != null;
+  const [submitted, setSubmitted] = useState(false);
+  const missing = (iso: string | null) => submitted && timeframe === "day" && iso == null;
 
   // What the DateFields SHOW (Daniel, 2026-08-23): the month spelled out on
   // desktop, shortened on the phone — where "Date from" and "Date to" share one
@@ -916,6 +940,13 @@ function DateCustom({ def, value, onApply, onClose, open, breakpoint }: DateCust
       onClose={onClose}
       // The filter's own name titles the dialog, not the word "Custom".
       title={def.label}
+      errorMessage={
+        submitted && timeframe !== "day" && !ready ? (
+          <AlertBanner type="banner" status="error" orientation="vertical">
+            {timeframe === "month" ? "Select month" : "Select year"}
+          </AlertBanner>
+        ) : undefined
+      }
       breakpoint={breakpoint}
       // DIALOG_MARKER is a plain class the outside-click handlers look for. No
       // z-index override: the menu and the option list close when the dialog
@@ -942,8 +973,9 @@ function DateCustom({ def, value, onApply, onClose, open, breakpoint }: DateCust
           <Button
             variant="solid"
             size="lg"
-            isDisabled={!ready}
             onClick={() => {
+              setSubmitted(true);
+              if (!ready) return;
               onApply(draft);
               onClose();
             }}
@@ -998,6 +1030,7 @@ function DateCustom({ def, value, onApply, onClose, open, breakpoint }: DateCust
                     onDateChange={(date) => setEnd("from", date)}
                     withPicker={false}
                     formatValue={formatField}
+                    isValid={!missing(draft.from)}
                   />
                 </Input>
                 <Input label="To">
@@ -1006,6 +1039,7 @@ function DateCustom({ def, value, onApply, onClose, open, breakpoint }: DateCust
                     onDateChange={(date) => setEnd("to", date)}
                     withPicker={false}
                     formatValue={formatField}
+                    isValid={!missing(draft.to)}
                   />
                 </Input>
               </div>
@@ -1017,8 +1051,11 @@ function DateCustom({ def, value, onApply, onClose, open, breakpoint }: DateCust
                   // below, so a second one on top of it would be in the way. The
                   // field still parses whatever is typed and hands back a Date.
                   withPicker={false}
-                  formatValue={formatField}
+                  // The single field is "Month D, YYYY" on BOTH breakpoints
+                  // (Figma 15951-60052); only From / To shorten on mobile.
+                  formatValue={formatLongDate}
                   onDateChange={(date) => setEnd("from", date)}
+                  isValid={!missing(draft.from)}
                 />
               </Input>
             )}
@@ -1176,6 +1213,8 @@ function DurationInput({
   onChange,
   pop,
   mobile,
+  error,
+  onBlur,
 }: {
   /** UNSET on a single value — see the amount dialogs' no-label rule. */
   label?: string;
@@ -1183,6 +1222,13 @@ function DurationInput({
   onChange: (next: DurationParts) => void;
   pop: DialogSelect;
   mobile: boolean;
+  /** undefined = valid; "" = the group's own "Provide [Label]"; else the text. */
+  error?: string;
+  /**
+   * The hours field lost focus, or a minutes value was picked — with the value
+   * the field ends with (a minutes pick has not reached the parent's state yet).
+   */
+  onBlur?: (finalValue: DurationParts) => void;
 }) {
   // The list's rows are the same on either breakpoint — only the shell differs.
   const items = (
@@ -1196,6 +1242,7 @@ function DurationInput({
           onClick={() => {
             onChange({ ...value, minutes });
             pop.close();
+            onBlur?.({ ...value, minutes });
           }}
         />
       ))}
@@ -1207,18 +1254,21 @@ function DurationInput({
       {/* Input takes exactly ONE field, so the minutes list is its sibling, not
           a second child. */}
       <Input label={label}>
-        <InputGroup>
+        <InputGroup isValid={error === undefined} errorMessage={error === undefined || error === "" ? undefined : error}>
           <TextField
             value={value.hours}
+            onBlur={() => onBlur?.(value)}
             // Digits only — the field is a number of hours, and the mobile
             // keyboard follows. Leading zeros are dropped because the field
             // STARTS at "0" (the node's empty state): typing after it would
             // otherwise read "02" where the user meant "2".
             onChange={(e) => {
-              const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
+              // Up to 2 digits, "tel" keyboard (Shared Fields → Duration,
+              // 15980-42416).
+              const digits = e.target.value.replace(/\D/g, "").slice(0, 2);
               onChange({ ...value, hours: digits.replace(/^0+(?=\d)/, "") });
             }}
-            keyboard="numeric"
+            keyboard="tel"
             suffix="hr"
             aria-label={`${label ?? "Duration"} hours`}
           />
@@ -1298,7 +1348,26 @@ function DurationCustom({ def, value, onApply, onClose, open, breakpoint }: Dura
   // and the second end has to be the LONGER one, or the range is empty and the
   // filter would silently match nothing. That last check is INVENTED, flagged:
   // the nodes draw no error state for a backwards range.
-  const ready = within ? fromMinutes != null && toMinutes != null && toMinutes > fromMinutes : fromMinutes != null;
+  // REPLACED 2026-12-02 (Figma 14100-38325): Apply is always enabled and
+  // validates instead — "Provide [Label]" for an empty field after Apply, and
+  // "Must be greater than From" on the To field's blur when To is less than
+  // From (equal ends pass).
+  const [submitted, setSubmitted] = useState(false);
+  // "Less than From" is a SNAPSHOT taken when To loses focus (or on Apply) —
+  // typing does not change it; the next focus loss re-checks it. From losing
+  // focus re-checks it only while it is shown, so fixing From clears it.
+  const [toLess, setToLess] = useState(false);
+  const isLess = (fromValue: number | null, toValue: number | null) =>
+    fromValue != null && toValue != null && toValue < fromValue;
+  const fromError = submitted && fromMinutes == null ? "" : undefined;
+  const toError = !within
+    ? undefined
+    : submitted && toMinutes == null
+      ? ""
+      : toLess
+        ? "Must be greater than From"
+        : undefined;
+  const ready = within ? fromMinutes != null && toMinutes != null && toMinutes >= fromMinutes : fromMinutes != null;
 
   return (
     <Dialog
@@ -1326,8 +1395,10 @@ function DurationCustom({ def, value, onApply, onClose, open, breakpoint }: Dura
           <Button
             variant="solid"
             size="lg"
-            isDisabled={!ready}
             onClick={() => {
+              setSubmitted(true);
+              setToLess(within && isLess(fromMinutes, toMinutes));
+              if (!ready) return;
               onApply({
                 compare,
                 preset: null,
@@ -1351,7 +1422,12 @@ function DurationCustom({ def, value, onApply, onClose, open, breakpoint }: Dura
       <div className={styles.amountCustomBody}>
         <ChipGroup isFullWidth>
           {AMOUNT_DIALOG_CONDITIONS.map((choice) => (
-            <Chip key={choice} size="lg" isSelected={compare === choice} onClick={() => setCompare(choice)}>
+            <Chip key={choice} size="lg" isSelected={compare === choice} onClick={() => {
+                setCompare(choice);
+                // A new condition starts with a clean slate of errors.
+                setSubmitted(false);
+                setToLess(false);
+              }}>
               {amountCompareLabel(choice)}
             </Chip>
           ))}
@@ -1367,8 +1443,26 @@ function DurationCustom({ def, value, onApply, onClose, open, breakpoint }: Dura
           // frame — the hr/min pair needs the full width, so it cannot share a
           // row the way money's From / To do.
           <div className={styles.amountCustomStack}>
-            <DurationInput label="From" value={from} onChange={setFrom} pop={fromPop} mobile={mobile} />
-            <DurationInput label="To" value={to} onChange={setTo} pop={toPop} mobile={mobile} />
+            <DurationInput
+              label="From"
+              value={from}
+              onChange={setFrom}
+              pop={fromPop}
+              mobile={mobile}
+              error={fromError}
+              onBlur={(finalFrom) => {
+                if (toLess) setToLess(isLess(joinDuration(finalFrom), toMinutes));
+              }}
+            />
+            <DurationInput
+              label="To"
+              value={to}
+              onChange={setTo}
+              pop={toPop}
+              mobile={mobile}
+              error={toError}
+              onBlur={(finalTo) => setToLess(isLess(fromMinutes, joinDuration(finalTo)))}
+            />
           </div>
         ) : (
           // A SINGLE value is labelled with the FILTER'S OWN NAME (Daniel,
@@ -1378,7 +1472,7 @@ function DurationCustom({ def, value, onApply, onClose, open, breakpoint }: Dura
           // This reverses the 2026-09-16 no-label rule, so the name now appears
           // twice — once as the dialog title, once over the field. Confirmed
           // deliberate.
-          <DurationInput label={def.label} value={from} onChange={setFrom} pop={fromPop} mobile={mobile} />
+          <DurationInput label={def.label} value={from} onChange={setFrom} pop={fromPop} mobile={mobile} error={fromError} />
         )}
       </div>
     </Dialog>
@@ -1418,42 +1512,129 @@ interface MoneyCustomProps {
 }
 
 /**
- * What sits in front of the number: "$" for money AND for a DISCOUNT (whose
- * values carry no minus — see DISCOUNT_PRESETS), nothing for count and
- * percent, which carries a "%" suffix instead.
+ * What sits in front of the number: "$" for money, "−$" for a DISCOUNT (Figma
+ * 15416-61777 — the user types the size, the sign is printed), nothing for
+ * count and percent, which carries a "%" suffix instead.
  */
 const amountPrefix = (def: AnyFilterDef): string | undefined =>
-  def.kind === "money" || def.kind === "discount" ? "$" : undefined;
+  def.kind === "money" ? "$" : def.kind === "discount" ? "\u2212$" : undefined;
 
-/** Digits only, no leading zeros — an empty field is `null`, not 0. */
-const moneyDigits = (raw: string) => raw.replace(/\D/g, "").slice(0, 9).replace(/^0+(?=\d)/, "");
-const moneyNumber = (digits: string) => (digits === "" ? null : Number(digits));
+/** What follows the number: "%" for a percent, "days" for the days kind. */
+const amountSuffix = (def: AnyFilterDef): string | undefined =>
+  def.kind === "percent" ? "%" : def.kind === "days" ? "days" : undefined;
+
+/**
+ * The Shared Fields input rules (Figma "Shared Behavior → Shared Fields",
+ * 15980-17497, 2026-12-02), per kind:
+ * - AMOUNT (money, discount): digits and one dot, a comma becomes a dot, up to
+ *   7 digits before it and 3 after, padded to 2 decimals on blur, "0.00"
+ *   placeholder, "decimal" keyboard.
+ * - PERCENT (Tax rate 15368-50064): the same, but up to 3 digits before the dot
+ *   and at most 100 — "Can't be greater than 100%", checked on blur.
+ * - INTEGER (count): digits only, up to 5, "tel" keyboard.
+ * - DAYS: digits only, up to 3, "tel" keyboard, "days" suffix.
+ */
+const isDecimalKind = (def: AnyFilterDef) => def.kind === "money" || def.kind === "discount" || def.kind === "percent";
+const amountTyped = (def: AnyFilterDef, raw: string, previous: string): string => {
+  if (isDecimalKind(def)) {
+    const text = decimalText(raw);
+    const ok = def.kind === "percent" ? isPercentDigitsText(text) : isMoneyText(text);
+    return ok ? text : previous;
+  }
+  const max = def.kind === "days" ? 3 : 5;
+  return raw.replace(/\D/g, "").slice(0, max);
+};
+const isPercentDigitsText = (value: string) =>
+  (value === "" || /^\d*\.?\d*$/.test(value)) &&
+  (value.split(".")[1] ?? "").length <= 3 &&
+  (value.split(".")[0] ?? "").length <= 3;
+const amountNumber = (text: string) => (isBlank(text) ? null : Number(text));
+const MAX_FILTER_PERCENT = 100;
 
 function MoneyCustom({ def, value, onApply, onClose, open, breakpoint }: MoneyCustomProps) {
   // Opening on a PRESET starts empty — a preset and a custom amount are
   // alternatives (the duration dialog's rule). The CONDITION carries over: the
   // list header's chips have already set it.
   const editing = value.amount != null && value.amount.preset == null ? value.amount : null;
+  const decimal = isDecimalKind(def);
+  const shown = (n: number | null | undefined) => (n == null ? "" : decimal ? padMoneyOnBlur(String(n)) : String(n));
   const [compare, setCompare] = useState<AmountCompare>(value.amount?.compare ?? "at least");
-  const [from, setFrom] = useState(editing?.from == null ? "" : String(editing.from));
-  const [to, setTo] = useState(editing?.to == null ? "" : String(editing.to));
+  const [from, setFrom] = useState(shown(editing?.from));
+  const [to, setTo] = useState(shown(editing?.to));
 
   const within = compare === "within";
-  const fromAmount = moneyNumber(from);
-  const toAmount = moneyNumber(to);
-  // One amount, or BOTH ends of a range — and the second has to be the LARGER,
-  // or the range is empty and the filter would silently match nothing. That last
-  // check is the duration dialog's, kept in step; the nodes draw no error state
-  // for a backwards range. FLAGGED there, flagged here.
-  const ready = within ? fromAmount != null && toAmount != null && toAmount > fromAmount : fromAmount != null;
+  const fromAmount = amountNumber(from);
+  const toAmount = amountNumber(to);
+
+  // Apply is ALWAYS enabled (Daniel, 2026-12-02, Figma 14100-38325): "1.
+  // Validates the form. 2. Applies the filter. 3. Closes the Dialog." Errors:
+  // - Missing Value — after Apply only; the TextField's own "Enter [Label]".
+  // - Less Than From — on the To field's blur (and on Apply): "Must be greater
+  //   than From". It fires when To is LESS than From, so equal ends pass.
+  // - Over 100% (percent only) — on blur: "Can't be greater than 100%".
+  const [submitted, setSubmitted] = useState(false);
+  // The focus-loss errors are SNAPSHOTS taken when the field loses focus (or
+  // on Apply): typing does not change them, the next focus loss re-checks
+  // them. From losing focus also re-checks To's error while it is shown, so
+  // fixing From clears "Must be greater than From".
+  const [checked, setChecked] = useState<{ from?: string; to?: string }>({});
+  const overMax = (n: number | null) => def.kind === "percent" && n != null && n > MAX_FILTER_PERCENT;
+  const check = (key: "from" | "to", fromValue: number | null, toValue: number | null): string | undefined => {
+    const n = key === "from" ? fromValue : toValue;
+    if (overMax(n)) return "Can't be greater than 100%";
+    if (key === "to" && within && n != null && fromValue != null && n < fromValue) return "Must be greater than From";
+    return undefined;
+  };
+  const fieldError = (key: "from" | "to"): string | undefined => {
+    const n = key === "from" ? fromAmount : toAmount;
+    if (submitted && n == null) return ""; // "" = the field's default "Enter [Label]"
+    return checked[key];
+  };
+  const fromError = fieldError("from");
+  const toError = within ? fieldError("to") : undefined;
+  const valid =
+    fromAmount != null &&
+    !overMax(fromAmount) &&
+    (!within || (toAmount != null && !overMax(toAmount) && toAmount >= fromAmount));
+
+  const field = (key: "from" | "to", label: string, ariaLabel: string) => {
+    const text = key === "from" ? from : to;
+    const set = key === "from" ? setFrom : setTo;
+    const error = key === "from" ? fromError : toError;
+    return (
+      <Input label={label}>
+        <TextField
+          value={text}
+          onChange={(e) => set(amountTyped(def, e.target.value, text))}
+          onBlur={() => {
+            if (decimal) set(padMoneyOnBlur(text));
+            setChecked((current) =>
+              key === "from"
+                ? {
+                    from: check("from", fromAmount, toAmount),
+                    to: current.to === undefined ? undefined : check("to", fromAmount, toAmount),
+                  }
+                : { ...current, to: check("to", fromAmount, toAmount) },
+            );
+          }}
+          keyboard={decimal ? "decimal" : "tel"}
+          placeholder={decimal ? "0.00" : undefined}
+          prefix={amountPrefix(def)}
+          suffix={amountSuffix(def)}
+          isValid={error === undefined}
+          errorMessage={error === undefined || error === "" ? undefined : error}
+          aria-label={ariaLabel}
+        />
+      </Input>
+    );
+  };
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
       // The filter's own name titles the dialog (annotated "Inherits the name
-      // from the 'Filters' menu"); the FIELD is labelled with the kind's unit
-      // word since the 2026-09-15 relabel.
+      // from the 'Filters' menu").
       title={def.label}
       breakpoint={breakpoint}
       className={DIALOG_MARKER}
@@ -1469,8 +1650,10 @@ function MoneyCustom({ def, value, onApply, onClose, open, breakpoint }: MoneyCu
           <Button
             variant="solid"
             size="lg"
-            isDisabled={!ready}
             onClick={() => {
+              setSubmitted(true);
+              setChecked({ from: check("from", fromAmount, toAmount), to: check("to", fromAmount, toAmount) });
+              if (!valid) return;
               onApply({ compare, preset: null, from: fromAmount, to: within ? toAmount : null });
               onClose();
             }}
@@ -1484,57 +1667,29 @@ function MoneyCustom({ def, value, onApply, onClose, open, breakpoint }: MoneyCu
       <div className={styles.amountCustomBody}>
         <ChipGroup isFullWidth>
           {AMOUNT_DIALOG_CONDITIONS.map((choice) => (
-            <Chip key={choice} size="lg" isSelected={compare === choice} onClick={() => setCompare(choice)}>
+            <Chip key={choice} size="lg" isSelected={compare === choice} onClick={() => {
+                setCompare(choice);
+                // A new condition starts with a clean slate of errors.
+                setSubmitted(false);
+                setChecked({});
+              }}>
               {amountCompareLabel(choice)}
             </Chip>
           ))}
         </ChipGroup>
 
         {/* The single field and the range's "From" SHARE one state — the node's
-            annotation made real: "If the user provides the value on 'at least',
-            'at most' or 'is', then selecting 'range' automatically populates
-            'From' with that value". The "$" belongs to the MONEY kind alone: a
-            COUNT's field is a bare number (the Open jobs, Items, Locations and
-            Current POs nodes draw no prefix), and a PERCENT carries "%" after
-            it instead (Tax rate 15368-50101).
-            A single value is labelled with the FILTER'S OWN NAME since
-            2026-10-03; a range labels both ends From / To and puts them SIDE BY
-            SIDE on both breakpoints (280px each in the 608px card, 164px each
-            in the drawer), where a duration's two ends stack. */}
+            annotation: "selecting 'range' automatically populates 'From' with
+            that value". A single value is labelled with the FILTER'S OWN NAME;
+            a range labels both ends From / To, SIDE BY SIDE on both
+            breakpoints. */}
         {within ? (
           <div className={styles.amountCustomRow}>
-            <Input label="From">
-              <TextField
-                value={from}
-                onChange={(e) => setFrom(moneyDigits(e.target.value))}
-                keyboard="numeric"
-                prefix={amountPrefix(def)}
-                suffix={def.kind === "percent" ? "%" : undefined}
-                aria-label={`${def.label} from`}
-              />
-            </Input>
-            <Input label="To">
-              <TextField
-                value={to}
-                onChange={(e) => setTo(moneyDigits(e.target.value))}
-                keyboard="numeric"
-                prefix={amountPrefix(def)}
-                suffix={def.kind === "percent" ? "%" : undefined}
-                aria-label={`${def.label} to`}
-              />
-            </Input>
+            {field("from", "From", `${def.label} from`)}
+            {field("to", "To", `${def.label} to`)}
           </div>
         ) : (
-          <Input label={def.label}>
-            <TextField
-              value={from}
-              onChange={(e) => setFrom(moneyDigits(e.target.value))}
-              keyboard="numeric"
-              prefix={amountPrefix(def)}
-              suffix={def.kind === "percent" ? "%" : undefined}
-              aria-label={def.label}
-            />
-          </Input>
+          field("from", def.label, def.label)
         )}
       </div>
     </Dialog>
@@ -1608,9 +1763,22 @@ function FreeformCustom({ def, value, onApply, onClose, open, breakpoint }: Free
   // is gone from Location address and Billing address): in a freeform filter
   // every field is optional, so the word sat on all five at once and carried
   // no information.
+  // Apply is ALWAYS enabled (Daniel, 2026-12-02, Figma 14100-36446): it
+  // validates first. With EVERY field blank:
+  // - a multi-field filter (Location / Billing address, 14947-21952 /
+  //   14947-34564) shows the error banner "At least one field should have
+  //   value" and marks no field;
+  // - a ONE-field filter (MFG, MFG part #) marks the field itself with its
+  //   "Enter [Label]" and shows no banner (15339-34571's annotation).
+  const ready = fields.some((spec) => (draft[spec.key] ?? "").trim() !== "");
+  const [submitted, setSubmitted] = useState(false);
+  const single = fields.length === 1;
+  const showError = submitted && !ready;
+
   const field = (spec: FreeformField) => (
-    <Input key={spec.key} label={spec.label ?? (fields.length === 1 ? def.label : undefined)}>
+    <Input key={spec.key} label={spec.label ?? (single ? def.label : undefined)}>
       <TextField
+        isValid={!(single && showError)}
         aria-label={spec.label ?? def.label}
         value={draft[spec.key] ?? ""}
         onChange={(e) => setDraft((current) => ({ ...current, [spec.key]: e.target.value }))}
@@ -1636,16 +1804,18 @@ function FreeformCustom({ def, value, onApply, onClose, open, breakpoint }: Free
     }
   }
 
-  // Apply stays disabled while every field is blank ("Stays 'disabled' until
-  // the Input is filled out" — the section's own Apply annotation): an empty
-  // value would match every row, which is the same as no filter at all.
-  const ready = fields.some((spec) => (draft[spec.key] ?? "").trim() !== "");
-
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title={def.label}
+      errorMessage={
+        !single && showError ? (
+          <AlertBanner type="banner" status="error" orientation="vertical">
+            At least one field should have value
+          </AlertBanner>
+        ) : undefined
+      }
       breakpoint={breakpoint}
       className={DIALOG_MARKER}
       // The block below brings its own 16px; the DS default would add 24 more.
@@ -1661,9 +1831,10 @@ function FreeformCustom({ def, value, onApply, onClose, open, breakpoint }: Free
           <Button
             variant="solid"
             size="lg"
-            isDisabled={!ready}
             onClick={() => {
-              onApply(draft, negated);
+              setSubmitted(true);
+              if (!ready) return;
+              onApply(draft, def.freeformContainsOnly === true ? false : negated);
               onClose();
             }}
           >
@@ -1680,18 +1851,21 @@ function FreeformCustom({ def, value, onApply, onClose, open, breakpoint }: Free
           (VERTICAL, gap 16, padding 16, zero dividers: the generic spec
           14100-36446, Billing address 14947-34564, MFG 15339-34571). */}
       <div className={styles.freeformCustomBody}>
-        <ChipGroup isFullWidth>
-          {conditionChoices(value).map((choice) => (
-            <Chip
-              key={choice.label}
-              size="lg"
-              isSelected={negated === choice.negated}
-              onClick={() => setNegated(choice.negated)}
-            >
-              {choice.label}
-            </Chip>
-          ))}
-        </ChipGroup>
+        {/* A "contains"-only filter (MFG, MFG part #) draws no chips. */}
+        {def.freeformContainsOnly !== true && (
+          <ChipGroup isFullWidth>
+            {conditionChoices(value).map((choice) => (
+              <Chip
+                key={choice.label}
+                size="lg"
+                isSelected={negated === choice.negated}
+                onClick={() => setNegated(choice.negated)}
+              >
+                {choice.label}
+              </Chip>
+            ))}
+          </ChipGroup>
+        )}
 
         {/* The fields keep their own 24px rhythm inside the block — every one
             carries a label above it, so they need more room between them than
@@ -1759,7 +1933,7 @@ export function CustomDialog({ def, instance, breakpoint, onApply, onClose }: Cu
   // title. That is exactly what `percent` did when it arrived (caught in the
   // browser on 2026-09-16, not by the compiler — `def.kind` is a string
   // union and nothing forces this branch to cover it).
-  if (def.kind === "money" || def.kind === "count" || def.kind === "percent" || def.kind === "discount") {
+  if (def.kind === "money" || def.kind === "count" || def.kind === "percent" || def.kind === "discount" || def.kind === "days") {
     return (
       <MoneyCustom
         def={def}

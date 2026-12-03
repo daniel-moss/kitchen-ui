@@ -49,6 +49,7 @@ import {
   isCompleteAmountValue,
   isConditionActive,
   isEmptyValue,
+  isDateRange,
   newFilterInstance,
   removeFilter,
   upsertFilter,
@@ -366,7 +367,8 @@ const isAmountKind = (def: AnyFilterDef) =>
   def.kind === "money" ||
   def.kind === "count" ||
   def.kind === "percent" ||
-  def.kind === "discount";
+  def.kind === "discount" ||
+  def.kind === "days";
 
 /**
  * Does this filter hold ONE value rather than a set? Date and the amount kinds
@@ -423,6 +425,34 @@ function conditionList(value: FilterValue, onPick: (choice: ConditionChoice) => 
   return { items };
 }
 
+/**
+ * A date or amount list ends in "Custom..." as an OPTION of its own, not a
+ * footer action (Figma Amount 13874-10420 and Timeframe 14038-21304,
+ * redesigned 2026-12-02): a SelectListItem in a second group, so the group
+ * divider separates it from the presets, and SELECTED while the value is a
+ * custom one. Picking it changes nothing by itself — it only opens the Custom
+ * dialog; only the dialog's Apply moves the value, and Cancel keeps the old one,
+ * preset or custom. The single-select list still closes on the pick, which the
+ * callers allow for. A FRESH value has no preset either, so emptiness rules it
+ * out first.
+ */
+function withCustomGroup(items: ReactNode, instance: FilterInstance, onCustom?: () => void) {
+  if (onCustom == null) return { items, isEmpty: false };
+  const value = instance.amount ?? instance.date;
+  const isCustom = value != null && value.preset == null && !isEmptyValue(instance);
+  return {
+    items: (
+      <>
+        {items}
+        <SelectListItemGroup>
+          <SelectListItem label="Custom..." select="single" selected={isCustom} onClick={() => onCustom()} />
+        </SelectListItemGroup>
+      </>
+    ),
+    isEmpty: false,
+  };
+}
+
 // A FUNCTION, not a component: SelectList has to SEE the SelectListItemGroup
 // among its children. Its built-in `searchable` filters the items by their
 // `label`, and `withGroupDividers` clones the groups — neither can look inside a
@@ -437,6 +467,11 @@ function filterList(
   onInstanceChange: (next: FilterInstance) => void,
   /** The list's own search text, when it has a search (see FilterOptions). */
   query = "",
+  /**
+   * DATE and AMOUNT filters: opens the Custom dialog. When set, the list ends
+   * in its own "Custom..." group (see `withCustomGroup`).
+   */
+  onCustom?: () => void,
 ) {
   // A DATE filter is its own list (Figma node 13912-11964): seven relative dates,
   // SINGLE-select, so no checkbox, no icon, no count and no search — and one
@@ -458,6 +493,10 @@ function filterList(
             onClick={() =>
               onInstanceChange({
                 ...instance,
+                // Coming from a custom value, a preset starts on the default
+                // "after" (Daniel, 2026-12-02, Figma 15977-67052); preset to
+                // preset keeps the operator the user chose.
+                negated: instance.date?.preset == null ? false : instance.negated,
                 date: { preset: option.id, from: null, to: null },
               })
             }
@@ -465,7 +504,7 @@ function filterList(
         ))}
       </SelectListItemGroup>
     );
-    return { items, isEmpty: false };
+    return withCustomGroup(items, instance, onCustom);
   }
 
   // An AMOUNT filter — a DURATION (Figma node 13874-11407) or the MONEY kind
@@ -502,7 +541,7 @@ function filterList(
         ))}
       </SelectListItemGroup>
     );
-    return { items, isEmpty: false };
+    return withCustomGroup(items, instance, onCustom);
   }
 
   // What each row shows in its tag — the REGISTRY's copy, already worded for
@@ -713,7 +752,8 @@ function FilterOptions({
   // filter the same list twice.
   const fromChip = hideConditions;
   const ownSearch = fromChip && def.searchPlaceholder != null;
-  const list = filterList(def, instance, onInstanceChange, fromChip ? "" : query);
+  // A date or amount list carries "Custom..." as its own group INSIDE the list.
+  const list = filterList(def, instance, onInstanceChange, fromChip ? "" : query, isSingleValue(def) ? onCustom : undefined);
 
   // The condition keeps the ticked options as they are — only the condition moves.
   const setCondition = (choice: ConditionChoice) => onInstanceChange(withCondition(instance, choice));
@@ -743,20 +783,9 @@ function FilterOptions({
       />
     ) : undefined;
 
-  // A date or duration list's footer is the "Custom" row; every other list takes
+  // "Custom..." lives inside a date or amount list now, so the footer is only
   // whatever the caller passes (mobile's Apply bar).
-  const listFooter =
-    isSingleValue(def) && onCustom != null ? (
-      <SelectListFooter>
-        {/* "Custom..." since 2026-08-23 (Daniel) — it was "Custom date or
-            timeframe...". The ellipsis says a dialog follows. Duration's node
-            (13874-11407) draws the same row and carries the dev annotation
-            "Custom — Opens the dialog". */}
-        <MenuItem label="Custom..." onClick={() => onCustom()} />
-      </SelectListFooter>
-    ) : (
-      footer
-    );
+  const listFooter = footer;
 
   const selectList = (
     <SelectList
@@ -853,6 +882,11 @@ const pickedValue = (value: FilterValue): string => {
 function MobileFilterOptions({ def, instance, onCommit, onClose, hideConditions = false }: MobileFilterOptionsProps) {
   const [draft, setDraft] = useState<FilterInstance>(instance);
   const [custom, setCustom] = useState(false);
+  // A date or amount list's "Custom..." is a single-select ROW, and a single-select
+  // list closes itself right after the row's click. That close must hide the
+  // drawer, not end this whole component — the dialog lives here. The row
+  // sets this flag first (the click runs before the list's close).
+  const customPicked = useRef(false);
   const isSingle = isSingleSelect(def);
 
   const commit = (next: FilterInstance) => {
@@ -880,13 +914,27 @@ function MobileFilterOptions({ def, instance, onCommit, onClose, hideConditions 
           if (picked) onClose();
         }}
         variant="drawer"
-        open
-        onClose={onClose}
+        // The drawer closed itself on the "Custom..." pick (the list is
+        // single-select), so it stays hidden while the dialog is up.
+        open={!custom}
+        onClose={() => {
+          // Ignored for as long as the dialog is up: the list's own close AND
+          // the drawer's close as it hides both land here.
+          if (customPicked.current) return;
+          onClose();
+        }}
         hideConditions={hideConditions}
         // The "Custom..." row belongs to date and duration ONLY — Type is
         // single-select without a dialog behind it (`isSingleValue`, not
         // `isSingleSelect`).
-        onCustom={isSingleValue(def) ? () => setCustom(true) : undefined}
+        onCustom={
+          isSingleValue(def)
+            ? () => {
+                customPicked.current = true;
+                setCustom(true);
+              }
+            : undefined
+        }
         footer={
           // No footer at all until something is ticked (Daniel, 2026-08-19):
           // with nothing chosen there is nothing to apply, so the bar would only
@@ -916,10 +964,17 @@ function MobileFilterOptions({ def, instance, onCommit, onClose, hideConditions 
           instance={draft}
           breakpoint="mobile"
           onApply={(next) => {
+            customPicked.current = false;
             commit(next);
             onClose();
           }}
-          onClose={() => setCustom(false)}
+          onClose={() => {
+            customPicked.current = false;
+            setCustom(false);
+            // The list is already gone, so Cancel ends the whole visit and the
+            // old value stays — preset or custom.
+            onClose();
+          }}
         />
       )}
     </>
@@ -1648,14 +1703,20 @@ const AppliedChip = ({
   const change = (next: FilterInstance) => onSelectionChange(upsertFilter(selection, next));
   // No query here: the value list uses SelectList's built-in search, which does
   // its own filtering and clears itself when the card closes.
-  const list = filterList(def, instance, change);
+  // On a date or amount filter the value box ALWAYS opens the list (Daniel,
+  // 2026-12-02, Figma 13874-10420 and 14038-21304): a custom value shows the
+  // "Custom..." row selected, and the row opens the dialog — so a preset is
+  // always one click away. Only a FREEFORM value, which has no list, goes
+  // straight to its dialog.
+  const opensDialogDirectly = isCustomValue && !isSingleValue(def);
+  const list = filterList(def, instance, change, "", isSingleValue(def) ? () => setCustomOpen(true) : undefined);
   const condition = conditionList(instance, (choice) => setCondition(choice));
   // One choice = no choice, so the condition segment stops being a target: a
   // date RANGE is always "within" (Daniel, 2026-08-23), and so is a DURATION
   // that holds one (Daniel, 2026-08-24 — node 13877-14876 draws the default
   // cursor over that segment to say it is not interactive). Leaving `within` is
   // the Custom dialog's job, reached from the VALUE segment.
-  const fixedCondition = conditionChoices(instance).length < 2;
+  const fixedCondition = conditionChoices(instance).length < 2 || def.freeformContainsOnly === true;
   // A WINDOW preset ("Next 3 days") is a complete answer with NO condition —
   // the chip renders WITHOUT the condition box entirely (the FilterChip
   // `operator=false` variant; the Scheduled for section's chip example,
@@ -1665,7 +1726,13 @@ const AppliedChip = ({
   const noCondition =
     def.noConditions === true ||
     (def.dateWindows != null && instance.date?.preset != null) ||
-    isCompleteAmountValue(def, instance);
+    isCompleteAmountValue(def, instance) ||
+    // A RANGE has no operator box at all (Daniel, 2026-12-02, Figma
+    // 15973-65250 and 14038-21304): "Est. duration · 1 h — 2 h",
+    // "Created · Jan 1, 2027 — Feb 22, 2027". It used to show an inert
+    // "range" / "within". Back to a single value brings the box back.
+    (isAmountKind(def) && instance.amount?.compare === "within") ||
+    (def.kind === "date" && instance.date != null && isDateRange(instance.date));
 
   const setCondition = (choice: ConditionChoice) => {
     change(withCondition(instance, choice));
@@ -1746,7 +1813,7 @@ const AppliedChip = ({
       {/* MOBILE: the value options arrive as the same drawer the Filters sheet
           uses (node 13923-22399) — a draft plus an Apply footer — with no
           condition chips, since the chip's own box holds the condition. */}
-      {mobile && valueCard.open && !isCustomValue && (
+      {mobile && valueCard.open && !opensDialogDirectly && (
         <MobileFilterOptions
           def={def}
           instance={instance}
@@ -1758,7 +1825,7 @@ const AppliedChip = ({
       {/* A custom date or duration opens the Custom dialog straight away — the
           preset list would have nothing ticked in it. The drawer twin of the
           desktop branch below (nodes 13933-12975 and 13983-37308). */}
-      {mobile && valueCard.open && isCustomValue && (
+      {mobile && valueCard.open && opensDialogDirectly && (
         <CustomDialog
           def={def}
           instance={instance}
@@ -1772,7 +1839,7 @@ const AppliedChip = ({
       )}
       {!mobile &&
         valueCard.pos != null &&
-        !isCustomValue &&
+        !opensDialogDirectly &&
         !customOpen &&
         createPortal(
           <div ref={valueCard.cardRef} className={styles.filtersSub} style={valueCard.pos}>
@@ -1788,13 +1855,6 @@ const AppliedChip = ({
               // the query and the filtering with it.
               searchable={def.searchPlaceholder != null}
               searchPlaceholder={def.searchPlaceholder}
-              footer={
-                isSingleValue(def) ? (
-                  <SelectListFooter>
-                    <MenuItem label="Custom..." onClick={() => setCustomOpen(true)} />
-                  </SelectListFooter>
-                ) : undefined
-              }
               state={list.isEmpty ? "noResults" : "default"}
               noResultsState={noMatches}
             >
@@ -1807,7 +1867,9 @@ const AppliedChip = ({
           for a date, 13983-37497 for a duration), so it needs no anchor: it
           opens the same way whether the chip's VALUE box held a custom value
           already (`isCustomValue`) or the list's "Custom..." row was picked. */}
-      {!mobile && valueCard.open && (isSingleValue(def) || isDialogOnly(def)) && (isCustomValue || customOpen) && (
+      {/* The list closes itself on the "Custom..." pick (single-select),
+          so `customOpen` alone keeps the dialog up there. */}
+      {!mobile && (isSingleValue(def) || isDialogOnly(def)) && ((valueCard.open && opensDialogDirectly) || customOpen) && (
         <CustomDialog
           def={def}
           instance={instance}

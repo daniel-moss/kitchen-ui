@@ -56,7 +56,7 @@ import styles from "./App.module.scss";
 //                 transition-date columns (all "Status changed" data —
 //                 Daniel), plus the real Received (`date_received`) and
 //                 Issued (`date_issued`). Status changed — column AND
-//                 filter — is CLOSED-phase only. See billsTable.tsx.
+//                 filter — shows on both phases. See billsTable.tsx.
 //   View menu     the shared module, fully functional; NO Schedule horizon
 //                 row and NO Timeline view (both jobs-only); Cards disabled
 //                 the same way. It offers the PHASE's own columns.

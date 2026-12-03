@@ -1,10 +1,19 @@
+import { ReactNode } from "react";
+
+import AvatarEstimate from "../components/Avatar/AvatarEstimate";
+import { AvatarEstimateStatus } from "../components/Avatar/AvatarEstimate.types";
+import AvatarInvoice from "../components/Avatar/AvatarInvoice";
+import { AvatarInvoiceStatus } from "../components/Avatar/AvatarInvoice.types";
+import AvatarJob from "../components/Avatar/AvatarJob";
+import { AvatarJobStatus } from "../components/Avatar/AvatarJob.types";
 import AvatarVendor from "../components/Avatar/AvatarVendor";
 import { STATUS } from "../components/Badge/BadgePOStatus";
 import { Icon } from "../components/Icon/Icon";
 import { PO_LABELS, POStatus, VENDORS } from "../data/db";
 import { semanticIcons } from "../styles/semanticIcons";
 
-import { DateWindowPreset, FilterDef } from "./filterDefs";
+import { ESTIMATES, displayStatus as estimateDisplayStatus } from "./estimatesData";
+import { DateWindowPreset, FilterDef, FilterOption } from "./filterDefs";
 import { countFilter, dateFilter, forwardWindows, moneyFilter } from "./filterKinds";
 import {
   issuedTemplate,
@@ -14,11 +23,13 @@ import {
   seenTemplate,
   statusChangedTemplate,
 } from "./filterTemplates";
+import { INVOICE_ROWS, displayStatus as invoiceDisplayStatus } from "./invoicesData";
+import { JOBS } from "./jobsData";
 import {
   CARRIER_OPTIONS,
   METHOD_OPTIONS,
-  PAYMENT_TERMS_IN_USE,
   PORow,
+  PO_ROWS,
   carrierKeyOf,
   methodKeyOf,
   paymentTermsOf,
@@ -38,7 +49,8 @@ import {
 //     SHIPPING CARRIER (14936-42471) and SHIPPING METHOD (14954-37900 —
 //     the pair that REPLACED the single combined Shipping filter),
 //     EST. ARRIVAL (14951-37533), the three ASSOCIATED filters (14944-5951
-//     / 14944-6209 / 14944-6307), AMOUNT (14825-18855) and ITEMS
+//     / 14944-6209 / 14944-6307 — multi-select IDENTITY filters with object
+//     rows since 2026-12-02, no longer None / Has any), AMOUNT (14825-18855) and ITEMS
 //     (14854-31182) are object-specific and written out below;
 //   - Issued, Labels, Last modified, Payment terms (PROMOTED 2026-09-15 —
 //     Daniel moved its section 14944-4762 onto the shared Filter Template
@@ -309,43 +321,135 @@ function itemsFilter(): FilterDef<PORow> {
 // ---- the Associated trio (object-specific) ----------------------------------
 
 /**
- * Associated estimates / jobs / invoices — is the order linked to any
- * (Figma sections 14944-5951 / 14944-6209 / 14944-6307, added 2026-09-15
- * after the design review settled the shape): PRESENCE, not identity. In
- * production the links live on the PO's line items (M2M per line), so one
- * order can point at many of each and the option list would be every object
- * in the workspace — the wrong shape for a filter. The real question is
- * "which orders are job-driven and which are stock" — so the list is two
- * rows, None · Has any, SINGLE-select, with NO conditions anywhere: no
- * header chips in the list and no condition box on the chip (each row is a
- * complete answer and the other's opposite — see `FilterDef.noConditions`).
- * Finding the orders OF one specific job stays a search question — the
- * keyword search matches associated ids (see POsPage).
+ * Associated estimates / invoices / jobs — WHICH objects the order is linked
+ * to (Figma sections 14944-5951 / 14944-6209 / 14944-6307). REBUILT
+ * 2026-12-02 from the old presence filter (None · Has any, single-select, no
+ * conditions) into a Multi-Select IDENTITY filter, per the redesigned
+ * sections: the DS header ("is" / "is not" chips over a search field —
+ * "Estimate...", "Invoice...", "Job..."), OBJECT rows with the object's xl
+ * avatar carrying its status corner icon, the object's ID as the title and
+ * its service name as the caption. No absence row. The chip reads
+ * "is · EST-N" for one pick and "is any of · N estimates" for several (the
+ * noun). "is not" is the shared flip in applyFilters.
  *
- * Each filter wears its OBJECT's own icon — `clock` / `wrench-simple` /
- * `circle-dollar`, the DS entity icons, the menu node's own rows.
+ * In production the links live on the PO's line items (M2M per line), so one
+ * order can point at many of each; the filter matches when ANY of the
+ * order's linked ids is picked.
+ *
+ * The OPTIONS are only the objects some purchase order is linked to — the
+ * union of every PO's linked ids, looked up in the db — filtered and sorted
+ * by Daniel's annotations on each section (see the three option builders
+ * below).
+ *
+ * Each filter wears its OBJECT's own icon — the DS entity icons, the menu
+ * node's own rows.
  */
 function associatedFilter(
   id: "associatedEstimates" | "associatedInvoices" | "associatedJobs",
   label: string,
   icon: string,
+  noun: { one: string; many: string },
+  searchPlaceholder: string,
+  options: FilterOption[],
   idsOf: (po: PORow) => string[],
 ): FilterDef<PORow> {
   return {
     id,
-    noun: { one: "option", many: "options" },
+    noun,
     label,
     icon,
+    searchPlaceholder,
+    dsHeader: true,
     hideCounts: true,
-    singleSelect: true,
-    noConditions: true,
-    options: [
-      { id: "none", label: "None" },
-      { id: "any", label: "Has any" },
-    ],
-    matches: (po, { ids }) => ids.includes(idsOf(po).length === 0 ? "none" : "any"),
+    autoFocusSearch: true,
+    objectRows: true,
+    options,
+    matches: (po, { ids }) => idsOf(po).some((linkedId) => ids.includes(linkedId)),
   };
 }
+
+/** Every id some purchase order links to, through `idsOf`. */
+const linkedIds = (idsOf: (po: PORow) => string[]) => new Set(PO_ROWS.flatMap(idsOf));
+
+/** One object row: title = the object's ID, caption = its service name. */
+const objectOption = (id: string, serviceName: string, avatar: ReactNode): FilterOption => ({
+  id,
+  label: id,
+  caption: serviceName,
+  avatar,
+  searchText: `${id} ${serviceName}`,
+});
+
+/**
+ * Estimates — Daniel's annotation: only estimates associated with purchase
+ * orders; every status except Lost and Cancelled; sorted by Due date, earliest
+ * first, then by Created at, oldest first. The db has no "Created at" on an
+ * estimate, so the tie-break is `issuedAt` (FLAGGED). The avatar's status is
+ * `displayStatus`, so a sent estimate past its due date shows Expired.
+ */
+const ESTIMATE_OPTIONS: FilterOption[] = (() => {
+  const linked = linkedIds((po) => po.associatedEstimateIds);
+  return ESTIMATES.filter((est) => linked.has(est.id) && est.status !== "lost" && est.status !== "cancelled")
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.issuedAt.localeCompare(b.issuedAt))
+    .map((est) =>
+      objectOption(
+        est.id,
+        est.serviceName,
+        <AvatarEstimate size="xl" status={estimateDisplayStatus(est) as AvatarEstimateStatus} />,
+      ),
+    );
+})();
+
+/**
+ * Invoices — the estimates' rule: only invoices associated with purchase
+ * orders; every status except Voided and Forgiven; Due date ascending, then
+ * `issuedAt` ascending (no "Created at" in the db — FLAGGED). Overdue is
+ * derived through `displayStatus`.
+ */
+const INVOICE_OPTIONS: FilterOption[] = (() => {
+  const linked = linkedIds((po) => po.associatedInvoiceIds);
+  return INVOICE_ROWS.filter((inv) => linked.has(inv.id) && inv.status !== "voided" && inv.status !== "forgiven")
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.issuedAt.localeCompare(b.issuedAt))
+    .map((inv) =>
+      objectOption(
+        inv.id,
+        inv.serviceName,
+        <AvatarInvoice size="xl" status={invoiceDisplayStatus(inv) as AvatarInvoiceStatus} />,
+      ),
+    );
+})();
+
+/** Nulls LAST, otherwise ascending. */
+const ascNullsLast = (a: string | null, b: string | null) =>
+  a === b ? 0 : a == null ? 1 : b == null ? -1 : a.localeCompare(b);
+
+/**
+ * Jobs — Daniel's annotation: every status except Cancelled; sorted by
+ * Completed at, newest first, with never-completed jobs BEFORE completed
+ * ones; then by start time (`scheduledFor`), earliest first, jobs with no
+ * start time after those with one; then by date of creation (`createdAt`),
+ * newest first. Completed at is the db's own `completedAt` (2026-12-03) —
+ * on a Finalized job it is the completion, not the finalize time. The
+ * avatar takes the job's status one for one.
+ */
+const JOB_OPTIONS: FilterOption[] = (() => {
+  const linked = linkedIds((po) => po.associatedJobIds);
+  return JOBS.filter((job) => linked.has(job.id) && job.status !== "cancelled")
+    .sort((a, b) => {
+      const ca = a.completedAt;
+      const cb = b.completedAt;
+      // never completed (null) first, then completed newest → oldest
+      const byCompleted = ca === cb ? 0 : ca == null ? -1 : cb == null ? 1 : cb.localeCompare(ca);
+      return (
+        byCompleted ||
+        ascNullsLast(a.scheduledFor, b.scheduledFor) ||
+        b.createdAt.localeCompare(a.createdAt)
+      );
+    })
+    .map((job) =>
+      objectOption(job.id, job.serviceName, <AvatarJob size="xl" status={job.status as AvatarJobStatus} />),
+    );
+})();
 
 // ---- the registry ----------------------------------------------------------
 
@@ -366,15 +470,29 @@ const buildPOFilters = (phase: POsPhase): FilterDef<PORow>[] => [
     "associatedEstimates",
     "Associated estimates",
     semanticIcons.estimate,
+    { one: "estimate", many: "estimates" },
+    "Estimate...",
+    ESTIMATE_OPTIONS,
     (po) => po.associatedEstimateIds,
   ),
   associatedFilter(
     "associatedInvoices",
     "Associated invoices",
     semanticIcons.invoice,
+    { one: "invoice", many: "invoices" },
+    "Invoice...",
+    INVOICE_OPTIONS,
     (po) => po.associatedInvoiceIds,
   ),
-  associatedFilter("associatedJobs", "Associated jobs", semanticIcons.job, (po) => po.associatedJobIds),
+  associatedFilter(
+    "associatedJobs",
+    "Associated jobs",
+    semanticIcons.job,
+    { one: "job", many: "jobs" },
+    "Job...",
+    JOB_OPTIONS,
+    (po) => po.associatedJobIds,
+  ),
 
   estArrivalFilter(),
 
@@ -394,7 +512,7 @@ const buildPOFilters = (phase: POsPhase): FilterDef<PORow>[] => [
   // the PO, so this filter effectively groups the list by its vendors'
   // terms — which is also why the values in use count only the vendors that
   // HAVE orders (see posData).
-  paymentTermsTemplate(PAYMENT_TERMS_IN_USE, paymentTermsOf),
+  paymentTermsTemplate(paymentTermsOf),
 
   purchasingVendorFilter(),
 

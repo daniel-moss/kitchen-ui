@@ -257,7 +257,7 @@ export interface FilterDef<TRow> {
    *                and Billing address filters are built on it
    *                (filterTemplates).
    */
-  kind?: "options" | "date" | "duration" | "money" | "count" | "percent" | "discount" | "freeform";
+  kind?: "options" | "date" | "duration" | "money" | "count" | "percent" | "discount" | "days" | "freeform";
   /**
    * FREEFORM only — the dialog's inputs, in order: the kind does not define
    * them, the filter does (the 2026-09-16 reorganisation). `half` marks a
@@ -265,6 +265,11 @@ export interface FilterDef<TRow> {
    * filters' State / Postal pair); mobile stacks everything.
    */
   freeformFields?: FreeformField[];
+  /**
+   * A FREEFORM filter that only asks "contains" (MFG, MFG part #, 2026-12-02):
+   * the dialog draws no condition chips and the chip's operator is inert.
+   */
+  freeformContainsOnly?: boolean;
   /**
    * FREEFORM only — how the chip's value segment words the typed fields.
    * Unset = the filled fields joined ", " in `freeformFields` order; the
@@ -643,10 +648,16 @@ export const MONEY_PRESETS: AmountPreset[] = [
   { id: "noCredit", label: "No credit", amount: 0, complete: true },
   { id: "100", label: "$100", amount: 100 },
   { id: "250", label: "$250", amount: 250 },
+  { id: "200", label: "$200", amount: 200 },
+  { id: "300", label: "$300", amount: 300 },
+  { id: "400", label: "$400", amount: 400 },
   { id: "500", label: "$500", amount: 500 },
   { id: "1000", label: "$1,000", amount: 1000 },
   { id: "1500", label: "$1,500", amount: 1500 },
+  { id: "2000", label: "$2,000", amount: 2000 },
   { id: "2500", label: "$2,500", amount: 2500 },
+  { id: "3000", label: "$3,000", amount: 3000 },
+  { id: "4000", label: "$4,000", amount: 4000 },
   { id: "5000", label: "$5,000", amount: 5000 },
   { id: "10000", label: "$10,000", amount: 10000 },
 ];
@@ -721,30 +732,62 @@ export const PERCENT_PRESETS: AmountPreset[] = [
  * The DISCOUNT ladder — the Discounts list's own filter (section 15416-61777),
  * and the SIXTH amount unit. The node's ten rows, $100 through $5,000.
  *
- * The values are written WITHOUT a minus (Daniel, 2026-09-16, after the
- * review): a minus and a comparison word fight each other — "at least -$500"
- * literally means "≥ -$500", which on a number line is the SMALLEST
- * discounts, the opposite of what the filter returns. The filter's NAME
- * already carries the sign, so "Discount at least $500" is unambiguous with
- * no special vocabulary. The minus stays in the COLUMN, which reports the
- * stored value (production keeps a discount negative) rather than asking a
- * question about its size.
- *
- * The `amount` is therefore the MAGNITUDE, which is also what
- * `discountFilter` reads off the row — see there.
+ * The rows are written WITH the minus (Daniel, 2026-12-03, overriding the
+ * 2026-09-16 no-minus rule): "−$100" … "−$5,000", the true MINUS SIGN U+2212,
+ * matching the column. The comparison still runs on the MAGNITUDE — "at
+ * least −$500" keeps meaning a discount of $500 or more — so the `amount` is
+ * the size, and `discountFilter` reads the size off the row. Only the printed
+ * copy carries the sign (labels here, the chip formatter, the "−$"
+ * prefix in the Custom field).
  */
 export const DISCOUNT_PRESETS: AmountPreset[] = [
-  { id: "100", label: "$100", amount: 100 },
-  { id: "200", label: "$200", amount: 200 },
-  { id: "300", label: "$300", amount: 300 },
-  { id: "400", label: "$400", amount: 400 },
-  { id: "500", label: "$500", amount: 500 },
-  { id: "1000", label: "$1,000", amount: 1000 },
-  { id: "2000", label: "$2,000", amount: 2000 },
-  { id: "3000", label: "$3,000", amount: 3000 },
-  { id: "4000", label: "$4,000", amount: 4000 },
-  { id: "5000", label: "$5,000", amount: 5000 },
+  { id: "100", label: "−$100", amount: 100 },
+  { id: "200", label: "−$200", amount: 200 },
+  { id: "300", label: "−$300", amount: 300 },
+  { id: "400", label: "−$400", amount: 400 },
+  { id: "500", label: "−$500", amount: 500 },
+  { id: "1000", label: "−$1,000", amount: 1000 },
+  { id: "2000", label: "−$2,000", amount: 2000 },
+  { id: "3000", label: "−$3,000", amount: 3000 },
+  { id: "4000", label: "−$4,000", amount: 4000 },
+  { id: "5000", label: "−$5,000", amount: 5000 },
 ];
+
+/**
+ * The DAYS ladder — the Clients list's two "Default" filters (Default
+ * estimate expiration 14970-60678, Default payment terms 15047-67829; both
+ * rebuilt as Amount filters 2026-12-02). The table is the union; each filter
+ * shows its own ABSENT row first ("Company default …" — the client field is
+ * empty, so the company setting applies) and then the shared steps.
+ *
+ * "Same day" (0) is a plain numeric preset, not a `complete` one: 0 days is a
+ * real value a client can carry, like the Tax rates' "0%".
+ */
+export const DAYS_PRESETS: AmountPreset[] = [
+  { id: "defaultExpiration", label: "Company default expiration", amount: 0, absent: true },
+  { id: "defaultTerms", label: "Company default terms", amount: 0, absent: true },
+  { id: "noTerms", label: "No payment terms", amount: 0, absent: true },
+  { id: "0", label: "Same day", amount: 0 },
+  { id: "7", label: "7 days", amount: 7 },
+  { id: "14", label: "14 days", amount: 14 },
+  { id: "21", label: "21 days", amount: 21 },
+  { id: "30", label: "30 days", amount: 30 },
+  { id: "45", label: "45 days", amount: 45 },
+  { id: "60", label: "60 days", amount: 60 },
+  { id: "90", label: "90 days", amount: 90 },
+];
+const DAYS_STEPS = ["0", "7", "14", "21", "30", "45", "60", "90"];
+export const ESTIMATE_EXPIRATION_LADDER: string[] = ["defaultExpiration", ...DAYS_STEPS];
+export const PAYMENT_TERMS_DAYS_LADDER: string[] = ["defaultTerms", ...DAYS_STEPS];
+/** Payment terms on POs and Vendors (14944-4762): an empty field has no terms. */
+export const VENDOR_TERMS_DAYS_LADDER: string[] = ["noTerms", ...DAYS_STEPS];
+
+/** The pricebook money ladder — Cost, Price and Rate (15056-60848, 15339-3946, 15056-60150). */
+export const PRICEBOOK_MONEY_LADDER: string[] = ["100", "200", "300", "400", "500", "1000", "2000", "3000", "4000", "5000"];
+
+/** A custom number of days as the chip prints it: "Same day", "1 day", "15 days". */
+export const formatDays = (days: number): string =>
+  days === 0 ? "Same day" : days === 1 ? "1 day" : `${days} days`;
 
 const AMOUNT_PRESETS_BY_KIND: Record<string, AmountPreset[]> = {
   duration: DURATION_PRESETS,
@@ -752,6 +795,7 @@ const AMOUNT_PRESETS_BY_KIND: Record<string, AmountPreset[]> = {
   count: COUNT_PRESETS,
   percent: PERCENT_PRESETS,
   discount: DISCOUNT_PRESETS,
+  days: DAYS_PRESETS,
 };
 
 /** This kind's preset table — duration's or money's. */
@@ -904,7 +948,12 @@ export const newFilterInstance = (def: AnyFilterDef): FilterInstance => ({
   // 14297-48913 / 14299-49211 for money, 14767-79588 / 14767-79595 for the
   // count).
   amount:
-    def.kind === "duration" || def.kind === "money" || def.kind === "count"
+    def.kind === "duration" ||
+    def.kind === "money" ||
+    def.kind === "count" ||
+    def.kind === "percent" ||
+    def.kind === "discount" ||
+    def.kind === "days"
       ? { compare: "at least", preset: null, from: null, to: null }
       : undefined,
   // The def's declared fields, blank. `negated` stays false, which is
@@ -1351,16 +1400,20 @@ export function valueDisplay(def: AnyFilterDef, value: FilterValue): { label: st
     // dollars as "$1,000" (node 14297-48920's chip), a count as the plain
     // number (node 14767-79590's chip), a percent as "5%" (node 15368-50099's
     // chip, and the Tax rate column's own format).
-    // A DISCOUNT prints like money — its values carry no minus (see
-    // DISCOUNT_PRESETS), so there is no formatter of its own.
+    // A DISCOUNT prints like money with the minus in front (see
+    // DISCOUNT_PRESETS): "−$1,000".
     const format =
-      def.kind === "money" || def.kind === "discount"
+      def.kind === "money"
         ? formatMoney
-        : def.kind === "count"
+        : def.kind === "discount"
+          ? (n: number) => `\u2212${formatMoney(n)}`
+          : def.kind === "count"
           ? String
           : def.kind === "percent"
             ? formatPercent
-            : formatDuration;
+            : def.kind === "days"
+              ? formatDays
+              : formatDuration;
     const preset = amountPreset(def.kind, amount.preset);
     if (preset != null) return { label: preset.label };
     if (amount.from == null) return { label: "" };

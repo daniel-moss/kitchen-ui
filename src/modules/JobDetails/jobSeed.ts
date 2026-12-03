@@ -78,7 +78,8 @@ export function seedJobState(job: Job): JobState {
     cancelledAt: next === "cancelled" ? stamp(changed) : undefined,
     unscheduledAt: next === "unscheduled" ? stamp(changed) : undefined,
     completedAt: next === "completed" ? stamp(finished) : undefined,
-    finalizedAt: next === "finalized" ? stamp(finished) : undefined,
+    // Finalizing is the LAST status change; the completion came before it.
+    finalizedAt: next === "finalized" ? stamp(changed) : undefined,
   };
 }
 

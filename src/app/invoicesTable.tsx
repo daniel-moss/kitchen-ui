@@ -249,7 +249,7 @@ export const TABLE_COLUMNS: InvoiceColumnDef[] = [
   // problem, unlike the estimates' Expires cell, which escalates on the bare
   // date whatever the status. Each list follows its own production rule.
   {
-    key: "dueDate", label: "Due date", width: COLUMNS.dueDate, dataType: "timing", sortable: true,
+    key: "dueDate", label: "Due", width: COLUMNS.dueDate, dataType: "timing", sortable: true,
     cell: (inv, pin) => (
       <CellBody width={COLUMNS.dueDate} colorScheme={displayStatus(inv) === "overdue" ? "error" : "default"} {...pin}>
         {formatDateTime(inv.dueAt)}

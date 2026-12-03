@@ -140,13 +140,14 @@ export const billsToClientOf = (client: ClientRow): Client | null =>
  * The Bills to COLUMN's text — the filter's own words (Daniel's design;
  * production prints "This Client" / a BLANK cell / the client's name, and
  * the blank-for-a-real-value gap is the Bills-via lesson): "Same client",
- * "Location", or the billing client's name.
+ * "Service location" or "Different client" — HOW the client is billed, not
+ * WHO (Daniel, 2026-12-03, matching the 3-option filter, Figma 14970-59620).
  */
 export function billsToDisplayOf(client: ClientRow): string {
   const intention = billingIntentionOf(client);
   if (intention === "client") return "Same client";
-  if (intention === "location") return "Location";
-  return billsToClientOf(client)?.name ?? "";
+  if (intention === "location") return "Service location";
+  return "Different client";
 }
 
 // ---- the billing address ----------------------------------------------------

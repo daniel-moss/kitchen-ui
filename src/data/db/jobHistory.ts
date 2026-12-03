@@ -174,11 +174,12 @@ export function historyOf(job: Job): JobHistory {
     return { transitions, sessions };
   }
 
-  // 5. Completed, and sometimes invoiced afterwards.
-  const completedAt = job.statusChangedAt ?? lastEnd;
-  transitions.push({ status: "completed", at: job.status === "finalized" ? lastEnd : completedAt, byUserId: techs[0] });
+  // 5. Completed, and sometimes invoiced afterwards. The completion is the
+  //    db's own `completedAt` (2026-12-03; on a Finalized job it was written
+  //    as the end of this same last visit), the finalize its `statusChangedAt`.
+  transitions.push({ status: "completed", at: job.completedAt ?? job.statusChangedAt ?? lastEnd, byUserId: techs[0] });
   if (job.status === "finalized") {
-    transitions.push({ status: "finalized", at: completedAt, byUserId: dispatcher });
+    transitions.push({ status: "finalized", at: job.statusChangedAt ?? lastEnd, byUserId: dispatcher });
   }
   return { transitions, sessions };
 }

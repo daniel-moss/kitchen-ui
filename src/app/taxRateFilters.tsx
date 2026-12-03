@@ -1,6 +1,7 @@
 import { PricebookStatus, TAX_RATE_LABELS } from "../data/db";
 
 import { FilterDef } from "./filterDefs";
+import { semanticIcons } from "../styles/semanticIcons";
 import { percentFilter } from "./filterKinds";
 import { labelsTemplate, lastModifiedTemplate, pricebookStatusTemplate } from "./filterTemplates";
 import { PricebookPhase } from "./pricebookList";
@@ -47,7 +48,8 @@ function taxRateFilter(): FilterDef<TaxRateRow> {
     kind: "percent",
     noun: { one: "rate", many: "rates" },
     label: "Tax rate",
-    icon: "percent",
+    // The tax-rate icon token (`landmark`, 2026-12-03).
+    icon: semanticIcons.taxRate,
     dsHeader: true,
     ...percentFilter((item) => item.rate),
   };

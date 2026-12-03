@@ -5,7 +5,6 @@ import { FilterDef, FilterOption } from "./filterDefs";
 import { countFilter, moneyFilter } from "./filterKinds";
 import { billingAddressTemplate, createdAtTemplate, labelsTemplate, lastModifiedTemplate, paymentTermsTemplate } from "./filterTemplates";
 import {
-  PAYMENT_TERMS_IN_USE,
   VendorRow,
   billingAddressParts,
   commitmentsOf,
@@ -211,5 +210,5 @@ export const VENDOR_FILTERS: FilterDef<VendorRow>[] = [
   // shared Filter Template page now; the menu row's doc link points there).
   // Here the value is the row's OWN field, and every vendor contributes to
   // the values in use — both phases (see vendorsData).
-  paymentTermsTemplate(PAYMENT_TERMS_IN_USE, (vendor) => vendor.paymentTerms),
+  paymentTermsTemplate((vendor) => vendor.paymentTerms),
 ];

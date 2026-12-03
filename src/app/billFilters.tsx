@@ -34,14 +34,9 @@ import { BillRow, displayStatus, vendorOf } from "./billsData";
 //     shows as its "Received" column (Daniel, 2026-09-15: "all those relate
 //     to the 'Status changed' concept").
 //
-// STATUS CHANGED is CLOSED-phase only (Daniel, 2026-09-15: "If Status
-// changed is gonna be empty on the open phase, do not show the column and
-// the filter on the open phase") — with Unsent gone a bill is BORN
-// outstanding, so only Paid and Voided ever carry a transition date. The
-// Credit Notes' Type arrangement, one for one. The menu node's own Status
-// Changed row documents it (annotation added 2026-09-15: "Only shown on the
-// 'Closed' phase lists"), so the one drawn menu and the two built ones
-// agree.
+// STATUS CHANGED is on BOTH phases (Daniel, 2026-12-03, Figma 14817-83613).
+// It follows production: an open bill carries its received stamp (set when it
+// stops being a draft); only drafts are empty.
 //
 // The templates that are NOT here — Location address, Client, Location,
 // Service, Seen, Amount due, Created at — have nothing to read: a bill belongs to a
@@ -197,8 +192,8 @@ const buildBillFilters = (phase: BillsPhase): FilterDef<BillRow>[] => [
 
   statusFilter(phase),
 
-  // Only where a bill can HAVE a transition date — see the module note.
-  ...(phase === "closed" ? [statusChangedTemplate<BillRow>((bill) => bill.statusChangedAt)] : []),
+  // BOTH phases since 2026-12-02 (Figma menu 14817-83613).
+  statusChangedTemplate<BillRow>((bill) => bill.statusChangedAt),
 
   totalTemplate((bill) => bill.total),
 ];

@@ -6,14 +6,13 @@ import { PricebookStatus, PricebookSubtype } from "../data/db";
 import { semanticIcons } from "../styles/semanticIcons";
 import { joinWithSeparator } from "../utils/textSeparator";
 
-import { FilterDef, FilterOption, FreeformValue } from "./filterDefs";
-import { FreeformFieldDef, dateFilter, forwardWindows, freeformFilter, moneyFilter } from "./filterKinds";
+import { FilterDef, FilterOption, FreeformValue, PRICEBOOK_MONEY_LADDER, VENDOR_TERMS_DAYS_LADDER } from "./filterDefs";
+import { FreeformFieldDef, dateFilter, daysFilter, forwardWindows, freeformFilter, moneyFilter } from "./filterKinds";
 import {
   CLIENTS,
   LOCATIONS,
   LocationRecord,
   SERVICES,
-  formatPaymentTerms,
   locationAddress,
 } from "./listData";
 
@@ -381,7 +380,7 @@ export function dueDateTemplate<TRow>(read: (row: TRow) => string | null): Filte
     id: "dueDate",
     kind: "date",
     noun: { one: "date", many: "dates" },
-    label: "Due date",
+    label: "Due",
     icon: "calendar-exclamation",
     dateWindows: DUE_DATE_WINDOWS,
     ...dateFilter(read, DUE_DATE_WINDOWS),
@@ -446,25 +445,18 @@ export function seenTemplate<TRow>(read: (row: TRow) => string | null): FilterDe
  *
  * The icon is `square-n` — the node's own (the "N" of "Net N").
  */
-export function paymentTermsTemplate<TRow>(
-  termsInUse: number[],
-  read: (row: TRow) => number | null,
-): FilterDef<TRow> {
+export function paymentTermsTemplate<TRow>(read: (row: TRow) => number | null): FilterDef<TRow> {
+  // REBUILT 2026-12-02 (Figma 14944-4762) as an AMOUNT filter on the days
+  // kind: at least / at most / is, "No payment terms" (the field is empty)
+  // over Same day · 7 · 14 · 21 · 30 · 45 · 60 · 90 days, then "Custom...".
   return {
     id: "paymentTerms",
-    noun: { one: "option", many: "options" },
+    noun: { one: "amount", many: "amounts" },
     label: "Payment terms",
     icon: "square-n",
-    hideCounts: true,
+    kind: "days",
     dsHeader: true,
-    options: [
-      { id: "none", label: "No terms" },
-      ...termsInUse.map((terms) => ({ id: String(terms), label: formatPaymentTerms(terms) })),
-    ],
-    matches: (row, { ids }) => {
-      const terms = read(row);
-      return ids.includes(terms == null ? "none" : String(terms));
-    },
+    ...daysFilter(read, VENDOR_TERMS_DAYS_LADDER),
   };
 }
 
@@ -780,7 +772,7 @@ export function costTemplate<TRow>(read: (row: TRow) => number): FilterDef<TRow>
     label: "Cost",
     icon: "coins",
     dsHeader: true,
-    ...moneyFilter(read),
+    ...moneyFilter(read, PRICEBOOK_MONEY_LADDER),
   };
 }
 
@@ -808,7 +800,7 @@ export function priceTemplate<TRow>(read: (row: TRow) => number): FilterDef<TRow
     label: "Price",
     icon: "money-bill",
     dsHeader: true,
-    ...moneyFilter(read),
+    ...moneyFilter(read, PRICEBOOK_MONEY_LADDER),
   };
 }
 

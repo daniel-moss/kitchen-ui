@@ -16,7 +16,6 @@ import {
   billingAddressOf,
   billsToDisplayOf,
   billingIntentionOf,
-  billsToClientOf,
   creditBalanceOf,
   creditLimitOf,
   formatEstimateNet,
@@ -65,12 +64,11 @@ const SORT_KEYS: Record<SortColumn, (client: ClientRow) => string | number | nul
   name: (client) => client.name,
   clientType: (client) => client.clientType,
   industry: (client) => client.industryType ?? null,
-  // Production's ordering_map: the intention first, the billing client's
-  // name second — one composite key here.
+  // The intention only, in the filter's order (the cell no longer names the
+  // billing client — 2026-12-03).
   billsTo: (client) => {
     const intention = billingIntentionOf(client);
-    const rank = intention === "client" ? 0 : intention === "location" ? 1 : 2;
-    return `${rank} ${billsToClientOf(client)?.name ?? ""}`;
+    return intention === "client" ? 0 : intention === "location" ? 1 : 2;
   },
   billingAddress: (client) => billingAddressOf(client) || null,
   // 0 ("Same Day") is a real value and sorts first; only NO default falls to
@@ -124,7 +122,7 @@ export function sortClients(clients: ClientRow[], sort: TableSort): ClientRow[] 
 //     (Default estimate expiration 256 — the longest header on any list —
 //     and Default tax rate 176);
 //   - the BILLS TO cell prints the filter's own words — "Same client" /
-//     "Location" / the billing client's name — where production prints
+//     "Service location" / "Different client" — where production prints
 //     "This Client" / a BLANK cell / the name (the blank-for-a-real-value
 //     gap is the Bills-via lesson; Daniel's option copy wins);
 //   - the three MONEY columns right-align, header included (the

@@ -158,7 +158,8 @@ function LocationBlock({ location }: { location: Location }) {
       <p className={styles.locationName}>
         {location.name ?? <span className={styles.missing}>No name</span>}{" "}
         <span className={styles.muted}>{address === "" ? "— no address" : `— ${address}`}</span>{" "}
-        <span className={styles.clientId}>{location.id}</span>
+        <span className={styles.clientId}>{location.id}</span>{" "}
+        <span className={styles.muted}>created {location.createdAt}</span>
       </p>
       {location.notes != null && <p className={styles.muted}>{location.notes}</p>}
 
@@ -173,7 +174,7 @@ function LocationBlock({ location }: { location: Location }) {
         <>
           <p className={styles.blockLabel}>Equipment</p>
           <Table
-            head={["Name", "Category", "Manufacturer", "Model / Serial", "Ownership", "Installed", "Warranties"]}
+            head={["Name", "Category", "Manufacturer", "Model / Serial", "Ownership", "Installed", "Created", "Warranties"]}
             rows={equipment.map((piece) => [
               piece.displayName,
               piece.category,
@@ -181,12 +182,13 @@ function LocationBlock({ location }: { location: Location }) {
               orDash(joinWithSeparator(piece.modelNumber, piece.serialNumber)),
               piece.ownership,
               orDash(piece.installationDate),
+              piece.createdAt,
               warrantiesOf(piece.id).length === 0 ? (
                 <span className={styles.missing}>none</span>
               ) : (
                 warrantiesOf(piece.id).map((warranty) => (
                   <div key={warranty.id}>
-                    {warranty.name} <span className={styles.muted}>{warranty.startDate} → {warranty.endDate ?? "no expiry"}</span>
+                    {warranty.name} <span className={styles.muted}>{joinWithSeparator(`${warranty.startDate} → ${warranty.endDate ?? "no expiry"}`, `created ${warranty.createdAt}`)}</span>
                   </div>
                 ))
               ),
@@ -199,12 +201,14 @@ function LocationBlock({ location }: { location: Location }) {
         <>
           <p className={styles.blockLabel}>Jobs</p>
           <Table
-            head={["ID", "Service", "Status", "Scheduled for", "Assignees", "Equipment", "Own contacts"]}
+            head={["ID", "Service", "Status", "Created", "Scheduled for", "Completed", "Assignees", "Equipment", "Own contacts"]}
             rows={jobs.map((job) => [
               job.id,
               job.serviceName,
               job.status,
+              job.createdAt,
               orDash(job.scheduledFor),
+              orDash(job.completedAt),
               orDash(job.assigneeIds.map((id) => USER_NAME.get(id) ?? id).join(", ")),
               orDash(job.equipmentIds.join(", ")),
               orDash(
@@ -221,12 +225,13 @@ function LocationBlock({ location }: { location: Location }) {
         <>
           <p className={styles.blockLabel}>Estimates</p>
           <Table
-            head={["ID", "Service", "Status", "Total", "Issued", "Job"]}
+            head={["ID", "Service", "Status", "Total", "Created", "Issued", "Job"]}
             rows={estimates.map((estimate) => [
               estimate.id,
               estimate.serviceName,
               estimate.status,
               money(estimate.total),
+              estimate.createdAt,
               estimate.issuedAt,
               orDash(estimate.jobId),
             ])}
@@ -238,12 +243,13 @@ function LocationBlock({ location }: { location: Location }) {
         <>
           <p className={styles.blockLabel}>Invoices</p>
           <Table
-            head={["ID", "Service", "Status", "Total", "Issued", "Due", "Job"]}
+            head={["ID", "Service", "Status", "Total", "Created", "Issued", "Due", "Job"]}
             rows={invoices.map((invoice) => [
               invoice.id,
               invoice.serviceName,
               invoice.status,
               money(invoice.total),
+              invoice.createdAt,
               invoice.issuedAt,
               invoice.dueAt,
               orDash(invoice.jobId),
@@ -488,13 +494,14 @@ function DatabasePage() {
             <>
               <p className={styles.blockLabel}>Purchase orders</p>
               <Table
-                head={["ID", "Status", "Items", "Amount", "Shipping", "Issued", "Associated"]}
+                head={["ID", "Status", "Items", "Amount", "Shipping", "Created", "Issued", "Associated"]}
                 rows={purchaseOrdersOf(vendor.id).map((po) => [
                   po.id,
                   po.status,
                   po.itemCount,
                   money(po.amount),
                   orDash(shippingOf(po)),
+                  po.createdAt,
                   po.issuedAt,
                   orDash(
                     [...po.associatedJobIds, ...po.associatedEstimateIds, ...po.associatedInvoiceIds].join(", ") ||
@@ -508,12 +515,13 @@ function DatabasePage() {
             <>
               <p className={styles.blockLabel}>Bills</p>
               <Table
-                head={["ID", "Vendor invoice ID", "Status", "Total", "Received", "Issued", "Due"]}
+                head={["ID", "Vendor invoice ID", "Status", "Total", "Created", "Received", "Issued", "Due"]}
                 rows={billsOf(vendor.id).map((bill) => [
                   bill.id,
                   bill.vendorInvoiceId,
                   bill.status,
                   money(bill.total),
+                  bill.createdAt,
                   bill.receivedAt,
                   bill.issuedAt,
                   bill.dueAt,
@@ -561,13 +569,14 @@ function DatabasePage() {
             <>
               <p className={styles.blockLabel}>Credit notes</p>
               <Table
-                head={["ID", "Invoice", "Status", "Type", "Total", "Issued"]}
+                head={["ID", "Invoice", "Status", "Type", "Total", "Created", "Issued"]}
                 rows={creditNotesOf(client.id).map((creditNote) => [
                   creditNote.id,
                   orDash(creditNote.invoiceId),
                   creditNote.status,
                   orDash(creditNote.type),
                   money(creditNote.total),
+                  creditNote.createdAt,
                   creditNote.issuedAt,
                 ])}
               />

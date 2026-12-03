@@ -1,6 +1,6 @@
 import { LABOR_LABELS, LABOR_SUBTYPES, PricebookStatus } from "../data/db";
 
-import { FilterDef } from "./filterDefs";
+import { FilterDef, PRICEBOOK_MONEY_LADDER } from "./filterDefs";
 import { moneyFilter } from "./filterKinds";
 import {
   costTemplate,
@@ -64,7 +64,7 @@ function rateFilter(): FilterDef<LaborRow> {
     label: "Rate",
     icon: "money-bill",
     dsHeader: true,
-    ...moneyFilter((item) => item.rate),
+    ...moneyFilter((item) => item.rate, PRICEBOOK_MONEY_LADDER),
   };
 }
 

@@ -419,6 +419,9 @@ export interface Location {
   notes?: string;
   /** One of this location's own contacts. */
   primaryContactId?: string;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
 }
 
 /** Production `EquipmentWarranty` — an equipment can hold several. */
@@ -431,6 +434,9 @@ export interface Warranty {
   /** Unset = does not expire. */
   endDate?: string;
   details?: string;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
 }
 
 /** An equipment label — production `EquipmentLabel`, its own table. */
@@ -490,6 +496,9 @@ export interface Equipment {
   /** EQUIPMENT_LABELS ids. */
   labelIds: string[];
   notes?: string;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
 }
 
 /**
@@ -603,6 +612,21 @@ export interface Job {
    * A `src/data/users.ts` id.
    */
   statusChangedById?: number;
+  /**
+   * ISO. When the job became COMPLETED — production keeps a completion
+   * timestamp of its own. Set on Completed and Finalized jobs only; null on
+   * every other status (a cancelled job was never completed). On a Completed
+   * job it equals `statusChangedAt`; on a Finalized job it is EARLIER — the
+   * end of the last visit, before the job was finalized (`statusChangedAt`).
+   * Added 2026-12-03.
+   */
+  completedAt: string | null;
+  /**
+   * ISO. When the record was added (production `created_at`). Equal to
+   * `receivedAt` in the demo: a job is created the moment the call is taken.
+   * Added 2026-12-03 — not shown in the UI yet.
+   */
+  createdAt: string;
   /** ISO. Any edit to the job. */
   lastModifiedAt: string;
   /** Who reported the issue — the job's own contact. */
@@ -666,7 +690,11 @@ export interface Estimate {
   labelIds: string[];
   /** Dollars. */
   total: number;
-  /** ISO. Production `date_issued` (replaced `createdAt`, 2026-09-11). */
+  /**
+   * ISO. Production `date_issued`. It replaced `createdAt` on 2026-09-11, and
+   * `createdAt` came BACK next to it on 2026-12-03 — they are two different
+   * dates: when the record was added vs the date printed on the estimate.
+   */
   issuedAt: string;
   /** ISO. When the estimate expires — production `date_due`, the "Expires" column. */
   dueAt: string;
@@ -687,6 +715,9 @@ export interface Estimate {
    * A `src/data/users.ts` id.
    */
   statusChangedById?: number;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
   /** ISO. Any edit. */
   lastModifiedAt: string;
   /** ISO — the client opened it (production `last_viewed`). Unset = never. */
@@ -749,6 +780,9 @@ export interface CreditNote {
   total: number;
   /** ISO. Production `date_issued`. */
   issuedAt: string;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
   /** ISO. Any edit. */
   lastModifiedAt: string;
 }
@@ -892,15 +926,18 @@ export interface Bill {
   /** ISO date. Production `date_due`. */
   dueAt: string;
   /**
-   * ISO. The jobs' rule: null until the status really changes. A draft is
-   * "not created yet" and leaving Draft is not a change — and with Unsent
-   * gone a bill is BORN outstanding — so draft AND outstanding rows are
-   * always null; Paid and Voided always carry one (mark-as-paid and void are
-   * real transitions). Outstanding → Overdue is the clock and writes
-   * nothing. Consequence, flagged to Daniel 2026-09-15: on bills the Status
-   * changed column has values only in the closed phase.
+   * ISO. PRODUCTION's rule (Daniel, 2026-12-03 — replaces the 2026-09-15
+   * jobs-rule version): the stamp of the current status, as production's
+   * `status_changed_at()` reads it — `last_received_at` for an outstanding
+   * bill (set when a draft is saved as received, or when the bill is saved
+   * straight as non-draft), `last_paid_at` / `last_voided_at` for the closed
+   * ones. A DRAFT has none (null). Outstanding → Overdue is derived from the
+   * due date and writes nothing, so an overdue bill keeps its received stamp.
    */
   statusChangedAt: string | null;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
   /** ISO. Any edit. */
   lastModifiedAt: string;
 }
@@ -1032,6 +1069,9 @@ export interface PurchaseOrder {
    * the ONE generic Status changed here, Daniel's bills ruling applied).
    */
   statusChangedAt: string | null;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
   /** ISO. Any edit. */
   lastModifiedAt: string;
   /** ISO — the vendor opened it (production `last_viewed`). Unset = never. */
@@ -1095,6 +1135,9 @@ export interface Invoice {
    * A `src/data/users.ts` id.
    */
   statusChangedById?: number;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
   /** ISO. Any edit. */
   lastModifiedAt: string;
   /** ISO — the client opened it (production `last_viewed`). Unset = never. */
@@ -1121,6 +1164,9 @@ export interface Service {
    * minutes here). Unset = no default.
    */
   defaultDurationMinutes?: number;
+  /** ISO. When the record was added (production `created_at`). Added
+   *  2026-12-03 — not shown in the UI yet. */
+  createdAt: string;
 }
 
 /**
@@ -1506,7 +1552,8 @@ export interface ChargeItem {
   percentMarkup?: number;
   /** Production `notes` — the "Internal notes" module. */
   notes?: string;
-  createdAt?: string;
+  /** ISO. Production `created_at`. Required since 2026-12-03. */
+  createdAt: string;
   /** → `users` (production `created_by`, nullable). */
   createdById?: number;
   /** Production `quickbooks_desktop_revenue_account_id`. */

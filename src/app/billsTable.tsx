@@ -107,11 +107,8 @@ export function sortBills(bills: BillRow[], sort: TableSort): BillRow[] {
 //     named 'Received'");
 //   - ISSUED (production `date_issued`, also unlisted there) joins it — the
 //     Invoices list's own column, and Daniel added its filter to the design;
-//   - STATUS CHANGED is CLOSED-phase only ("If Status changed is gonna be
-//     empty on the open phase, do not show the column and the filter") — a
-//     bill is born outstanding, so only Paid / Voided carry a date. The
-//     Credit Notes' Type arrangement: a PHASE-level difference, not the
-//     retired per-view hiding.
+//   - STATUS CHANGED is on BOTH phases since 2026-12-03 (Daniel): open bills
+//     carry production's received stamp, only drafts are empty.
 //
 // The three dates sit in CHRONOLOGICAL order — Issued (the vendor wrote it),
 // Received (it arrived), Due date — where production leads with date_due.
@@ -220,15 +217,13 @@ const ALL_COLUMNS: BillColumnDef[] = [
   // due date is not a problem. Production's bills column has no danger
   // styling at all; the invoices rule is applied here on purpose.
   {
-    key: "dueDate", label: "Due date", width: COLUMNS.dueDate, dataType: "timing", sortable: true,
+    key: "dueDate", label: "Due", width: COLUMNS.dueDate, dataType: "timing", sortable: true,
     cell: (bill, pin) => (
       <CellBody width={COLUMNS.dueDate} colorScheme={displayStatus(bill) === "overdue" ? "error" : "default"} {...pin}>
         {formatDay(bill.dueAt)}
       </CellBody>
     ),
   },
-  // CLOSED phase only (see the registry note): a bill is born outstanding, so
-  // only Paid / Voided ever carry a transition date.
   {
     key: "statusChanged", label: "Status changed", width: COLUMNS.statusChanged, dataType: "timing", sortable: false,
     cell: (bill, pin) => (
@@ -247,10 +242,9 @@ const ALL_COLUMNS: BillColumnDef[] = [
   },
 ];
 
-/** The phase's own column set — the closed phase's Status changed column is
- *  dropped from the open one (see the registry note above). */
+/** The phase's own column set — both phases show every column. */
 export const TABLE_COLUMNS: Record<BillsPhase, BillColumnDef[]> = {
-  open: ALL_COLUMNS.filter((def) => def.key !== "statusChanged"),
+  open: ALL_COLUMNS,
   closed: ALL_COLUMNS,
 };
 

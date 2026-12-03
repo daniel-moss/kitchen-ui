@@ -169,6 +169,8 @@ export const recordFor = (equipment: Equipment, locationId: string): EquipmentRe
     ownership: (equipment.ownership === "" || equipment.ownership == null ? "Unknown" : equipment.ownership) as EquipmentRecord["ownership"],
     labelIds: [],
     notes: equipment.notes === "" ? undefined : equipment.notes,
+    // Created this session — the database stamp is "now".
+    createdAt: new Date().toISOString(),
   };
 
 // ---- the panel --------------------------------------------------------------

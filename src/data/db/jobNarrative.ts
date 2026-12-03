@@ -251,8 +251,12 @@ export function startedAt(job: Job): string | null {
   return job.scheduledFor ?? job.statusChangedAt ?? job.receivedAt;
 }
 
-/** When the job was completed or finalized, ISO — null until it is. */
+/**
+ * When the job was COMPLETED, ISO — null until it is. The db's own
+ * `completedAt` since 2026-12-03; on a Finalized job that is the completion,
+ * which comes before the finalize (`statusChangedAt`).
+ */
 export function completedAt(job: Job): string | null {
   if (job.status !== "completed" && job.status !== "finalized") return null;
-  return job.statusChangedAt ?? job.scheduledFor ?? null;
+  return job.completedAt;
 }

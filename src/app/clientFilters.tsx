@@ -1,25 +1,19 @@
-import AvatarClient from "../components/Avatar/AvatarClient";
 import { CLIENT_LABELS, IndustryType, TAX_RATES } from "../data/db";
 import { semanticIcons } from "../styles/semanticIcons";
 
-import { FilterDef, FilterOption, MONEY_LADDER } from "./filterDefs";
-import { countFilter, moneyFilter } from "./filterKinds";
+import { ESTIMATE_EXPIRATION_LADDER, FilterDef, MONEY_LADDER, PAYMENT_TERMS_DAYS_LADDER } from "./filterDefs";
+import { countFilter, daysFilter, moneyFilter } from "./filterKinds";
 import { billingAddressTemplate, createdAtTemplate, labelsTemplate, lastModifiedTemplate } from "./filterTemplates";
 import {
-  CLIENT_ROWS,
   ClientRow,
-  ESTIMATE_NETS_IN_USE,
-  INVOICE_NETS_IN_USE,
   billingAddressParts,
   billingIntentionOf,
   creditBalanceOf,
   creditLimitOf,
-  formatEstimateNet,
   locationsCountOf,
   outstandingBalanceOf,
   taxRateOf,
 } from "./clientsData";
-import { formatPaymentTerms } from "./listData";
 
 // The CLIENTS list's filter registry — ONE entry per row of its Filters menu
 // (the menu node on Daniel's "↳ Clients" page 14947-35514, re-read 2026-09-16
@@ -139,26 +133,17 @@ function industryFilter(): FilterDef<ClientRow> {
 // ---- Bills to (object-specific) ----------------------------------------------
 
 /**
- * Bills to — who receives the client's invoices (production
- * `default_billing_intention` + `default_billing_client`; Figma section
- * 14970-59620, a Multi-Select Filter — its annotation: "The list contains
- * all the existing clients"). The Client template's shape — chipGroup +
- * "Client..." search header, xs `AvatarClient` rows A to Z, no counts — with
- * TWO rows of its own leading the list, drawn WITHOUT avatars:
+ * Bills to — HOW the client's invoices are routed (production
+ * `default_billing_intention`; Figma section 14970-59620, rebuilt 2026-12-02
+ * as a plain Multi-Select). Daniel dropped the WHO part (the client rows):
+ * three bare options, no search, no counts — one per "Default billing
+ * intention" value:
  *
- *   "SAME CLIENT" — the client bills itself (production's SERVICE_CLIENT,
- *   the legacy copy "This Client");
- *   "LOCATION" — each service location is billed (production's
- *   SERVICE_LOCATION, the field's own default — production leaves this CELL
- *   blank, which is the Bills-via lesson: the filter gives the value words).
+ *   "Same client" — "Bill to this client";
+ *   "Service location" — "Bill to service location" (the field's default);
+ *   "Different client" — "Bill to different client".
  *
- * Then every client A to Z (deactivated included — the Client template's
- * rule): picking one lists the clients billed to THAT client
- * (production's DIFFERENT_CLIENT + the named `default_billing_client`).
- *
- * The icon is `money-bill-transfer` — billing routed elsewhere, the Vendors
- * list's "Bills via" pair (Daniel picked the reuse 2026-09-16; the two
- * filters never appear on one list).
+ * The icon is `money-bill-transfer` — the Vendors list's "Bills via" pair.
  */
 function billsToFilter(): FilterDef<ClientRow> {
   return {
@@ -166,27 +151,18 @@ function billsToFilter(): FilterDef<ClientRow> {
     noun: { one: "option", many: "options" },
     label: "Bills to",
     icon: "money-bill-transfer",
-    searchPlaceholder: "Client...",
     hideCounts: true,
-    autoFocusSearch: true,
     dsHeader: true,
     options: [
       { id: "same", label: "Same client" },
-      { id: "location", label: "Location" },
-      ...[...CLIENT_ROWS].map((client) => ({
-        id: client.id,
-        label: client.name,
-        // The node's rows draw the `building` GLYPH avatar (icon content) —
-        // NOT the shared Client template's generic company IMAGE; the two
-        // nodes differ and each build follows its own.
-        slotLeft: <AvatarClient size="xs" />,
-      })),
+      { id: "location", label: "Service location" },
+      { id: "different", label: "Different client" },
     ],
     matches: (client, { ids }) => {
       const intention = billingIntentionOf(client);
       if (intention === "client") return ids.includes("same");
       if (intention === "location") return ids.includes("location");
-      return client.defaultBillingClientId != null && ids.includes(client.defaultBillingClientId);
+      return ids.includes("different");
     },
   };
 }
@@ -301,64 +277,43 @@ function locationsFilter(): FilterDef<ClientRow> {
 
 /**
  * Default estimate expiration — how long the client's estimates stay valid
- * (production `default_estimate_net`, bare days; Figma section 14970-60678,
- * a Multi-Select whose options are "Only the actual values that exist on the
- * list" — the node's own annotation). Chips-only header, no search — the
- * values are few — bare rows led by "NO DEFAULT": an empty field falls back
- * to the company default. The chip counts "N options".
+ * (production `default_estimate_net`, bare days). Figma section 14970-60678,
+ * rebuilt 2026-12-02 as an AMOUNT filter on the days kind: at least / at most
+ * / is, "Company default expiration" (the field is empty, so the company
+ * setting applies) over Same day · 7 · 14 · 21 · 30 · 45 · 60 · 90 days, then
+ * "Custom..." with a "days" field.
  *
- * The icon is `clock` — the ESTIMATE object icon (`--estimate`), which
- * Daniel confirmed is exactly why it fits here (2026-09-16): the estimate
- * object, and time running out, in one glyph.
+ * The icon is `clock` — the ESTIMATE object icon.
  */
 function estimateExpirationFilter(): FilterDef<ClientRow> {
   return {
     id: "estimateExpiration",
-    noun: { one: "option", many: "options" },
+    noun: { one: "amount", many: "amounts" },
     label: "Default estimate expiration",
     icon: semanticIcons.estimate,
-    hideCounts: true,
+    kind: "days",
     dsHeader: true,
-    options: [
-      { id: "none", label: "No default" },
-      ...ESTIMATE_NETS_IN_USE.map((days) => ({ id: String(days), label: formatEstimateNet(days) })),
-    ],
-    matches: (client, { ids }) => {
-      const days = client.defaultEstimateNet;
-      return ids.includes(days == null ? "none" : String(days));
-    },
+    ...daysFilter((client: ClientRow) => client.defaultEstimateNet ?? null, ESTIMATE_EXPIRATION_LADDER),
   };
 }
 
 /**
  * Default payment terms — the client's net-days terms (production
- * `default_invoice_net`; the legacy column heads it "Terms"). The CLIENTS-OWN
- * section 15047-67829 — Daniel split it off the shared Payment Terms
- * template on 2026-09-16: the same Multi-Select over the values in use,
- * worded by the same `formatPaymentTerms`, but the label says "Default
- * payment terms" and the absence row "NO DEFAULT" — on a client an empty
- * field falls back to the company default, where a vendor's empty field
- * simply has no terms. The chip counts "N options" (the node's own copy).
+ * `default_invoice_net`). Figma section 15047-67829, rebuilt 2026-12-02 as an
+ * AMOUNT filter on the days kind, the twin of Default estimate expiration:
+ * "Company default terms" over the shared day steps, then "Custom...".
  *
- * The icon is `square-n` — the Payment terms glyph everywhere (the "N" of
- * "Net N").
+ * The icon is `square-n` — the Payment terms glyph everywhere.
  */
 function paymentTermsFilter(): FilterDef<ClientRow> {
   return {
     id: "paymentTerms",
-    noun: { one: "option", many: "options" },
+    noun: { one: "amount", many: "amounts" },
     label: "Default payment terms",
     icon: "square-n",
-    hideCounts: true,
+    kind: "days",
     dsHeader: true,
-    options: [
-      { id: "none", label: "No default" },
-      ...INVOICE_NETS_IN_USE.map((terms) => ({ id: String(terms), label: formatPaymentTerms(terms) })),
-    ],
-    matches: (client, { ids }) => {
-      const terms = client.defaultInvoiceNet;
-      return ids.includes(terms == null ? "none" : String(terms));
-    },
+    ...daysFilter((client: ClientRow) => client.defaultInvoiceNet ?? null, PAYMENT_TERMS_DAYS_LADDER),
   };
 }
 
@@ -379,8 +334,8 @@ function taxRateFilter(): FilterDef<ClientRow> {
     id: "taxRate",
     noun: { one: "rate", many: "rates" },
     label: "Default tax rate",
-    icon: "percent",
-    searchPlaceholder: "Tax rate...",
+    icon: semanticIcons.taxRate,
+    searchPlaceholder: "Default tax rate...",
     hideCounts: true,
     autoFocusSearch: true,
     dsHeader: true,

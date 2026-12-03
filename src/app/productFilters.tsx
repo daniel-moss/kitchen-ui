@@ -174,6 +174,9 @@ function stockFilter(): FilterDef<ProductRow> {
  */
 const manufacturerFreeform = (key: string, read: (item: ProductRow) => string) => ({
   kind: "freeform" as const,
+  // "Supports 'Contains' operator only" (Figma 15339-34571 / 15339-34948,
+  // 2026-12-02): no condition chips in the dialog, an inert chip operator.
+  freeformContainsOnly: true,
   noun: { one: "value", many: "values" },
   options: [],
   ...freeformFilter<ProductRow>([{ key, read }]),

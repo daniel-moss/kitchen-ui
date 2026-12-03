@@ -61,6 +61,10 @@ export interface Job {
   durationMinutes: number | null;
   /** ISO, or null when the status has never really changed (see the db type). */
   statusChangedAt: string | null;
+  /** ISO, or null when the job was never completed (see the db type). */
+  completedAt: string | null;
+  /** ISO. When the record was added — the db's `createdAt` (= `receivedAt`). */
+  createdAt: string;
   /** ISO. Any edit to the job. */
   lastModifiedAt: string;
 }
@@ -88,6 +92,8 @@ export const jobRow = (job: (typeof DB_JOBS)[number]): Job => ({
   scheduledFor: job.scheduledFor ?? null,
   durationMinutes: job.durationMinutes ?? null,
   statusChangedAt: job.statusChangedAt,
+  completedAt: job.completedAt,
+  createdAt: job.createdAt,
   lastModifiedAt: job.lastModifiedAt,
 });
 

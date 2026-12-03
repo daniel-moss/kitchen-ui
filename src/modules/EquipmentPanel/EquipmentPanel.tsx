@@ -182,6 +182,7 @@ export default function EquipmentPanel({
       startDate: warranty.startDate.toISOString().slice(0, 10),
       endDate: warranty.endDate == null ? undefined : warranty.endDate.toISOString().slice(0, 10),
       details: warranty.notes === "" ? undefined : warranty.notes,
+      createdAt: new Date().toISOString(),
     };
     setWarranties((prev) => [...prev, created]);
     createdWarranty.current = created;
