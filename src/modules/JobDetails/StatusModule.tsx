@@ -14,7 +14,7 @@ import { Scheduling } from "./SchedulingForm";
 //   unscheduled      → Status + Unscheduled on
 //   completed        → Status + Started on + Completed on  (Figma 21779-28494)
 //   finalized        → Status + Started on + Finalized on  (Figma 21779-28759)
-// A completed job shows its Completion reason (Figma 27214-62351); a finalized
+// A completed job shows its Status change reason (Figma 27214-62351); a finalized
 // one shows no Status message row.
 export default function StatusModule({ job, scheduling }: { job: JobState; scheduling: Scheduling }) {
   const ds = displayStatus(job, scheduling);
@@ -59,7 +59,7 @@ export default function StatusModule({ job, scheduling }: { job: JobState; sched
 
   // The status message (start / cancel / pause reason) — a clamped vertical value.
   // Its label is the reason it came from, written by the action that set it
-  // (`statusMessageLabel`): "Start reason" (Figma 24048-13283), "Cancel
+  // (`statusMessageLabel`): "Start reason" (Figma 24048-13283), "Cancellation
   // reason" (24047-12612), "Reschedule reason" (27091-45839), "Unschedule
   // reason" (27154-49578). Actions with no named reason leave "Status message".
   if (

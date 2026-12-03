@@ -42,7 +42,7 @@ const Demo = ({ mobile = false, products, press = false }: { mobile?: boolean; p
   </FormStoryFrame>
 );
 
-/** No inventory products: one required "Cancel reason". */
+/** No inventory products: one required "Cancellation reason". */
 export const Desktop: Story = { render: () => <Demo /> };
 
 /** The same, as a mobile drawer with a drag handle — it hugs its content. */
@@ -60,5 +60,5 @@ export const SeveralProductsMobile: Story = {
   render: () => <Demo products="several" mobile />,
 };
 
-/** "Cancel" pressed empty: "Provide Cancel reason". */
+/** "Cancel" pressed empty: "Provide Cancellation reason". */
 export const ReasonMissing: Story = { name: "Reason missing", render: () => <Demo press /> };

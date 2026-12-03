@@ -30,7 +30,7 @@ export interface JobState {
   statusMessage?: string;
   /**
    * What the Status module calls `statusMessage` — the reason it came from:
-   * "Start reason", "Cancel reason", "Reschedule reason"… Every action that
+   * "Start reason", "Cancellation reason", "Reschedule reason"… Every action that
    * writes the message writes this too. Unset → "Status message".
    */
   statusMessageLabel?: string;

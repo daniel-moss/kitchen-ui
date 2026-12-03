@@ -40,14 +40,14 @@ interface ChangeCompletedStatusFormProps {
 // - "Completed status": single-select. Required with 2+ statuses; with ONE the
 //   system picks it and the field is read-only ("The only status available").
 //   Default: the job's current sub-status, else the only one, else none.
-// - "Completion reason": always shown. Required only when the picked status
+// - "Status change reason": always shown. Required only when the picked status
 //   requires a reason; its help text is the status's own (`reasonLabel`), and
 //   nothing without one — no generic text. Over 60 characters the help text
 //   becomes a warning ("131 / 60 characters. Keep it short."); the form
 //   still saves.
 // - "Change completed status" (no icon) saves, closes and toasts "Completed
 //   status changed". The reason becomes the Status module's message, labelled
-//   "Completion reason".
+//   "Status change reason".
 export default function ChangeCompletedStatusForm({
   open,
   onClose,
@@ -131,7 +131,7 @@ export default function ChangeCompletedStatusForm({
         )}
 
         <Input
-          label="Completion reason"
+          label="Status change reason"
           labelCondition={reasonRequired ? undefined : "optional"}
           helpText={tooLong ? reasonLengthWarning(reason.length) : ownHelp}
           helpTextStatus={tooLong ? "warning" : undefined}
@@ -140,7 +140,7 @@ export default function ChangeCompletedStatusForm({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             isValid={!(showError && reasonBad)}
-            errorMessage="Provide Completion reason"
+            errorMessage="Provide Status change reason"
           />
         </Input>
       </div>

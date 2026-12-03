@@ -593,8 +593,9 @@ sub-status switch, while it is on, `SubStatusesSettings.tsx` lists that kind's
 sub-statuses (A to Z, like the dialogs — no reorder): add / edit / remove, at
 least one kept. Each has a name, "Reason required" and an optional reason help
 text (`reasonLabel`); on hold ones also External / Internal. Without its own
-help text a dialog shows its GENERIC one — `GENERIC_REASON_HELP` in `data/db`
-(start, resume, changeActiveStatus, pause, hold). Since 2026-12-03 these are
+help text, ONLY "Pause job" and "Hold job" show a GENERIC one —
+`GENERIC_REASON_HELP` in `data/db` (pause, hold). Start, Resume and the four
+"Change … status" forms show no help text then (Daniel, 2026-12-03). These are
 FIXED texts, not a setting (production has no company-level texts either). Every reader goes through `subStatusesFor`,
 `subStatusOf`, `statusRows(type)`, `isInternalHold` — the old load-time copies
 (`STATUS_ROWS`, `INTERNAL_ON_HOLD`, `PAUSE_SUB_STATUSES`, the jobs filter's map,

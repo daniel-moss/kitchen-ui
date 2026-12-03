@@ -1775,9 +1775,6 @@ export interface TechStatus {
  */
 /** One generic reason help text per dialog. See `GENERIC_REASON_HELP`. */
 export interface ReasonHelpTexts {
-  start: string;
-  resume: string;
-  changeActiveStatus: string;
   pause: string;
   hold: string;
 }

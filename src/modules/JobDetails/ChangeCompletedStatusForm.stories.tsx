@@ -6,8 +6,8 @@ import ChangeCompletedStatusForm from "./ChangeCompletedStatusForm";
 import FormStoryFrame from "./FormStoryFrame";
 
 // "Change completed status" (Figma 27214-62345, file N0cgcrhj7KhBovYXySJpqZ):
-// the field states of its "Completed Status" (30836-55551) and "Completion
-// Reason" (30836-55595) sections.
+// the field states of its "Completed Status" (30836-55551) and "Status change
+// reason" (30836-55595) sections.
 const meta: Meta = {
   title: "Modules/Job/Details/Forms/Change Completed Status",
   parameters: { controls: { disable: true }, layout: "fullscreen" },
@@ -63,8 +63,8 @@ export const MissingStatus: Story = {
   render: () => <Demo current="" press="Change completed status" />,
 };
 
-/** The picked status requires a reason: its own help text, then "Provide Completion reason". */
+/** The picked status requires a reason: its own help text, then "Provide Status change reason". */
 export const MissingReason: Story = {
-  name: "Missing Completion reason",
+  name: "Missing Status change reason",
   render: () => <Demo current={REASON_REQUIRED} press="Change completed status" />,
 };

@@ -51,7 +51,7 @@ interface ChangePauseStatusFormProps {
   mobile?: boolean;
 }
 
-// "Change job pause status" form (Figma 24101-15722, re-read 2026-10-26): the
+// "Change pause status" form (Figma 24101-15722, re-read 2026-10-26): the
 // "Pause job" form's shape — Pause status (pre-filled with the current one,
 // the same company rules), a NEW Pause reason and, for an assignee, the shared
 // Check In / Out control (same default as Pause: "Check out" / "Stay checked
@@ -115,21 +115,20 @@ export default function ChangePauseStatusForm({
 
   const dirty = subStatus !== initial || reason !== "" || clock.dirty;
 
-  // The reason follows the PICKED sub-status, the same rules as "Pause job" /
-  // "Hold job" (Daniel, 2026-10-23): required when it requires a reason, its
-  // own label replaces the default help text, and past 60 characters a warning
-  // replaces either — it never blocks the form.
+  // The reason follows the PICKED sub-status (Daniel, 2026-10-23): required
+  // when it requires a reason, and its own label is the ONLY help text —
+  // "Status change reason" has no default one (Daniel, 2026-12-03). Past 60
+  // characters a warning replaces it; it never blocks the form.
   const picked = statuses.find((row) => row.name === subStatus);
   const reasonRequired = picked?.reasonRequired === true;
   const customHelp =
     picked?.reasonLabel != null && picked.reasonLabel !== ""
       ? picked.reasonLabel
       : undefined;
-  const defaultHelp = copy.reasonHelp || undefined;
   const tooLong = reason.length > REASON_LIMIT;
   const reasonHelp = tooLong
     ? reasonLengthWarning(reason.length)
-    : (customHelp ?? defaultHelp);
+    : customHelp;
 
   const statusBad = statusRequired && subStatus === "";
   const reasonBad = reasonRequired && reason.trim() === "";
@@ -155,7 +154,7 @@ export default function ChangePauseStatusForm({
     <Dialog
       open={open}
       onClose={onClose}
-      title={held ? "Change hold status" : "Change job pause status"}
+      title={held ? "Change hold status" : "Change pause status"}
       breakpoint={mobile ? "mobile" : "desktop"}
       confirmOnDismiss={dirty}
       footer={
@@ -197,7 +196,7 @@ export default function ChangePauseStatusForm({
           ))}
 
         <Input
-          label={copy.reasonLabel}
+          label="Status change reason"
           labelCondition={reasonRequired ? undefined : "optional"}
           helpText={reasonHelp}
           helpTextStatus={tooLong ? "warning" : undefined}

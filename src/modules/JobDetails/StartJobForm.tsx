@@ -13,7 +13,6 @@ import SelectListItem from "../../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
 import { toast } from "../../components/Toast/Toaster";
 
-import { GENERIC_REASON_HELP } from "../../data/db";
 import { JobSubStatusRecord } from "../../data/db/types";
 import DismissCancelButton from "../shared/DismissCancelButton";
 import { SelectPopoverList, useSelectPopover } from "../shared/selectPopover";
@@ -52,12 +51,6 @@ interface StartJobFormProps {
   action?: "start" | "resume";
   /** The reason TextArea's label. Default "Start reason". */
   reasonLabel?: string;
-  /**
-   * The reason's GENERIC help text — shown when the picked sub-status has no
-   * help text of its own (Daniel, 2026-11-14). Default the company's Start
-   * text (`GENERIC_REASON_HELP.start`, set on Demo settings).
-   */
-  reasonHelp?: string;
   /** Success toast title. Default "Job started" (Figma 24045-12359). */
   toastTitle?: string;
   /**
@@ -110,7 +103,6 @@ export default function StartJobForm({
   submitIcon = "circle-play",
   reasonLabel = "Start reason",
   action = "start",
-  reasonHelp: genericReasonHelpProp,
   toastTitle,
   banner,
   activeSubStatuses = [],
@@ -158,8 +150,9 @@ export default function StartJobForm({
   const picked = statuses.find((row) => row.name === subStatus);
   const reasonRequired = picked?.reasonRequired === true;
   // The sub-status's own help text, else the generic one (Daniel, 2026-11-14).
-  const genericReasonHelp = (genericReasonHelpProp ?? GENERIC_REASON_HELP.start) || undefined;
-  const reasonHelp = picked?.reasonLabel != null && picked.reasonLabel !== "" ? picked.reasonLabel : genericReasonHelp;
+  // Only the picked sub-status's own help text — Start and Resume have no
+  // default one (Daniel, 2026-12-03).
+  const reasonHelp = picked?.reasonLabel != null && picked.reasonLabel !== "" ? picked.reasonLabel : undefined;
 
   const dirty = reason !== "" || clock.dirty || subStatus !== onlyStatus;
 

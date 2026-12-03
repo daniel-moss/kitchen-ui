@@ -11,7 +11,6 @@ import SelectListItem from "../../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
 import { toast } from "../../components/Toast/Toaster";
 
-import { GENERIC_REASON_HELP } from "../../data/db";
 import { JobSubStatusRecord } from "../../data/db/types";
 import DismissCancelButton from "../shared/DismissCancelButton";
 import { SelectPopoverList, useSelectPopover } from "../shared/selectPopover";
@@ -46,7 +45,7 @@ interface ChangeActiveStatusFormProps {
   mobile?: boolean;
 }
 
-// "Change job active status" (Figma 24101-15203, 2026-10-25) — an Active job's
+// "Change active status" (Figma 24101-15203, 2026-10-25) — an Active job's
 // menu item, for a company with active sub-statuses. The Start job form's shape:
 // Active status (pre-filled with the current one), the Status change reason
 // (empty — a NEW reason; required only when the picked sub-status requires
@@ -101,7 +100,7 @@ export default function ChangeActiveStatusForm({
   const reasonRequired = picked?.reasonRequired === true;
   // The sub-status's own help text, else the generic one (Daniel, 2026-11-14).
   const reasonHelp =
-    picked?.reasonLabel != null && picked.reasonLabel !== "" ? picked.reasonLabel : GENERIC_REASON_HELP.changeActiveStatus || undefined;
+    picked?.reasonLabel != null && picked.reasonLabel !== "" ? picked.reasonLabel : undefined;
 
   const dirty = subStatus !== initial || reason !== "" || clock.dirty;
   const subStatusBad = subStatusRequired && subStatus === "";
@@ -121,7 +120,7 @@ export default function ChangeActiveStatusForm({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Change job active status"
+      title="Change active status"
       breakpoint={mobile ? "mobile" : "desktop"}
       confirmOnDismiss={dirty}
       footer={

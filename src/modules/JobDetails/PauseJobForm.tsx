@@ -50,7 +50,7 @@ export const statusRows = (type: PauseType): { label?: string; rows: JobSubStatu
 /** The reason's preferred length (Figma 27189-56683): longer only WARNS. */
 export const REASON_LIMIT = 60;
 /** The over-limit warning that replaces a reason's help text (Figma "Long
- *  Content", Hold reason + Completion reason, 2026-12-03). It never blocks. */
+ *  Content", Hold reason + Status change reason, 2026-12-03). It never blocks. */
 export const reasonLengthWarning = (length: number) => `${length} / ${REASON_LIMIT} characters. Keep it short.`;
 
 /**

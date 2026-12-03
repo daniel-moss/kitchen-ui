@@ -5,7 +5,7 @@ import { COMPANY, subStatusesFor } from "../../data/db";
 import ChangeActiveStatusForm from "./ChangeActiveStatusForm";
 import FormStoryFrame from "./FormStoryFrame";
 
-// "Change job active status" (Figma 24101-15203) for the three viewers: not an
+// "Change active status" (Figma 24101-15203) for the three viewers: not an
 // assignee (no Check In / Out), a checked-out assignee and a checked-in one.
 const meta: Meta = {
   title: 'Modules/Job/Details/Forms/Change Active Status',

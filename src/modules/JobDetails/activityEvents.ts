@@ -233,7 +233,7 @@ export interface JobStatusLog {
    * 63391 / 63421 / 63451).
    */
   reason?: string;
-  /** "Start reason" / "Pause reason" / "Resume reason" / "Cancel reason". */
+  /** "Start reason" / "Pause reason" / "Resume reason" / "Cancellation reason". */
   reasonTitle?: string;
 }
 

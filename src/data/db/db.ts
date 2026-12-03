@@ -2430,15 +2430,14 @@ export const JOB_SUB_STATUSES: JobSubStatusRecord[] = [
 
 /** The reasons one status offers — what a form's sub-status picker lists. */
 /**
- * The GENERIC help text of each dialog's reason field — shown when the picked
- * sub-status has no help text of its own, or none is picked. FIXED, not a
- * setting (Daniel, 2026-12-03: production has no company-level texts; its
- * fallbacks are written in the forms too).
+ * The GENERIC help text of a reason field — shown when the picked sub-status
+ * has no help text of its own, or none is picked. FIXED, not a setting
+ * (Daniel, 2026-12-03: production has no company-level texts). ONLY "Pause
+ * job" and "Hold job" have one; every other reason field (Start, Resume and
+ * the four "Change … status" forms) shows a help text only when the picked
+ * sub-status provides it (Daniel, 2026-12-03).
  */
 export const GENERIC_REASON_HELP: ReasonHelpTexts = {
-  start: "Why do you need to start this job?",
-  resume: "Why do you need to resume this job?",
-  changeActiveStatus: "Why do you need to change the status?",
   pause: "Why do you need to pause this job?",
   hold: "Why do you need to hold this job?",
 };

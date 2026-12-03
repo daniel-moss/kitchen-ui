@@ -84,7 +84,7 @@ export default function CancelJobForm({ open, onClose, onCancel, inventoryProduc
       }
     >
       <div className={styles.body}>
-        <Input label="Cancel reason" helpText="Why was this job cancelled?">
+        <Input label="Cancellation reason" helpText="Why was this job cancelled?">
           <TextArea
             value={reason}
             onChange={(e) => {
@@ -92,7 +92,7 @@ export default function CancelJobForm({ open, onClose, onCancel, inventoryProduc
               if (showError) setShowError(false);
             }}
             isValid={!showError}
-            // "Provide Cancel reason" — the Input's default, from its label
+            // "Provide Cancellation reason" — the Input's default, from its label
             // (Figma 24048-13141).
           />
         </Input>

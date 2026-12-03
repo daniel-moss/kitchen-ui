@@ -5,7 +5,7 @@ import { subStatusesFor } from "../../data/db";
 import ChangePauseStatusForm from "./ChangePauseStatusForm";
 import FormStoryFrame from "./FormStoryFrame";
 
-// "Change job pause status" (Figma 24101-15722) — a paused job's current Pause
+// "Change pause status" (Figma 24101-15722) — a paused job's current Pause
 // status comes pre-filled, the reason starts empty. The three viewers: a
 // checked-in assignee ("Check out" by default), a checked-out one ("Stay
 // checked out") and someone who is not an assignee (no Check In / Out).

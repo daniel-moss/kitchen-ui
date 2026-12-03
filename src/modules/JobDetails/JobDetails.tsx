@@ -64,7 +64,7 @@ import { JobContact } from "./contacts";
 import { Billing } from "./BillingForm";
 import DetailsPanel from "./DetailsPanel";
 import { JobLocation, LOCATIONS } from "./jobData";
-import { chargesOf, chargesTotal, COMPANY, GENERIC_REASON_HELP, ESTIMATES, INVOICES, inventoryProductsOf, jobById, JOBS, parentEstimateOf, recallOf, SERVICES, subStatusesAsked, subStatusesFor, TODAY } from "../../data/db";
+import { chargesOf, chargesTotal, COMPANY, ESTIMATES, INVOICES, inventoryProductsOf, jobById, JOBS, parentEstimateOf, recallOf, SERVICES, subStatusesAsked, subStatusesFor, TODAY } from "../../data/db";
 import type { ConvertedObject } from "./DetailsPanel";
 import type { LaborItem } from "../../data/db/types";
 import { useCurrentJobId, CurrentJobIdProvider } from "./currentJob";
@@ -1791,14 +1791,16 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
         ? { text: ` ${verb}`, reason, reasonTitle }
         : { text: ` ${verb} with `, label, value: subStatus, reason, reasonTitle },
     );
-  // A sub-status changed while the status stays: "updated <Active status>:
+  // A sub-status changed while the status stays: "changed <Active status>:
   // ~~old~~ → new", the reason as "Status change reason". An empty side reads
-  // "No value", like any field.
+  // "No value", like any field. Saving the SAME sub-status with a new reason
+  // logs too (Daniel, 2026-12-03 — production logs every save): then the line
+  // names the kept value, with no strike-through.
   const pushSubStatusChange = (glyph: JobGlyph, label: string, from: string, to: string, reason: string, reasonTitle = "Status change reason") =>
     pushJobStatus(glyph, {
-      text: " updated ",
+      text: " changed ",
       label,
-      strikeValue: from || "No value",
+      ...(from === to ? {} : { strikeValue: from || "No value" }),
       value: to || "No value",
       reason,
       reasonTitle,
@@ -2161,8 +2163,8 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   const cancelJob = (reason: string) => {
     setCheckedIn(false);
     endActiveSession();
-    setJob((j) => ({ ...j, status: "cancelled", statusMessage: reason, statusMessageLabel: "Cancel reason", cancelledAt: formatStatusTimestamp(new Date()) }));
-    pushJobStatus(JOB_GLYPH.cancelled, { text: " cancelled the job", reason, reasonTitle: "Cancel reason" });
+    setJob((j) => ({ ...j, status: "cancelled", statusMessage: reason, statusMessageLabel: "Cancellation reason", cancelledAt: formatStatusTimestamp(new Date()) }));
+    pushJobStatus(JOB_GLYPH.cancelled, { text: " cancelled the job", reason, reasonTitle: "Cancellation reason" });
   };
   // Pause / hold: quick-pause or on-hold, with a sub-status + reason. The tech
   // is checked out only when the form's "Check out" box is ticked (Figma
@@ -2173,7 +2175,9 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
       status: type === "quick-pause" ? "quickPaused" : "onHold",
       subStatus: subStatus || undefined,
       statusMessage: reason || undefined,
-      statusMessageLabel: undefined,
+      // "Pause reason" / "Hold reason" replaces "Status message" (Figma
+      // 24058-15849 annotation).
+      statusMessageLabel: reason ? pauseWords(type).reasonTitle : undefined,
       pausedAt: formatStatusTimestamp(new Date()),
     }));
     // Pausing with "Check out" (or "Check in") writes TWO logs, like starting a
@@ -2442,39 +2446,39 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   };
 
   // Change the active sub-status / status message (stays active).
-  // "Change job active status" (Figma 24101-15203): the sub-status, its
+  // "Change active status" (Figma 24101-15203): the sub-status, its
   // reason as the status message, and the viewer's Check In / Out choice.
   const doChangeActive = ({ subStatus, reason, checkIn, checkOut, status }: ChangeActiveStatusResult) => {
     const was = job.subStatus ?? "";
     setJob((j) => ({ ...j, subStatus: subStatus || undefined, statusMessage: reason || undefined, statusMessageLabel: reason ? "Status change reason" : undefined }));
-    // "updated Active status: ~~old~~ → new" (Figma 30657-47817).
-    if (subStatus !== "" && subStatus !== was) pushSubStatusChange(JOB_GLYPH.active, "Active status", was, subStatus, reason);
+    // "changed Active status: ~~old~~ → new" (Figma 30697-36220).
+    if (subStatus !== was || reason !== "") pushSubStatusChange(JOB_GLYPH.active, "Active status", was, subStatus, reason);
     applyCheckInOut(checkIn, checkOut, status);
   };
   // "Change completed status" (Figma 27214-62345): the sub-status, and its
-  // reason as the Status module's "Completion reason". The job stays
-  // Completed. Logs "updated Completed status: ~~old~~ → new" with the reason.
+  // reason as the Status module's "Status change reason". The job stays
+  // Completed. Logs "changed Completed status: ~~old~~ → new" with the reason.
   const doChangeCompleted = ({ subStatus, reason }: ChangeCompletedStatusResult) => {
     const was = job.subStatus ?? "";
     setJob((j) => ({
       ...j,
       subStatus: subStatus || undefined,
       statusMessage: reason || undefined,
-      statusMessageLabel: reason ? "Completion reason" : undefined,
+      statusMessageLabel: reason ? "Status change reason" : undefined,
     }));
-    if (subStatus !== was || reason !== "") pushSubStatusChange(JOB_GLYPH.completed, "Completed status", was, subStatus, reason, "Completion reason");
+    if (subStatus !== was || reason !== "") pushSubStatusChange(JOB_GLYPH.completed, "Completed status", was, subStatus, reason);
   };
   // Change the pause Type / sub-status / reason (stays paused; keeps "Paused on").
   const doChangePause = (type: string, subStatus: string, reason: string, clock: CheckInOutResult) => {
     const wasType = job.status === "quickPaused" ? "quick-pause" : "on-hold";
     const wasSub = job.subStatus ?? "";
-    setJob((j) => ({ ...j, status: type === "quick-pause" ? "quickPaused" : "onHold", subStatus: subStatus || undefined, statusMessage: reason || undefined, statusMessageLabel: undefined }));
+    setJob((j) => ({ ...j, status: type === "quick-pause" ? "quickPaused" : "onHold", subStatus: subStatus || undefined, statusMessage: reason || undefined, statusMessageLabel: reason ? "Status change reason" : undefined }));
     const words = pauseWords(type);
     if (type !== wasType) {
       // Switching quick-pause ↔ on hold enters the OTHER status, so it reads
       // like pausing / putting on hold anew.
       pushJobStatusWithSub(pauseGlyph(type), words.verb, subStatus, reason, words.reasonTitle, words.label);
-    } else if (subStatus !== wasSub) {
+    } else if (subStatus !== wasSub || reason !== "") {
       pushSubStatusChange(pauseGlyph(type), words.label, wasSub, subStatus, reason);
     }
     applyCheckInOut(clock.checkIn, clock.checkOut, clock.status);
@@ -3200,7 +3204,6 @@ const JobForms = ({
       submitLabel="Resume"
       reasonLabel="Resume reason"
       action="resume"
-      reasonHelp={GENERIC_REASON_HELP.resume}
       // No job ID in the toast (Figma 24096-19695, 2026-10-22).
       toastTitle="Job resumed"
       banner={

@@ -245,7 +245,7 @@ function sentence(status: string, note: string | undefined): Omit<JobStatusLog, 
     case "finalized":
       return { text: " finalized the job" };
     case "cancelled":
-      return { text: " cancelled the job", reason: note, reasonTitle: "Cancel reason" };
+      return { text: " cancelled the job", reason: note, reasonTitle: "Cancellation reason" };
     default:
       return { text: ` moved the job to ${status}` };
   }

@@ -284,11 +284,11 @@ completion with the year ("Dec 3, 2026 at 7:47 AM").
 
 `ChangeCompletedStatusForm` (Figma 27214-62345): "Completed status" (required
 with 2+ rows, read-only "The only status available" with one; default = the
-job's current sub-status) and "Completion reason" (required only when the row
+job's current sub-status) and "Status change reason" (required only when the row
 says so; the row's own help text, none otherwise; over 60 characters a
 "N / 60 characters" warning that never blocks). Saving sets the sub-status (the
 badge and the lifecycle row show its name), shows the reason in the Status
-module as "Completion reason", logs "updated Completed status: ~~old~~ → new"
+module as "Status change reason", logs "changed Completed status: ~~old~~ → new"
 and toasts "Completed status changed". The menu item shows only when the
 feature is on and the company has completed sub-statuses. Completing a job
 applies the company's DEFAULT completed sub-status and logs "completed the job
@@ -316,7 +316,7 @@ panel while it is open but do NOT write back into the job's equipment list.
 The Resume-job dialog's **"Active status"** select (Figma 24567-140293) is
 built but never shown: it renders only when the company configures ACTIVE
 sub-statuses, and the demo company has them off by Daniel's 2026-09-28
-decision. Same situation as the active menu's "Change job active status".
+decision. Same situation as the active menu's "Change active status".
 
 **The completed job's billing buttons follow the NEW rule, not production's.**
 Production splits on `is_job_walk`; the updated design has no job type, so the
