@@ -24,6 +24,7 @@ import {
   PAUSE_COPY,
   PauseType,
   REASON_LIMIT,
+  reasonLengthWarning,
   statusRows,
 } from "./PauseJobForm";
 
@@ -127,7 +128,7 @@ export default function ChangePauseStatusForm({
   const defaultHelp = copy.reasonHelp || undefined;
   const tooLong = reason.length > REASON_LIMIT;
   const reasonHelp = tooLong
-    ? `${reason.length} / ${REASON_LIMIT} characters. Keep it short. Add details to the job summary.`
+    ? reasonLengthWarning(reason.length)
     : (customHelp ?? defaultHelp);
 
   const statusBad = statusRequired && subStatus === "";

@@ -31,7 +31,7 @@ const Demo = ({
         onClose={close}
         onSubmit={close}
         activeSubStatuses={ACTIVE}
-        activeStatusRequired={COMPANY.subStatuses.activeRequired}
+        activeStatusRequired
         showCheckIn={viewer !== "notAssignee"}
         runningSession={viewer === "checkedIn" ? "Working: 01:30:05" : null}
         mobile={mobile}

@@ -35,7 +35,7 @@ const Demo = ({
         onClose={close}
         onStart={close}
         activeSubStatuses={subStatusesFor("active")}
-        activeStatusRequired={COMPANY.subStatuses.activeRequired}
+        activeStatusRequired
         runningSession={runningSession}
         mobile={mobile}
         title="Resume job"

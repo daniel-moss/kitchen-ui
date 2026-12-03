@@ -52,6 +52,8 @@ import { recordFor } from "./ServicePanel";
 import useSummaryGenerator from "./summaryGenerator";
 import { useJobTexts } from "./jobWork";
 import { useCurrentJobId } from "./currentJob";
+import { ManagedFile } from "../AddFilesForm/files";
+import FilesStepModule from "../NewJobSeriesForm/Job/FilesModule";
 
 import styles from "./CompleteJobForm.module.scss";
 
@@ -187,6 +189,9 @@ interface CompleteJobFormProps {
    * `onCompleted`, so the caller saves and logs them like a module edit.
    */
   onTextsSave?: (texts: { summary: string; notes: string }) => void;
+  /** The Summary step's uploaded Files, reported with the texts — the caller
+   *  adds them to the job's Files module and logs them like the Hold flow. */
+  onFilesSave?: (files: ManagedFile[]) => void;
   /** The job's equipment (ids into the pool) — the LIVE list, shared with the
    *  Equipment module (Daniel: equipment is shared, the rest is a snapshot). */
   equipmentIds: string[];
@@ -203,6 +208,8 @@ interface CompleteJobFormProps {
    */
   jobFacts: {
     jobId: string;
+    /** The job's source name ("Direct", "ServiceChannel (SC)"…) — always shown. */
+    source: string;
     sourceId?: string;
     isRecall: boolean;
     recallTo: string | null;
@@ -211,13 +218,14 @@ interface CompleteJobFormProps {
   mobile?: boolean;
 }
 
-export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open, onClose, onCompleted, onTextsSave, equipmentIds, onEquipmentIdsChange, equipmentPool, jobFacts, mobile = false }: CompleteJobFormProps) {
+export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open, onClose, onCompleted, onTextsSave, onFilesSave, equipmentIds, onEquipmentIdsChange, equipmentPool, jobFacts, mobile = false }: CompleteJobFormProps) {
   const [step, setStep] = useState(0);
   // The job's own texts — the Summary step edits the same Work summary and
   // Notes to dispatcher(s) the Tech work tab shows.
   const savedTexts = useJobTexts(useCurrentJobId());
   const [workSummary, setWorkSummary] = useState(savedTexts.summary);
   const [notes, setNotes] = useState(savedTexts.notes);
+  const [files, setFiles] = useState<ManagedFile[]>([]);
   const [formsDone, setFormsDone] = useState({ all: false, any: false, count: 0 });
   const [forms, setForms] = useState<FormSummary[]>([]);
   const [skipFormsOpen, setSkipFormsOpen] = useState(false);
@@ -260,6 +268,7 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
     setStep(0);
     setWorkSummary(savedTexts.summary);
     setNotes(savedTexts.notes);
+    setFiles([]);
     setSkipFormsOpen(false);
     setEquipmentListOpen(false);
     setSummaryError(false);
@@ -272,7 +281,11 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const STEP_LABELS: StepName[] = COMPANY.featureFormsEnabled ? [...ALL_STEPS] : ALL_STEPS.filter((name) => name !== "Forms");
+  // Forms drops out without the forms feature; Signature drops out when the
+  // company bypasses signatures (Figma 30831-51404), so Charges is the last step.
+  const STEP_LABELS: StepName[] = ALL_STEPS.filter(
+    (name) => (name !== "Forms" || COMPANY.featureFormsEnabled) && (name !== "Signature" || !COMPANY.bypassJobSignature),
+  );
   const current = STEP_LABELS[step];
   const FORMS_STEP = STEP_LABELS.indexOf("Forms");
 
@@ -309,11 +322,19 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
   // signature over: the flow closes, the job turns Completed, the Signature
   // module fills in and the Send-summary form opens.
   const handleFinish = () => {
+    // Bypassed: no Signature step, so nothing to validate.
+    if (COMPANY.bypassJobSignature) {
+      onTextsSave?.({ summary: workSummary, notes });
+      onFilesSave?.(files);
+      onCompleted({ state: "bypassed", date: new Date() });
+      return;
+    }
     if (!hasSignature || signedBy.trim() === "") {
       setSignatureErrors(true);
       return;
     }
     onTextsSave?.({ summary: workSummary, notes });
+    onFilesSave?.(files);
     onCompleted({ state: "collected", signedBy: signedBy.trim(), date: new Date(), ink: captureInk.current?.() ?? undefined });
   };
 
@@ -344,7 +365,9 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
         onBack={() => setStep((s) => Math.max(0, s - 1))}
         onNext={handleNext}
         onFinish={handleFinish}
-        finalActionLabel="Complete job"
+        finalActionLabel="Complete"
+        finalActionIcon="circle-check"
+        finalActionIconPack="solid"
         // The Signature step alone offers a way out of signing.
         secondaryAction={
           current === "Signature" ? (
@@ -356,13 +379,13 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
       >
         {/* Step 1 — Equipment */}
         {current === "Equipment" && (
-          <FormModule title="Equipment" caption="Make sure the following equipment details are correct">
+          <FormModule title="Equipment" caption="Add the equipment you worked on and check its details">
             <div className={styles.stack}>
               <SelectField
                 multiSelect
                 count={jobEquipment.length}
                 value={jobEquipment.length === 1 ? jobEquipment[0].name : undefined}
-                multiSelectLabel="Equipment selected"
+                multiSelectLabel="Pieces of equipment selected"
                 onClearSelection={() => onEquipmentIdsChange([])}
                 onClick={() => setEquipmentListOpen(true)}
                 open={equipmentListOpen}
@@ -381,6 +404,7 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
           <FormsModule
             mobile={mobile}
             stepVariant
+            stepCaption="Complete the forms for this service. Add more, if necessary."
             onCompletionChange={setFormsDone}
             onFormsChange={handleFormsChange}
             registerPreview={registerPreview}
@@ -426,6 +450,10 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
             >
               <TextArea value={notes} onChange={(e) => setNotes(e.target.value)} />
             </FormModule>
+            {/* Files (optional) — the Hold job flow's module. No attachment
+                minimum here: the Complete flow skips it for now (Daniel,
+                2026-11-29). */}
+            <FilesStepModule value={files} onChange={setFiles} mobile={mobile} />
           </FormModuleGroup>
         )}
 
@@ -458,6 +486,7 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
                   content={
                     <ValueDisplayGroup>
                       <ValueDisplay label="Job ID" value={jobFacts.jobId} />
+                      <ValueDisplay label="Source" value={jobFacts.source} />
                       {jobFacts.sourceId != null && <ValueDisplay label="Source ID" value={jobFacts.sourceId} />}
                       <ValueDisplay
                         label="Type"
@@ -628,6 +657,8 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
             <Button
               size="lg"
               variant="solid"
+              leftIcon="circle-check"
+              leftIconPack="solid"
               onClick={() => {
                 if (skipReason.trim() === "") {
                   setSkipReasonError(true);
@@ -637,6 +668,7 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
                 // Skipping still completes the job — the module shows the
                 // "skipped" state with this reason instead of the ink.
                 onTextsSave?.({ summary: workSummary, notes });
+                onFilesSave?.(files);
                 onCompleted({ state: "skipped", skipReason: skipReason.trim(), date: new Date() });
               }}
             >
@@ -645,7 +677,7 @@ export default function CompleteJobForm({ job, laborRates, onAddLaborRate, open,
           </PopoverFooter>
         }
       >
-        <Input label="Skip reason" helpText="Why you can't collect a signature?">
+        <Input label="Skip reason" helpText="Why can't you collect a signature?">
           <TextArea
             value={skipReason}
             isValid={!(skipReasonError && skipReason.trim() === "")}

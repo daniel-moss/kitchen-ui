@@ -13,7 +13,7 @@ import SelectListItem from "../../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
 import { toast } from "../../components/Toast/Toaster";
 
-import { COMPANY } from "../../data/db";
+import { GENERIC_REASON_HELP } from "../../data/db";
 import { JobSubStatusRecord } from "../../data/db/types";
 import DismissCancelButton from "../shared/DismissCancelButton";
 import { SelectPopoverList, useSelectPopover } from "../shared/selectPopover";
@@ -55,7 +55,7 @@ interface StartJobFormProps {
   /**
    * The reason's GENERIC help text — shown when the picked sub-status has no
    * help text of its own (Daniel, 2026-11-14). Default the company's Start
-   * text (`COMPANY.reasonHelpTexts.start`, set on Demo settings).
+   * text (`GENERIC_REASON_HELP.start`, set on Demo settings).
    */
   reasonHelp?: string;
   /** Success toast title. Default "Job started" (Figma 24045-12359). */
@@ -78,7 +78,7 @@ interface StartJobFormProps {
    */
   activeSubStatuses?: JobSubStatusRecord[];
   /**
-   * The company REQUIRES an active sub-status (`subStatuses.activeRequired`).
+   * The active sub-status is REQUIRED (production: asked = required).
    * Off → the field is "(optional)". On with ONE sub-status → the system picks
    * it: the field is read-only, "The only status available". Default true.
    */
@@ -122,7 +122,8 @@ export default function StartJobForm({
   // Active status (Figma 27154-50245): shown when the company has active
   // sub-statuses; required when it requires them AND there are 2+ to choose
   // from; with exactly one required, the system picks it (read-only).
-  const statuses = [...activeSubStatuses].sort((a, b) => a.name.localeCompare(b.name));
+  // The company's own order (Demo settings, 2026-12-03) — no longer A to Z.
+  const statuses = activeSubStatuses;
   const asksSubStatus = statuses.length > 0;
   const onlyStatus = activeStatusRequired && statuses.length === 1 ? statuses[0].name : "";
   const subStatusRequired = activeStatusRequired && statuses.length > 1;
@@ -157,7 +158,7 @@ export default function StartJobForm({
   const picked = statuses.find((row) => row.name === subStatus);
   const reasonRequired = picked?.reasonRequired === true;
   // The sub-status's own help text, else the generic one (Daniel, 2026-11-14).
-  const genericReasonHelp = (genericReasonHelpProp ?? COMPANY.reasonHelpTexts.start) || undefined;
+  const genericReasonHelp = (genericReasonHelpProp ?? GENERIC_REASON_HELP.start) || undefined;
   const reasonHelp = picked?.reasonLabel != null && picked.reasonLabel !== "" ? picked.reasonLabel : genericReasonHelp;
 
   const dirty = reason !== "" || clock.dirty || subStatus !== onlyStatus;

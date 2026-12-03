@@ -14,7 +14,8 @@ import { Scheduling } from "./SchedulingForm";
 //   unscheduled      → Status + Unscheduled on
 //   completed        → Status + Started on + Completed on  (Figma 21779-28494)
 //   finalized        → Status + Started on + Finalized on  (Figma 21779-28759)
-// Neither completed nor finalized shows a Status message row.
+// A completed job shows its Completion reason (Figma 27214-62351); a finalized
+// one shows no Status message row.
 export default function StatusModule({ job, scheduling }: { job: JobState; scheduling: Scheduling }) {
   const ds = displayStatus(job, scheduling);
 
@@ -68,7 +69,8 @@ export default function StatusModule({ job, scheduling }: { job: JobState; sched
       job.status === "quickPaused" ||
       job.status === "onHold" ||
       job.status === "upcoming" ||
-      job.status === "unscheduled")
+      job.status === "unscheduled" ||
+      job.status === "completed")
   ) {
     rows.push(
       <ValueDisplay

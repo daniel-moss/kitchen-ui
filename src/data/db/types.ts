@@ -172,41 +172,13 @@ export interface JobSeries {
  * hold** (Daniel, 2026-10-04). On hold is two parents here because the DS
  * splits it by who is being waited on; to a company it is one status.
  *
- * Whether a status actually ASKS for a sub-status is a per-company switch,
- * thrown on the backend — see `CompanySettings.subStatuses`. Where it is on,
- * a job in that status REQUIRES one; where it is off, the status carries none.
+ * Whether a status actually ASKS for a sub-status is ONE per-company switch,
+ * thrown on the backend (`CompanySettings.featureCustomSubStatusesEnabled`),
+ * plus the company having sub-statuses for that status.
  * The names themselves are company-unique, which is why they are rows and not
  * an enum.
  */
-export type SubStatusParent = Extract<JobStatus, "active" | "quickPaused" | "onHoldExternal" | "onHoldInternal">;
-
-/**
- * Which statuses this company configures sub-statuses for — production's
- * `…_SUBSTATUSES_EXIST` switches. `onHold` covers both hold parents.
- *
- * The demo company has all three ON (Daniel, 2026-11-12). The `…Required`
- * switches are a DEMO addition from Figma — production has none: there a
- * sub-status is required as soon as the company has any for that status.
- */
-export interface CompanySubStatusSettings {
-  active: boolean;
-  /**
-   * The company REQUIRES an active sub-status to start / resume a job (Figma
-   * 27154-50245). Off → the "Active status" field is optional. Only matters
-   * when `active` is on.
-   */
-  activeRequired: boolean;
-  quickPaused: boolean;
-  /**
-   * The company REQUIRES a pause sub-status to pause a job (Figma 27189-56150).
-   * Off → the "Pause status" field is optional. Only matters when
-   * `quickPaused` is on.
-   */
-  quickPausedRequired: boolean;
-  onHold: boolean;
-  /** The same rule for the "Hold job" dialog's "On hold status". */
-  onHoldRequired: boolean;
-}
+export type SubStatusParent = Extract<JobStatus, "active" | "quickPaused" | "onHoldExternal" | "onHoldInternal" | "completed">;
 
 /**
  * A job SUB-STATUS — production `JobSubStatus` (the search-or-CREATE select in
@@ -240,6 +212,23 @@ export interface JobSubStatusRecord {
    * field keeps its label and shows this as its help text (Figma 27154-51867).
    */
   reasonLabel?: string;
+  /**
+   * Production `billable_time`: time spent in this sub-status is billable.
+   * Production allows it on Active, Paused and On hold only. Default false.
+   */
+  billableTime?: boolean;
+  /**
+   * Production `travelling`: time spent in this sub-status is travel time.
+   * Active sub-statuses only, as in production (Daniel, 2026-12-03). Default
+   * false.
+   */
+  travelling?: boolean;
+  /**
+   * Production `default`: applied automatically when a job is completed.
+   * Completed sub-statuses only, and one per company at most (Daniel,
+   * 2026-12-03). Default false.
+   */
+  isDefault?: boolean;
   /**
    * Where the tech should end up after a dialog that picks this sub-status
    * (Daniel, 2026-11-14): "in" = checked in, "out" = checked out. It only
@@ -1784,7 +1773,7 @@ export interface TechStatus {
  * The demo company's settings that gate the "New Job" form (production
  * `ServiceCompany` fields of the same names).
  */
-/** One generic reason help text per dialog. See `CompanySettings.reasonHelpTexts`. */
+/** One generic reason help text per dialog. See `GENERIC_REASON_HELP`. */
 export interface ReasonHelpTexts {
   start: string;
   resume: string;
@@ -1847,16 +1836,37 @@ export interface CompanySettings {
    */
   minimumAttachmentsPerJob: number;
   /**
+   * Production `bypass_job_signature` (set by Roopairs staff in the Django
+   * admin): on, no job collects a signature — the "Complete job" flow has no
+   * Signature step, so Charges is the last one, and the Summary tab has no
+   * Signature segment.
+   */
+  bypassJobSignature: boolean;
+  /**
    * Custom job ids (production `job_custom_id_generation_mode`): "off" hides
    * the "Job ID" field, "manual" shows it and requires a value, "automatic"
    * generates one. The demo runs "manual" so the field is visible.
    */
   jobCustomIdGenerationMode: "off" | "manual" | "automatic";
   /**
-   * Which statuses ask for a sub-status. See `CompanySubStatusSettings` — the
-   * demo has all three ON.
+   * Production `job_custom_id_current_sequence` — the NEXT number an
+   * automatic job ID uses. The server adds 1 for every job it creates, and
+   * skips a number that is already taken. Used only in "automatic" mode.
    */
-  subStatuses: CompanySubStatusSettings;
+  jobCustomIdCurrentSequence: number;
+  /**
+   * Production `job_custom_id_format` — the template an automatic job ID is
+   * written from (Python's format syntax): `{sequence}` is the counter
+   * (`{sequence:04d}` pads it to 4 digits with zeros) and `{date:%Y}` a part
+   * of the job's scheduled start. Used only in "automatic" mode.
+   */
+  jobCustomIdFormat: string;
+  /**
+   * Production `feature_custom_substatuses_enabled` (Django: Service company →
+   * Feature Flags). The ONE switch for sub-statuses: on, a status asks for one
+   * when the company has any for it. Off, no status asks for one.
+   */
+  featureCustomSubStatusesEnabled: boolean;
   /**
    * The company's sub-statuses themselves (Daniel, 2026-11-14) — the rows of
    * production `JobSubStatus`, each with its own reason rules. Starts as the
@@ -1864,12 +1874,6 @@ export interface CompanySettings {
    * removes them. Read through `subStatusesFor` / `subStatusOf`, never copied.
    */
   jobSubStatuses: JobSubStatusRecord[];
-  /**
-   * The GENERIC help text of each dialog's reason field (Daniel, 2026-11-14) —
-   * shown when the picked sub-status has no help text of its own, or when no
-   * sub-status is picked. Empty = the field shows no help text. Demo-only.
-   */
-  reasonHelpTexts: ReasonHelpTexts;
   /**
    * The GENERIC check in / out rule per action (Daniel, 2026-11-14): where the
    * tech ends up by default after Start, Resume, Pause or Hold — and after the
@@ -2010,6 +2014,16 @@ export interface CompanySettings {
    * The demo viewer is an admin, so every one is on by default.
    */
   viewerPermissions: ViewerPermissions;
+
+  /**
+   * The OTHER company members' permissions, by user id (`src/data/users.ts`) —
+   * Demo-only (Daniel, 2026-12-03: the Demo settings "Members" page lists every
+   * member and edits their permissions). The signed-in user (Lorne Riddle, id
+   * 1) is NOT here: their permissions are `viewerPermissions`, which is what the
+   * Demo reads. Nothing in the Demo acts as another member yet, so these are
+   * stored and shown only.
+   */
+  memberPermissions: Record<string, ViewerPermissions>;
 
   // ---- inventory + product accounting (added 2026-10-17) -------------------
 

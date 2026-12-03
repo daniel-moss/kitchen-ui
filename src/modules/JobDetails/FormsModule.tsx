@@ -480,9 +480,8 @@ function seedJobForms(jobId: string): JobForm[] {
   const history = historyOf(job);
   const visit = history.sessions[0]?.start ?? job.scheduledFor ?? job.receivedAt;
   const at = new Date(visit);
-  const stamp =
-    `${at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} at ` +
-    at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ /g, " ");
+  // The Status module's stamp — "Dec 3, 2026 at 7:47 AM" (the year always shows).
+  const stamp = formatStatusTimestamp(at);
   const techs = job.assigneeIds;
   const seeded = INITIAL_FORMS.map((form, index) =>
     form.state === "completed" ? { ...form, statusBy: techName(techs[index % Math.max(1, techs.length)] ?? techs[0]), statusAt: stamp } : form,

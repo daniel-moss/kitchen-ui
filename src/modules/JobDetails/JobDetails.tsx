@@ -39,6 +39,7 @@ import { User, users, usersById } from "../../data/users";
 import ActionBar from "./ActionBar";
 import CancelJobForm from "./CancelJobForm";
 import ChangeActiveStatusForm, { ChangeActiveStatusResult } from "./ChangeActiveStatusForm";
+import ChangeCompletedStatusForm, { ChangeCompletedStatusResult } from "./ChangeCompletedStatusForm";
 import ChangePauseStatusForm from "./ChangePauseStatusForm";
 import { CheckInOutResult } from "./CheckInOutField";
 import CompleteJobForm from "./CompleteJobForm";
@@ -63,7 +64,7 @@ import { JobContact } from "./contacts";
 import { Billing } from "./BillingForm";
 import DetailsPanel from "./DetailsPanel";
 import { JobLocation, LOCATIONS } from "./jobData";
-import { chargesOf, chargesTotal, COMPANY, ESTIMATES, INVOICES, inventoryProductsOf, jobById, JOBS, parentEstimateOf, recallOf, SERVICES, subStatusesFor, TODAY } from "../../data/db";
+import { chargesOf, chargesTotal, COMPANY, GENERIC_REASON_HELP, ESTIMATES, INVOICES, inventoryProductsOf, jobById, JOBS, parentEstimateOf, recallOf, SERVICES, subStatusesAsked, subStatusesFor, TODAY } from "../../data/db";
 import type { ConvertedObject } from "./DetailsPanel";
 import type { LaborItem } from "../../data/db/types";
 import { useCurrentJobId, CurrentJobIdProvider } from "./currentJob";
@@ -71,6 +72,7 @@ import { seedActivity, seedLifecycle, seedSessions, seedSignature, seedEquipment
 import { Job as ListJob } from "../shared/jobRow";
 import { defaultJob, displayStatus, formatStatusTimestamp, JobState, JobStatus, statusLabel, useJobLifecycle } from "./jobState";
 import { toModuleFile } from "../FilesModule/FilesModule";
+import type { ManagedFile } from "../AddFilesForm/files";
 import HoldJobDetailedForm, { HoldJobDetailedResult } from "./HoldJobDetailedForm";
 import { useJobFiles, useJobTexts } from "./jobWork";
 import PauseJobForm from "./PauseJobForm";
@@ -451,7 +453,8 @@ interface JobActions {
   onResume: () => void;
   onChangeActive: () => void;
   onChangePause: () => void;
-  /** "Change completed status" (Figma 24567-138776) — nothing opens yet. */
+  /** "Change completed status" (Figma 27214-62345) — only offered when the
+   *  company has completed sub-statuses. */
   onChangeCompleted: () => void;
   onComplete: () => void;
   onCheckIn: () => void;
@@ -842,16 +845,21 @@ const jobActionMenuItems = ({
   if (status === "completed") {
     return (
       <>
-        <MenuItemGroup>
-          <MenuItem
-            label="Change completed status"
-            slotLeft={slot("circle-check", "solid", "var(--orange-a9)")}
-            onClick={actions.onChangeCompleted}
-          />
-          {!hasDraftChild && (
-            <MenuItem label="Resume" slotLeft={slot("circle-play", "solid", "var(--jade-a9)")} onClick={actions.onResume} />
-          )}
-        </MenuItemGroup>
+        {(subStatusesAsked("completed") || !hasDraftChild) && (
+          <MenuItemGroup>
+            {/* Only with completed sub-statuses (feature on + at least one row). */}
+            {subStatusesAsked("completed") && (
+              <MenuItem
+                label="Change completed status"
+                slotLeft={slot("circle-check", "solid", "var(--orange-a9)")}
+                onClick={actions.onChangeCompleted}
+              />
+            )}
+            {!hasDraftChild && (
+              <MenuItem label="Resume" slotLeft={slot("circle-play", "solid", "var(--jade-a9)")} onClick={actions.onResume} />
+            )}
+          </MenuItemGroup>
+        )}
         <MenuItemGroup>
           {!hasRecall && COMPANY.viewerPermissions.createJobs && (
             <MenuItem label="Create recall" slotLeft={slot("clock-rotate-left")} onClick={actions.onCreateRecall} />
@@ -882,7 +890,7 @@ const jobActionMenuItems = ({
         <MenuItemGroup>
           {/* "Exists only if a company supports active sub-statuses" (the
               node's annotation) — the demo company has them ON. */}
-          {COMPANY.subStatuses.active && (
+          {subStatusesAsked("active") && (
             <MenuItem
               label="Change active status"
               slotLeft={slot("circle-play", "solid", "var(--jade-a9)")}
@@ -1119,8 +1127,9 @@ type JobGlyph = { icon: string; color: string; rotate?: number };
 // company's ACTIVE sub-statuses when it has them switched on (the demo does
 // not), whether it requires one, and the viewer's check in / out choice.
 const startFormRules = (viewerIsAssignee: boolean, runningSession: string | null) => ({
-  activeSubStatuses: COMPANY.subStatuses.active ? subStatusesFor("active") : [],
-  activeStatusRequired: COMPANY.subStatuses.activeRequired,
+  activeSubStatuses: subStatusesAsked("active") ? subStatusesFor("active") : [],
+  // Production: asked = required (no optional setting).
+  activeStatusRequired: true,
   showCheckIn: viewerIsAssignee,
   runningSession,
 });
@@ -1698,6 +1707,17 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // "Skip" — it is a step of that flow), or the user asked for it themselves
   // through "Resend summary" (leading button "Cancel").
   const [sendSummaryAfterCompletion, setSendSummaryAfterCompletion] = useState(false);
+  // Completing opens the Timesheet review first; the Send-summary hand-over
+  // waits until it closes.
+  const [summaryAfterTimesheet, setSummaryAfterTimesheet] = useState(false);
+  const closeTimesheet = () => {
+    setTimesheetOpen(false);
+    if (summaryAfterTimesheet) {
+      setSummaryAfterTimesheet(false);
+      setSendSummaryAfterCompletion(true);
+      setSendSummaryOpen(true);
+    }
+  };
   // The two "This action can not be undone" confirmations a completed job shows
   // (Figma 24567-139607 / 24567-140732). Both finalize the job.
   const [markInvoicedOpen, setMarkInvoicedOpen] = useState(false);
@@ -1709,6 +1729,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // "Not collected" reads as a gap in the record.
   const [signature, setSignature] = useState<SignatureResult | undefined>(() => seedSignature(record));
   const [changeActiveOpen, setChangeActiveOpen] = useState(false);
+  const [changeCompletedOpen, setChangeCompletedOpen] = useState(false);
   const [changePauseOpen, setChangePauseOpen] = useState(false);
   // Time-session form (add / edit) + which session it edits (none = add), and
   // the session queued for deletion (drives the confirm Prompt).
@@ -1773,14 +1794,14 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // A sub-status changed while the status stays: "updated <Active status>:
   // ~~old~~ → new", the reason as "Status change reason". An empty side reads
   // "No value", like any field.
-  const pushSubStatusChange = (glyph: JobGlyph, label: string, from: string, to: string, reason: string) =>
+  const pushSubStatusChange = (glyph: JobGlyph, label: string, from: string, to: string, reason: string, reasonTitle = "Status change reason") =>
     pushJobStatus(glyph, {
       text: " updated ",
       label,
       strikeValue: from || "No value",
       value: to || "No value",
       reason,
-      reasonTitle: "Status change reason",
+      reasonTitle,
     });
   // Quick-pause and on hold are two statuses with their own words (Figma
   // 30657-47817): "paused the job with Pause status" / "put the job on hold
@@ -2164,14 +2185,17 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // "Hold" from the Detailed flow: the Summary step's drafts are applied
   // (Equipment and Charges were saved as they changed), then the job goes on
   // hold exactly as from the one-dialog flow.
+  // Files uploaded inside a flow (Hold job, Complete job) join the job's Files
+  // module with the same "added file / files" log as the module itself (Figma
+  // 24453-26236) — the log follows the files, not the form they came from.
+  const addFlowFiles = (added: ManagedFile[]) => {
+    if (added.length === 0) return;
+    setJobFiles((files) => [...files, ...added.map((file) => toModuleFile(file, viewer.id))]);
+    logFiles({ kind: "added", names: added.map((file) => toModuleFile(file, viewer.id).name) });
+  };
   const holdJobDetailed = (result: HoldJobDetailedResult) => {
     saveJobTexts(result);
-    if (result.files.length > 0) {
-      setJobFiles((files) => [...files, ...result.files.map((file) => toModuleFile(file, viewer.id))]);
-      // The same "added file / files" log as the Files module (Figma
-      // 24453-26236) — the log follows the files, not the form they came from.
-      logFiles({ kind: "added", names: result.files.map((file) => toModuleFile(file, viewer.id).name) });
-    }
+    addFlowFiles(result.files);
     pauseJob("on-hold", result.subStatus, result.reason, result.clock);
   };
   // Resume back to active with a fresh sub-status (updates "Active on").
@@ -2189,10 +2213,13 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // checked in — the viewer and any other tech (Daniel, 2026-11-29; it used to
   // leave them checked in). Production does not do this yet.
   const completeJob = (result: SignatureResult) => {
+    // The company's DEFAULT completed sub-status is applied, else plain
+    // "Completed" (the "Complete" annotation; production does the same).
+    const defaultSub = subStatusesAsked("completed") ? subStatusesFor("completed").find((row) => row.isDefault)?.name : undefined;
     setJob((j) => ({
       ...j,
       status: "completed",
-      subStatus: undefined,
+      subStatus: defaultSub,
       statusMessage: undefined,
       statusMessageLabel: undefined,
       completedAt: formatStatusTimestamp(new Date()),
@@ -2201,12 +2228,18 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     // The signature is taken in the Complete flow before the job completes, so
     // its log comes first (Figma "Job Actions" 24592-40478): "collected the
     // signature", or "skipped the signature" with the reason as a sub-log.
-    pushJobStatus(moduleGlyph("signature"),
-      result.state === "collected"
-        ? { text: " collected the signature" }
-        : { text: " skipped the signature", reason: result.skipReason, reasonTitle: "Skip reason" });
-    pushJobStatus(JOB_GLYPH.completed, { text: " completed the job" });
+    // A bypassed signature was never asked for, so it logs nothing.
+    if (result.state === "collected") {
+      pushJobStatus(moduleGlyph("signature"), { text: " collected the signature" });
+    } else if (result.state === "skipped") {
+      pushJobStatus(moduleGlyph("signature"), { text: " skipped the signature", reason: result.skipReason, reasonTitle: "Skip reason" });
+    }
+    pushJobStatusWithSub(JOB_GLYPH.completed, "completed the job", defaultSub ?? "", "", "", "Completed status");
+    // The "Complete" annotation (Figma 24395-37211 / 30831-51404): the toast,
+    // everyone checked out, then the Timesheet review.
+    toast({ type: "success", title: "Job completed" });
     systemCheckOut();
+    setTimesheetOpen(true);
   };
   // ROOPAIRS ends running sessions and logs one "checked out" naming everyone
   // (Figma "Auto Checked Out"): when a job is completed (everyone), and when a
@@ -2417,6 +2450,19 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     // "updated Active status: ~~old~~ → new" (Figma 30657-47817).
     if (subStatus !== "" && subStatus !== was) pushSubStatusChange(JOB_GLYPH.active, "Active status", was, subStatus, reason);
     applyCheckInOut(checkIn, checkOut, status);
+  };
+  // "Change completed status" (Figma 27214-62345): the sub-status, and its
+  // reason as the Status module's "Completion reason". The job stays
+  // Completed. Logs "updated Completed status: ~~old~~ → new" with the reason.
+  const doChangeCompleted = ({ subStatus, reason }: ChangeCompletedStatusResult) => {
+    const was = job.subStatus ?? "";
+    setJob((j) => ({
+      ...j,
+      subStatus: subStatus || undefined,
+      statusMessage: reason || undefined,
+      statusMessageLabel: reason ? "Completion reason" : undefined,
+    }));
+    if (subStatus !== was || reason !== "") pushSubStatusChange(JOB_GLYPH.completed, "Completed status", was, subStatus, reason, "Completion reason");
   };
   // Change the pause Type / sub-status / reason (stays paused; keeps "Paused on").
   const doChangePause = (type: string, subStatus: string, reason: string, clock: CheckInOutResult) => {
@@ -2806,9 +2852,10 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
       actionMenu.close();
       setChangePauseOpen(true);
     },
-    // "Change completed status" — completed jobs have no sub-statuses yet, so
-    // nothing opens (flagged to Daniel, 2026-10-27).
-    onChangeCompleted: () => actionMenu.close(),
+    onChangeCompleted: () => {
+      actionMenu.close();
+      setChangeCompletedOpen(true);
+    },
     // Complete job → the 5-step Complete flow (Equipment · Forms · Summary ·
     // Charges · Signature).
     onComplete: () => {
@@ -2961,6 +3008,9 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     hasParentEstimate,
     sendSummaryAfterCompletion,
     setSendSummaryAfterCompletion,
+    setSummaryAfterTimesheet,
+    closeTimesheet,
+    addFlowFiles,
     markInvoicedOpen,
     setMarkInvoicedOpen,
     markEstimatedOpen,
@@ -2975,6 +3025,9 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     saveJobTexts,
     changeActiveOpen,
     setChangeActiveOpen,
+    changeCompletedOpen,
+    setChangeCompletedOpen,
+    doChangeCompleted,
     changePauseOpen,
     setChangePauseOpen,
     sessionFormOpen,
@@ -3068,14 +3121,15 @@ const JobForms = ({
       open={s.completeOpen}
       onClose={() => s.setCompleteOpen(false)}
       // Completing moves the job to "Completed" (stamping "Completed on"),
-      // files the signature into the Summary tab's Signature module, and hands
-      // straight over to the Send-summary form (Daniel, 2026-08-07).
+      // files the signature into the Summary tab's Signature module, shows the
+      // "Job completed" toast and opens the Timesheet review; closing that
+      // hands over to the Send-summary form (Daniel, 2026-08-07).
       onTextsSave={s.saveJobTexts}
+      onFilesSave={s.addFlowFiles}
       onCompleted={(signature) => {
         s.setCompleteOpen(false);
         s.completeJob(signature);
-        s.setSendSummaryAfterCompletion(true);
-        s.setSendSummaryOpen(true);
+        s.setSummaryAfterTimesheet(true);
       }}
       equipmentIds={s.equipmentIds}
       onEquipmentIdsChange={s.changeEquipmentIds}
@@ -3085,6 +3139,7 @@ const JobForms = ({
       // the source provides one).
       jobFacts={{
         jobId: s.jobProperties.jobId,
+        source: s.jobProperties.source,
         sourceId: sourceRequiresId(s.jobSources, s.jobProperties.source) ? s.jobProperties.sourceId : undefined,
         isRecall: s.serviceValues.type === "recall",
         recallTo: s.serviceValues.recallTo,
@@ -3145,7 +3200,7 @@ const JobForms = ({
       submitLabel="Resume"
       reasonLabel="Resume reason"
       action="resume"
-      reasonHelp={COMPANY.reasonHelpTexts.resume}
+      reasonHelp={GENERIC_REASON_HELP.resume}
       // No job ID in the toast (Figma 24096-19695, 2026-10-22).
       toastTitle="Job resumed"
       banner={
@@ -3201,9 +3256,17 @@ const JobForms = ({
       initialSubStatus={s.job.subStatus ?? ""}
       onSubmit={s.doChangeActive}
       activeSubStatuses={subStatusesFor("active")}
-      activeStatusRequired={COMPANY.subStatuses.activeRequired}
+      activeStatusRequired
       showCheckIn={s.viewerIsAssignee}
       runningSession={s.runningSession}
+      mobile={mobile}
+    />
+    <ChangeCompletedStatusForm
+      open={s.changeCompletedOpen}
+      onClose={() => s.setChangeCompletedOpen(false)}
+      initialSubStatus={s.job.subStatus ?? ""}
+      onSubmit={s.doChangeCompleted}
+      completedSubStatuses={subStatusesFor("completed")}
       mobile={mobile}
     />
     <ChangePauseStatusForm
@@ -3229,7 +3292,7 @@ const JobForms = ({
         just close it; the session was already logged by the check-out. */}
     <TimesheetForm
       open={s.timesheetOpen}
-      onClose={() => s.setTimesheetOpen(false)}
+      onClose={s.closeTimesheet}
       sessions={s.displaySessions}
       onAddSession={(dayLabel) => s.openAddSession(dayLabel != null ? new Date(dayLabel) : undefined)}
       onEditSession={s.openEditSession}

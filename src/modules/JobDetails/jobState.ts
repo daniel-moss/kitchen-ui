@@ -78,7 +78,7 @@ export const defaultJob: JobState = { status: "upcoming", everStarted: false };
  * It names the status EVERYWHERE the status is shown — the lifecycle row, the
  * Status module's badge, and the jobs list — so this is the one list.
  */
-export const SUBSTATUS_ROWS = ["active", "quickPaused", "onHold"];
+export const SUBSTATUS_ROWS = ["active", "quickPaused", "onHold", "completed"];
 
 /**
  * Tracks how long the job spends in each status, live.

@@ -326,7 +326,7 @@ export function seedActivity(job: Job): ActivityEvent[] {
     // The signature is taken in the Complete flow just before the job
     // completes, so its log comes first (Figma "Job Actions" 24592-40478).
     const signature = t.status === "completed" ? seedSignature(job) : undefined;
-    if (signature != null) {
+    if (signature != null && signature.state !== "bypassed") {
       events.push({
         ...base,
         date: new Date(at.getTime() - 60_000),

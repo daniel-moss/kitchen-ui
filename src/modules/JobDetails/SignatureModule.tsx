@@ -61,7 +61,9 @@ export interface SignatureData {
  */
 export type SignatureResult =
   | { state: "collected"; signedBy: string; date: Date; ink?: string }
-  | { state: "skipped"; skipReason: string; date: Date };
+  | { state: "skipped"; skipReason: string; date: Date }
+  /** The company bypasses signatures (Demo settings): nothing was asked for. */
+  | { state: "bypassed"; date: Date };
 
 // The "Signature" module (Figma 21849-102410). The header carries NO right
 // slot in any state — a signature is captured in the Complete-job flow, never

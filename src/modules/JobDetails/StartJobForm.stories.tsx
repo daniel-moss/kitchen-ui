@@ -26,7 +26,7 @@ const byId = (id: string) => ACTIVE.find((row) => row.id === id) as JobSubStatus
 const Demo = ({
   mobile = false,
   activeSubStatuses = ACTIVE,
-  activeStatusRequired = COMPANY.subStatuses.activeRequired,
+  activeStatusRequired = true,
   showCheckIn = true,
   runningSession = null,
   press,

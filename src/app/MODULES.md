@@ -522,6 +522,43 @@ them (sub-statuses on/off, no accounting integration, …).
 Demo uses them. The sub-status "Required" switches and "Round time up" are
 Demo-only (production has neither yet); keep them.
 
+**Layout (reorganised 2026-12-03 — Daniel: the one long form was "overloaded
+and hard to scan").** Built like production's Settings sidebar. Desktop: a
+SECOND bar next to the main sidebar (production's width, --gray-a4 right
+edge), titled "Demo settings" with no back arrow, pages under two GroupLabel
+section titles — **Workspace** (Company, Members, Accounting) on top, then
+**Objects** (Estimates, Jobs, Invoices, Pricebook — the main sidebar's order). Mobile: the Menu's item opens a
+list page of the same rows; each row opens its page with a back button. The
+page is the hash option `section` (`#/demo-settings?section=jobs`); desktop
+with none shows the first page, Company. The pages and the page → settings-keys map are
+`DemoSettingsSections.tsx` (`SETTINGS_GROUPS`); every setting belongs to
+exactly ONE page. Two resets: "Reset all settings" at the bottom of the bar
+(everything) and "Reset to defaults" in a page's top bar (that page's keys).
+Pricebook = one module per type with a setting (Discounts have none); "Require
+subtypes" sits in a General module on top (placement not confirmed). Members =
+every user with their permissions in accordion rows: Lorne's are
+`viewerPermissions` (what the Demo reads), the others' `memberPermissions`
+(saved, read by nothing yet).
+The Jobs page has TABS (Daniel, 2026-12-03), one module each: General ·
+Sub-statuses · Hold job · Forms · Time tracking · Tech check-in statuses
+(`SECTION_TABS`). The bar is a copy of the job details page's section tabs bar
+(60px, underlined TabGroup, plain scroller, inset --gray-a4 line) — not
+TopBarView, which Daniel chose not to change. The open tab is React state (not
+in the URL); the page's "Reset to defaults" still resets every tab.
+Inside a tab there is NO module title (the tab names it): the settings sit in
+a `.tabBody` stack (24px, FormModule's body gap). The Forms and Tech check-in
+statuses module captions moved into their switches' captions. Hold job is
+an Input "Type" holding a vertical RadioGroup (Default · Detailed), each
+item's caption describing that type.
+
+**Automatic job IDs (2026-12-03).** With Custom job ID on "Automatic", the
+Jobs page shows "Current sequence" (`jobCustomIdCurrentSequence`, the next
+number) and "ID format" (`jobCustomIdFormat`, production's Python-format
+template, e.g. `JOB-{sequence:04d}`) — production's two Django admin fields
+in "Job Settings". The format's help text previews the next ID; it refuses a
+format without `{sequence}`, one it cannot read, and an ID over production's
+15 characters. The Demo's New job form adds no job, so nothing reads them yet.
+
 **How it reaches the app** — `store/CompanySettingsStore.tsx`. About twenty
 files read `COMPANY` directly, many outside React, so the store WRITES the
 chosen settings INTO that one object instead of threading a context through
@@ -556,9 +593,9 @@ sub-status switch, while it is on, `SubStatusesSettings.tsx` lists that kind's
 sub-statuses (A to Z, like the dialogs — no reorder): add / edit / remove, at
 least one kept. Each has a name, "Reason required" and an optional reason help
 text (`reasonLabel`); on hold ones also External / Internal. Without its own
-help text a dialog shows its GENERIC one — `COMPANY.reasonHelpTexts` (start,
-resume, changeActiveStatus, pause, hold), editable in fields under each switch
-(shown whether the switch is on or off; empty = no help text). Every reader goes through `subStatusesFor`,
+help text a dialog shows its GENERIC one — `GENERIC_REASON_HELP` in `data/db`
+(start, resume, changeActiveStatus, pause, hold). Since 2026-12-03 these are
+FIXED texts, not a setting (production has no company-level texts either). Every reader goes through `subStatusesFor`,
 `subStatusOf`, `statusRows(type)`, `isInternalHold` — the old load-time copies
 (`STATUS_ROWS`, `INTERNAL_ON_HOLD`, `PAUSE_SUB_STATUSES`, the jobs filter's map,
 the db id index) are gone. A removed sub-status leaves its jobs with the plain
@@ -569,9 +606,27 @@ status label.
 the Detailed "Hold job" flow's Summary step (Figma 30697-68130): the Files module
 says "N files required", and Next counts EVERY file on the job (the saved ones plus
 the uploaded ones added in the step). Short of it: an error under the Dropzone, or
-— with Viewer permissions → "Edit jobs (full)" on — the "Skip files?" prompt; its
+— with Members → Lorne's "Edit jobs (full)" on — the "Skip files?" prompt; its
 skip moves on and marks the Summary step `warning` until a later Next meets the
 minimum. The Complete-job flow does not use it yet (Daniel). No activity log yet.
+On the Demo settings Jobs page it is the second toggle ListItem of a
+DisplayModule (bodyOnly, no body padding), under Bypass job signature (Daniel, 2026-12-03): off = 0, on shows a "Minimum
+attachments" field INSIDE the module under the row that must be 1 or more; switching on again restores the last number used.
+
+**Bypass job signature** (`bypassJobSignature`, 2026-12-03, Jobs section): production
+`bypass_job_signature` (staff set it in the admin; off by default). On: the
+Complete-job flow drops the Signature step, so Charges is last and finishes the
+job (Figma 30831-51404), and the Summary tab hides its Signature segment
+(Figma 23825-13216). The completion carries `state: "bypassed"` and logs no
+signature event. Seeded history of already completed jobs is left as it is.
+The job walk setting (`collect_signature_on_job_walks`) is not mirrored: the
+demo has no job walks.
+On the Demo settings Jobs page it is a toggle ListItem at the TOP of the
+"Minimum attachments per job" DisplayModule, the first ItemGroup's own default
+bottom divider between the two rows (Daniel, 2026-12-03). The module content is ONE wrapper (`.moduleStack`, gap
+0) so DisplayModule's 16px body gap does not apply (the groups stack at
+their default 0); the attachments row and its
+field are a `.moduleGroup` (gap 0).
 
 **Inventory locations** (`inventoryLocations`, 2026-11-16): the company's
 locations moved INTO the settings (they start as the db's
@@ -2777,3 +2832,84 @@ edited on Job Details, else as seeded. The shells (`shell/laborRates.tsx`,
 `shell/products.tsx`) build the rows and pass `historyRows`; a row opens its
 job (or invoice — still the Invoices list) on a NEW browser tab via
 `shell/pricebookHistory.ts`, the Equipment panel's rule.
+
+**Sub-statuses: ONE company switch (Daniel, 2026-12-03).** Like production's
+`feature_custom_substatuses_enabled`, `featureCustomSubStatusesEnabled` is the
+only on/off — on the Company page, "Features" module. A status asks for a
+sub-status when the switch is on AND the company has any for it
+(`subStatusesAsked` in `data/db`, production's `…_substatuses_exist`). The three
+per-status switches are gone; the Jobs "Sub-statuses" tab keeps one FormModule
+per status (Required, generic help texts, the list) and shows an info banner
+while the switch is off. The "Required" switches stay a demo-only addition.
+
+**Sub-statuses tab = overview + inner pages (Daniel, 2026-12-03 — built to grow
+to all eight job statuses).** The tab lists one clickable ListItem per supported
+status (Active, Paused, On hold) in a body-only DisplayModule, caption "N
+sub-statuses · Required/Optional", angle-right icon. A click opens the status's
+INNER page: the top bar shows a back button + "<Status> sub-statuses", the tabs
+bar hides, the body is the sub-status list first and a "Rules" FormModule
+(Required, check-in rules, generic help texts) after it. The open status is
+`inner` state in `DemoSettingsPage` (not in the URL); changing tab or page
+closes it.
+Overview rows (2026-12-03): each row its own ItemGroup with the default divider
+(the General tab's build); avatar = the job status icon tinted a3 fill / a11
+icon in its badge scheme (On hold uses crimson). A fourth row, **Completed**,
+is listed: production supports it, the demo flows come next. Its inner page
+has the list only (no Rules — no dialog asks yet), no check-in rule in its
+add/edit dialog (production: completed rows cannot be billable or travel), and
+its last sub-status can be removed. Production's one "default" completed
+sub-status is NOT built yet.
+Inner page order (2026-12-03): the "Rules" FormModule FIRST — its "Required"
+is the General tab's build (clickable ListItem + toggle in a body-only
+DisplayModule, caption "Sub-status is required to …"), and its fields sit in
+`.ruleFields`, 24px apart — then the "Sub-statuses" DisplayModule (title, plus
+IconButton in the header with an "Add sub-status" tooltip, one ItemGroup of
+rows, EmptyState "No sub-statuses" at zero). The "Add status" Button is gone.
+2026-12-03 later: the module is titled "General rules" (no caption). Every
+check in / out choice is a HORIZONTAL RadioGroup (cards) with the activity
+log's icons — arrow-right-to-arc (Checked in) / arrow-left-from-arc (Checked
+out); the add/edit dialog's choice has a third, icon-less "Same as generic".
+The dialog's "Reason required" is the General-tab build. KNOWN: on a phone the
+cards are too narrow — "Checked out" wraps, and in the dialog's three-card row
+the text runs into the radio dot.
+Reorder (Daniel, 2026-12-03): the Sub-statuses module's rows drag to reorder
+(ItemGroup `onReorder`; a row is draggable only when the status has 2+), and
+the order is stored as the order of `jobSubStatuses`. The Start, Resume,
+Change active status, Pause and Hold dialogs now list sub-statuses in THAT
+order — they used to sort A to Z (Figma 27189-56157, production: no order
+field, lists by name). A demo-only addition.
+Delete (2026-12-03): the row's xmark opens a Prompt ("Delete sub-status?",
+"<name> will be deleted. This cannot be undone.", danger Delete with
+trash-can), then a "Sub-status deleted" toast. Production protects a
+sub-status that any job uses (on_delete=PROTECT) — the demo does not check.
+Billable / travel time (Daniel, 2026-12-03): each Active / Paused / On hold
+sub-status has `billableTime` and `travelling` (production `billable_time`,
+`travelling`). The add/edit dialog shows them with "Reason required" in one
+body-only DisplayModule, General-tab build (each row its own ItemGroup,
+default divider). Completed has only "Reason required"; "Travelling time" shows on ACTIVE
+only, as in production. Not
+yet read by the time tracker or the list captions.
+On hold "Type" in the add/edit dialog (2026-12-03): a horizontal RadioGroup,
+"External" / "Internal", each with a solid circle-stop in its badge color
+(crimson-a9 / brown-a9) — it was a SelectField.
+New sub-status = nothing preselected (Daniel, 2026-12-03): the hold "Type"
+and the "After this status, the tech is" radios start empty and are required
+— Add shows "Choose Type" / "Choose After this status, the tech is" (the DS
+"Choose [Label]" rule). Editing opens with the saved values.
+Hold job type moved (Daniel, 2026-12-03): the "Hold job" tab is GONE. The
+setting is now a toggle row "Detailed on hold" in the General tab's module,
+between Bypass and Minimum attachments: on = `holdJobType: "detailed"`, off =
+"default". Its caption is the Detailed flow's step list (four or five steps,
+by the Forms setting).
+Completed "Default" (Daniel, 2026-12-03): the add/edit dialog of a Completed
+sub-status has a "Default" toggle row under "Reason required" ("Sets
+automatically when completing a job") — production `default`, stored as
+`isDefault`. One default at most: saving a new default clears the old one.
+The list row caption starts with "Default". The Complete flow does not apply
+it yet.
+
+- 2026-12-03 (sub-status dialog, revised): "Reason help text" is a plain field again (no help text) under Name / Type; "After this status, the tech is" follows; the toggles DisplayModule (Reason required, Default / Billable / Travelling time) is LAST in the form. The 4px grouping was reverted.
+
+- 2026-12-03: the per-status "Required" switches are REMOVED (setting `subStatuses` gone from the db, store and Jobs → Sub-statuses). Like production, a status asks for a sub-status — and requires it — when the Company "Job sub-statuses" switch is on and the status has at least one (`subStatusesAsked`). The overview caption shows the count only.
+
+- 2026-12-03: five COMPLETED sub-statuses in the db (Repaired = the default, Equipment replaced, No problem found, Temporary fix, Not repairable — the last three ask for a reason). An older browser save gets them added once (marker `kitchen-ui:demo-completed-substatuses-seeded-v2`).

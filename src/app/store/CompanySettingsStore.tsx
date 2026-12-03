@@ -56,10 +56,34 @@ function readSaved(): CompanySettings {
     for (const key of Object.keys(saved) as (keyof CompanySettings)[]) {
       if (key in COMPANY_DEFAULTS || OPTIONAL_KEYS.includes(key)) merged[key] = saved[key];
     }
-    merged.subStatuses = { ...COMPANY_DEFAULTS.subStatuses, ...saved.subStatuses };
-    merged.reasonHelpTexts = { ...COMPANY_DEFAULTS.reasonHelpTexts, ...saved.reasonHelpTexts };
+    // An older save also holds `subStatuses` (the per-status "Required"
+    // switches, removed 2026-12-03 — production has none); dropped.
+    delete merged.subStatuses;
+    // An older save also holds `reasonHelpTexts` (a setting until 2026-12-03); dropped.
+    delete merged.reasonHelpTexts;
+    // A save from before the Completed sub-statuses (2026-12-03) has none:
+    // add the starting ones ONCE (the marker), so removing them all later
+    // still leaves the list empty.
+    const seededKey = "kitchen-ui:demo-completed-substatuses-seeded-v2";
+    if (Array.isArray(saved.jobSubStatuses) && localStorage.getItem(seededKey) == null) {
+      if (!saved.jobSubStatuses.some((sub) => sub.status === "completed")) {
+        merged.jobSubStatuses = [
+          ...saved.jobSubStatuses,
+          ...COMPANY_DEFAULTS.jobSubStatuses.filter((sub) => sub.status === "completed"),
+        ];
+        // Written back at once: the marker below must never outlive an unsaved add.
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, jobSubStatuses: merged.jobSubStatuses }));
+      }
+      localStorage.setItem(seededKey, "1");
+    }
     merged.checkInAfter = { ...COMPANY_DEFAULTS.checkInAfter, ...saved.checkInAfter };
     merged.viewerPermissions = { ...COMPANY_DEFAULTS.viewerPermissions, ...saved.viewerPermissions };
+    merged.memberPermissions = Object.fromEntries(
+      Object.entries(COMPANY_DEFAULTS.memberPermissions).map(([id, permissions]) => [
+        id,
+        { ...permissions, ...saved.memberPermissions?.[id] },
+      ]),
+    );
     return structuredClone(merged) as unknown as CompanySettings;
   } catch {
     return structuredClone(COMPANY_DEFAULTS);

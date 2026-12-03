@@ -5,7 +5,6 @@ import Button from "../components/Button/Button";
 import Dialog from "../components/Dialog/Dialog";
 import SelectField from "../components/Fields/SelectField/SelectField";
 import TextField from "../components/Fields/TextField/TextField";
-import FormModule from "../components/FormModule/FormModule";
 import { Icon } from "../components/Icon/Icon";
 import IconButton from "../components/IconButton/IconButton";
 import Input from "../components/Input/Input";
@@ -188,13 +187,12 @@ export default function TechStatusesSettings({ mobile }: { mobile: boolean }) {
   const lastOne = statuses.length <= 1;
 
   return (
-    <FormModule
-      title="Tech check-in statuses"
-      caption="What a tech is doing while checked in. Past sessions keep the name they were logged under"
-    >
+    // No module title (Daniel, 2026-12-03): it sits in its own "Tech check-in
+    // statuses" tab of the Jobs settings page, which names it.
+    <div className={styles.tabBody}>
       <ToggleItem
         label="Tech check-in statuses"
-        caption="Off: checking in asks nothing, and sessions carry no status"
+        caption="What a tech is doing while checked in. Past sessions keep the name they were logged under. Off: checking in asks nothing, and sessions carry no status"
         checked={enabled}
         onChange={(event) => update({ techStatusesEnabled: event.target.checked })}
       />
@@ -238,6 +236,6 @@ export default function TechStatusesSettings({ mobile }: { mobile: boolean }) {
         onClose={() => setEditing(undefined)}
         onSave={save}
       />
-    </FormModule>
+    </div>
   );
 }

@@ -66,7 +66,7 @@ status colour), then a last group that always ends with **Download PDF**.
 | Active | ghost **Actions** · solid **Complete** | Change active status (if the company has active sub-statuses) · Pause · Hold · Reschedule ⟋ Download PDF |
 | Paused | ghost **Actions** · solid **Resume** | Change pause status · Hold · Reschedule ⟋ Download PDF |
 | On hold | ghost **Actions** · solid **Resume** | Change hold status · Reschedule ⟋ Send summary · Download PDF |
-| Completed | ghost **Actions** + the billing buttons — 15 cases, see "The completed bar" below | Change completed status (solid orange `circle-check`; opens nothing yet) · Resume (hidden while a draft exists) ⟋ Create recall · Send summary · Download PDF — one order on both breakpoints |
+| Completed | ghost **Actions** + the billing buttons — 15 cases, see "The completed bar" below | Change completed status (solid orange `circle-check`; only with completed sub-statuses) · Resume (hidden while a draft exists) ⟋ Create recall · Send summary · Download PDF — one order on both breakpoints |
 | Finalized | ghost **Send summary** · ghost **Create recall** · ghost **Download PDF** (mobile: an icon button) | — none |
 | Cancelled | ghost **Download PDF** | — none |
 
@@ -267,6 +267,34 @@ dialog (Daniel, 2026-10-06). FLAGGED: the Complete-job flow's Summary step has
 a third button with the same action and the same wand icon, still labelled
 "Generate" / "No completed forms" (`CompleteJobForm.tsx`). Daniel named only
 the two, so it was left alone.
+
+## "Complete job" update (2026-12-03)
+
+Figma page 24575-152370 (file N0cgcrhj7KhBovYXySJpqZ). The final button is
+"Complete" with a solid `circle-check`, like "Skip and complete". The Equipment
+caption, its "Pieces of equipment selected" counter and the Forms step caption
+follow the node. The Summary step gained the optional Files module (the Hold
+flow's; no attachment minimum here). The Signature recap shows "Source" before
+"Source ID". Completing (signature, skip or bypass) now shows the "Job
+completed" toast, checks everyone out, and opens the Timesheet review; closing
+the review hands over to "Send job summary". Seeded forms stamp their
+completion with the year ("Dec 3, 2026 at 7:47 AM").
+
+## "Change completed status" (2026-12-03)
+
+`ChangeCompletedStatusForm` (Figma 27214-62345): "Completed status" (required
+with 2+ rows, read-only "The only status available" with one; default = the
+job's current sub-status) and "Completion reason" (required only when the row
+says so; the row's own help text, none otherwise; over 60 characters a
+"N / 60 characters" warning that never blocks). Saving sets the sub-status (the
+badge and the lifecycle row show its name), shows the reason in the Status
+module as "Completion reason", logs "updated Completed status: ~~old~~ → new"
+and toasts "Completed status changed". The menu item shows only when the
+feature is on and the company has completed sub-statuses. Completing a job
+applies the company's DEFAULT completed sub-status and logs "completed the job
+with Completed status: <name>". The list keeps the company's order (like the
+other sub-status pickers), not the A to Z the Figma annotation names —
+Daniel chose it 2026-12-03 (production sets no order; it shows the database order).
 
 ## "On hold" is two badges (2026-10-06)
 

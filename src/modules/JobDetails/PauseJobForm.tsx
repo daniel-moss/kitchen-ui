@@ -16,7 +16,7 @@ import { toast } from "../../components/Toast/Toaster";
 import DismissCancelButton from "../shared/DismissCancelButton";
 import { SelectPopoverList, useSelectPopover } from "../shared/selectPopover";
 
-import { COMPANY, isInternalHold, subStatusesFor } from "../../data/db";
+import { COMPANY, GENERIC_REASON_HELP, isInternalHold, subStatusesAsked, subStatusesFor } from "../../data/db";
 import type { JobSubStatusRecord } from "../../data/db/types";
 
 import CheckInOutField, { CheckInOutResult, checkInAfterFor, checkInDefaults, useCheckInOut } from "./CheckInOutField";
@@ -28,11 +28,12 @@ import styles from "./jobForm.module.scss";
 // ONE "on hold" type; the database splits hold reasons by who is being waited
 // on, so both kinds are offered together and `isInternalHold` tells them apart
 // again wherever the colour matters.
-const byName = (rows: JobSubStatusRecord[]) => [...rows].sort((a, b) => a.name.localeCompare(b.name));
+// The company's own order (Demo settings, 2026-12-03) — no longer A to Z.
+const byName = (rows: JobSubStatusRecord[]) => rows;
 
 /**
- * How each dialog's status list is GROUPED, each group sorted by name A to Z
- * (Figma 27189-56157). Quick-pause is one plain list; ON HOLD shows two
+ * How each dialog's status list is GROUPED, each group in the company's own
+ * order (Figma 27189-56911: "Shown in company order"). Quick-pause is one plain list; ON HOLD shows two
  * labelled groups — "External" waits on the client, "Internal" waits on us
  * (Daniel, 2026-10-05; Figma 24964-47219). The split is the database's own:
  * the two hold parents.
@@ -48,6 +49,9 @@ export const statusRows = (type: PauseType): { label?: string; rows: JobSubStatu
 
 /** The reason's preferred length (Figma 27189-56683): longer only WARNS. */
 export const REASON_LIMIT = 60;
+/** The over-limit warning that replaces a reason's help text (Figma "Long
+ *  Content", Hold reason + Completion reason, 2026-12-03). It never blocks. */
+export const reasonLengthWarning = (length: number) => `${length} / ${REASON_LIMIT} characters. Keep it short.`;
 
 /**
  * Which "On hold" reasons wait on something INSIDE the company. The Job
@@ -106,16 +110,15 @@ export const PAUSE_COPY: Record<PauseType, {
     reasonLabel: "Pause reason",
     // The company's generic text, editable on Demo settings (2026-11-14).
     get reasonHelp() {
-      return COMPANY.reasonHelpTexts.pause;
+      return GENERIC_REASON_HELP.pause;
     },
     toast: "Job paused",
     // Getters: the Demo's "Demo settings" page changes COMPANY at run time.
     get enabled() {
-      return COMPANY.subStatuses.quickPaused;
+      return subStatusesAsked("quickPaused");
     },
-    get required() {
-      return COMPANY.subStatuses.quickPausedRequired;
-    },
+    // Production: asked = required (no optional setting).
+    required: true,
   },
   "on-hold": {
     title: "Hold job",
@@ -124,16 +127,14 @@ export const PAUSE_COPY: Record<PauseType, {
     statusLabel: "Hold status",
     reasonLabel: "Hold reason",
     get reasonHelp() {
-      return COMPANY.reasonHelpTexts.hold;
+      return GENERIC_REASON_HELP.hold;
     },
     // "is on hold", not "put on hold" (Figma 24963-43689).
     toast: "Job is on hold",
     get enabled() {
-      return COMPANY.subStatuses.onHold;
+      return subStatusesAsked("onHold");
     },
-    get required() {
-      return COMPANY.subStatuses.onHoldRequired;
-    },
+    required: true,
   },
 };
 
@@ -200,7 +201,7 @@ export function usePauseFields({
   const customHelp = picked?.reasonLabel != null && picked.reasonLabel !== "" ? picked.reasonLabel : undefined;
   const tooLong = reason.length > REASON_LIMIT;
   const reasonHelp = tooLong
-    ? `${reason.length} / ${REASON_LIMIT} characters. Keep it short. Add details to the job summary.`
+    ? reasonLengthWarning(reason.length)
     : (customHelp ?? (copy.reasonHelp || undefined));
 
   const dirty = subStatus !== onlyStatus || reason !== "" || clock.dirty;

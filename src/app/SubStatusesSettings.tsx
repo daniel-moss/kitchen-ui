@@ -1,23 +1,23 @@
-import { MouseEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import Button from "../components/Button/Button";
+import DisplayModule from "../components/DisplayModule/DisplayModule";
+import EmptyState from "../components/EmptyState/EmptyState";
 import Dialog from "../components/Dialog/Dialog";
-import SelectField from "../components/Fields/SelectField/SelectField";
 import TextField from "../components/Fields/TextField/TextField";
 import IconButton from "../components/IconButton/IconButton";
 import Input from "../components/Input/Input";
 import ItemGroup from "../components/ItemGroup/ItemGroup";
 import ListItem from "../components/ListItem/ListItem";
 import PopoverFooter from "../components/Popover/PopoverFooter";
-import SelectListItem from "../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../components/SelectList/SelectListItemGroup";
-import ToggleItem from "../components/Toggle/ToggleItem";
+import Prompt from "../components/Prompt/Prompt";
+import RadioGroup from "../components/Radio/RadioGroup";
+import RadioItem from "../components/Radio/RadioItem";
+import { toast } from "../components/Toast/Toaster";
 import HoverTooltip from "../components/Tooltip/HoverTooltip";
-import { CheckInAction, CheckInAfter, JobSubStatusRecord, ReasonHelpTexts, SubStatusParent } from "../data/db";
-import { SelectPopoverList, useSelectPopover } from "../modules/shared/selectPopover";
+import { CheckInAction, CheckInAfter, JobSubStatusRecord, SubStatusParent } from "../data/db";
 import { joinWithSeparator } from "../utils/textSeparator";
 
-import ChoiceField from "./ChoiceField";
 import { useCompanySettings } from "./store/CompanySettingsStore";
 
 import styles from "./DemoSettingsPage.module.scss";
@@ -28,29 +28,19 @@ import styles from "./DemoSettingsPage.module.scss";
 // optional help text for the reason field. Without one, the dialog shows its
 // own GENERIC help text. A row click edits; the × removes; "Add status" adds.
 //
-// No reordering: every dialog lists sub-statuses A to Z (Figma 27189-56157).
+// Reorderable (Daniel, 2026-12-03): the dialogs list sub-statuses in this
+// order. Figma 27189-56157 and production list them A to Z.
 
-/** The three switches on the page, and the database parents each one covers. */
-export type SubStatusKind = "active" | "quickPaused" | "onHold";
+/** The statuses on the Sub-statuses tab, and the database parents each one covers. */
+export type SubStatusKind = "active" | "quickPaused" | "onHold" | "completed";
 
-const PARENTS: Record<SubStatusKind, SubStatusParent[]> = {
+export const SUB_STATUS_PARENTS: Record<SubStatusKind, SubStatusParent[]> = {
   active: ["active"],
   quickPaused: ["quickPaused"],
   onHold: ["onHoldExternal", "onHoldInternal"],
-};
-
-/**
- * The dialogs whose reason field each switch covers, with the key of their
- * GENERIC help text (`COMPANY.reasonHelpTexts`, Daniel 2026-11-14).
- */
-const GENERIC_FIELDS: Record<SubStatusKind, { key: keyof ReasonHelpTexts; dialog: string }[]> = {
-  active: [
-    { key: "start", dialog: "Start" },
-    { key: "resume", dialog: "Resume" },
-    { key: "changeActiveStatus", dialog: "Change active status" },
-  ],
-  quickPaused: [{ key: "pause", dialog: "Pause" }],
-  onHold: [{ key: "hold", dialog: "Hold" }],
+  // Production supports it (since 2026-09-28); the demo flows come later
+  // (Daniel, 2026-12-03). The demo company has none yet.
+  completed: ["completed"],
 };
 
 /** The actions each switch's generic check in / out rule covers. */
@@ -61,11 +51,17 @@ const CHECK_IN_ACTIONS: Record<SubStatusKind, { action: CheckInAction; label: st
   ],
   quickPaused: [{ action: "pause", label: "Pause", also: "Change pause status follows it too" }],
   onHold: [{ action: "hold", label: "Hold", also: "Change hold status follows it too" }],
+  // Production: a completed sub-status cannot be billable or travel time, so
+  // it has no check in / out rule.
+  completed: [],
 };
 
-const CHECK_IN_OPTIONS: { value: CheckInAfter; label: string }[] = [
-  { value: "in", label: "Checked in" },
-  { value: "out", label: "Checked out" },
+/** The check in / out options — icons from the job activity log's check-in / check-out events. */
+const CHECK_IN_ICON: Record<CheckInAfter, string> = { in: "arrow-right-to-arc", out: "arrow-left-from-arc" };
+
+const CHECK_IN_OPTIONS: { value: CheckInAfter; label: string; icon: string }[] = [
+  { value: "in", label: "Checked in", icon: CHECK_IN_ICON.in },
+  { value: "out", label: "Checked out", icon: CHECK_IN_ICON.out },
 ];
 
 const checkInLabel = (after: CheckInAfter) => (after === "in" ? "Checked in" : "Checked out");
@@ -76,56 +72,55 @@ const checkInLabel = (after: CheckInAfter) => (after === "in" ? "Checked in" : "
  * apply whether the sub-status switch is on or off: the reason field is
  * always there. Empty = no help text.
  */
-export function GenericReasonHelpFields({ kind, mobile }: { kind: SubStatusKind; mobile: boolean }) {
+export function GenericRulesFields({ kind, mobile }: { kind: SubStatusKind; mobile: boolean }) {
   const { settings, update } = useCompanySettings();
-  const texts = settings.reasonHelpTexts;
   return (
-    <div className={`${styles.statusList} ${styles.nested}`}>
+    <>
       {/* The generic check in / out rule per action (Daniel, 2026-11-14): only
           the dialog's PRESELECTED option — the tech can pick the other. */}
       {CHECK_IN_ACTIONS[kind].map(({ action, label, also }) => (
-        <ChoiceField
+        // Horizontal radios with the activity log's check-in / out icons
+        // (Daniel, 2026-12-03 — it was a SelectField).
+        <Input
           key={action}
           label={`After ${label}, the tech is`}
-          helpText={`The preselected Check in / out option. A status can have its own rule${also != null ? `. ${also}` : ""}`}
-          value={settings.checkInAfter[action]}
-          options={CHECK_IN_OPTIONS}
-          onChange={(next) => next != null && update({ checkInAfter: { ...settings.checkInAfter, [action]: next } })}
-          mobile={mobile}
-        />
-      ))}
-      {GENERIC_FIELDS[kind].map(({ key, dialog }) => (
-        <Input
-          key={key}
-          label={`${dialog} reason help text`}
-          labelCondition="optional"
-          helpText="The generic one: shown when the status has no help text of its own"
+          helpText={`The preselected Check in / out option${also != null ? `. ${also}` : ""}`}
         >
-          <TextField
-            value={texts[key]}
-            onChange={(event) => update({ reasonHelpTexts: { ...texts, [key]: event.target.value } })}
-          />
+          <RadioGroup
+            orientation="horizontal"
+            value={settings.checkInAfter[action]}
+            onChange={(next) => update({ checkInAfter: { ...settings.checkInAfter, [action]: next as CheckInAfter } })}
+          >
+            {CHECK_IN_OPTIONS.map((option) => (
+              <RadioItem key={option.value} value={option.value} label={option.label} icon={option.icon} />
+            ))}
+          </RadioGroup>
         </Input>
       ))}
-    </div>
+    </>
   );
 }
 
-const HOLD_TYPES: { value: SubStatusParent; label: string }[] = [
-  { value: "onHoldExternal", label: "External: waiting on the client" },
-  { value: "onHoldInternal", label: "Internal: waiting on us" },
+// Horizontal radios (Daniel, 2026-12-03 — it was a SelectField), each with the
+// on hold glyph in its badge color (AvatarJob's status colors).
+const HOLD_TYPES: { value: SubStatusParent; label: string; iconColor: string }[] = [
+  { value: "onHoldExternal", label: "External", iconColor: "var(--crimson-a9)" },
+  { value: "onHoldInternal", label: "Internal", iconColor: "var(--brown-a9)" },
 ];
 
 const holdTypeLabel = (parent: SubStatusParent) => (parent === "onHoldInternal" ? "Internal" : "External");
 
 const hasHelp = (sub: JobSubStatusRecord) => sub.reasonLabel != null && sub.reasonLabel !== "";
 
-type SubStatusValues = Pick<JobSubStatusRecord, "name" | "status" | "reasonRequired" | "reasonLabel" | "checkInAfter">;
+type SubStatusValues = Pick<
+  JobSubStatusRecord,
+  "name" | "status" | "reasonRequired" | "reasonLabel" | "checkInAfter" | "billableTime" | "travelling" | "isDefault"
+>;
 
-const CHECK_IN_RULES: { value: "generic" | CheckInAfter; label: string }[] = [
-  { value: "generic", label: "Same as the generic rule" },
-  { value: "in", label: "Checked in" },
-  { value: "out", label: "Checked out" },
+const CHECK_IN_RULES: { value: "generic" | CheckInAfter; label: string; icon?: string }[] = [
+  { value: "generic", label: "Same as generic" },
+  { value: "in", label: "Checked in", icon: CHECK_IN_ICON.in },
+  { value: "out", label: "Checked out", icon: CHECK_IN_ICON.out },
 ];
 
 /** Add (no `sub`) or edit one sub-status. */
@@ -133,7 +128,6 @@ function SubStatusDialog({
   open,
   kind,
   sub,
-  genericHelp,
   genericCheckIn,
   takenNames,
   mobile,
@@ -143,8 +137,6 @@ function SubStatusDialog({
   open: boolean;
   kind: SubStatusKind;
   sub?: JobSubStatusRecord;
-  /** What the dialogs show when this status has no help text: the generic texts, quoted. */
-  genericHelp: string;
   /** The OTHER sub-statuses' names of this kind — a name must be unique. */
   takenNames: string[];
   mobile: boolean;
@@ -154,21 +146,32 @@ function SubStatusDialog({
   genericCheckIn: string;
 }) {
   const [name, setName] = useState("");
-  const [parent, setParent] = useState<SubStatusParent>(PARENTS[kind][0]);
+  // A NEW sub-status starts with nothing picked (Daniel, 2026-12-03): the
+  // hold Type and the check in / out rule must be chosen. Only a status with
+  // one parent fills it in, since there is nothing to choose.
+  const initialParent = sub?.status ?? (kind === "onHold" ? undefined : SUB_STATUS_PARENTS[kind][0]);
+  const initialCheckIn = sub == null ? undefined : (sub.checkInAfter ?? "generic");
+  const [parent, setParent] = useState<SubStatusParent | undefined>(initialParent);
   const [reasonRequired, setReasonRequired] = useState(false);
+  const [billableTime, setBillableTime] = useState(false);
+  const [isDefault, setIsDefault] = useState(false);
+  const [travelling, setTravelling] = useState(false);
   const [help, setHelp] = useState("");
-  const [checkIn, setCheckIn] = useState<"generic" | CheckInAfter>("generic");
+  const [checkIn, setCheckIn] = useState<"generic" | CheckInAfter | undefined>(initialCheckIn);
   const [submitted, setSubmitted] = useState(false);
-  const pop = useSelectPopover(mobile);
 
   useEffect(() => {
     if (!open) return;
     setName(sub?.name ?? "");
-    setParent(sub?.status ?? PARENTS[kind][0]);
+    setParent(initialParent);
     setReasonRequired(sub?.reasonRequired === true);
+    setBillableTime(sub?.billableTime === true);
+    setIsDefault(sub?.isDefault === true);
+    setTravelling(sub?.travelling === true);
     setHelp(sub?.reasonLabel ?? "");
-    setCheckIn(sub?.checkInAfter ?? "generic");
+    setCheckIn(initialCheckIn);
     setSubmitted(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sub, kind]);
 
   const trimmed = name.trim();
@@ -178,15 +181,21 @@ function SubStatusDialog({
       : takenNames.some((taken) => taken.toLowerCase() === trimmed.toLowerCase())
         ? "This status already exists"
         : undefined;
+  const typeError = kind === "onHold" && parent == null ? "Choose Type" : undefined;
+  const checkInError =
+    CHECK_IN_ACTIONS[kind].length > 0 && checkIn == null ? "Choose After this status, the tech is" : undefined;
   const dirty =
     trimmed !== (sub?.name ?? "") ||
-    parent !== (sub?.status ?? PARENTS[kind][0]) ||
+    parent !== initialParent ||
     reasonRequired !== (sub?.reasonRequired === true) ||
+    billableTime !== (sub?.billableTime === true) ||
+    isDefault !== (sub?.isDefault === true) ||
+    travelling !== (sub?.travelling === true) ||
     help.trim() !== (sub?.reasonLabel ?? "") ||
-    checkIn !== (sub?.checkInAfter ?? "generic");
+    checkIn !== initialCheckIn;
 
   const save = () => {
-    if (nameError != null) {
+    if (nameError != null || typeError != null || checkInError != null || parent == null) {
       setSubmitted(true);
       return;
     }
@@ -194,8 +203,13 @@ function SubStatusDialog({
       name: trimmed,
       status: parent,
       reasonRequired,
+      // Completed sub-statuses cannot be billable or travel time (production).
+      billableTime: kind === "completed" ? undefined : billableTime,
+      // Only a completed sub-status can be the default (production).
+      isDefault: kind === "completed" && isDefault ? true : undefined,
+      travelling: kind === "active" ? travelling : undefined,
       reasonLabel: help.trim() === "" ? undefined : help.trim(),
-      checkInAfter: checkIn === "generic" ? undefined : checkIn,
+      checkInAfter: checkIn === "generic" || checkIn == null ? undefined : checkIn,
     });
     onClose();
   };
@@ -232,52 +246,117 @@ function SubStatusDialog({
         </Input>
         {kind === "onHold" && (
           <Input label="Type" helpText="Internal holds show a brown badge, external ones a crimson badge">
-            <SelectField
-              value={HOLD_TYPES.find((type) => type.value === parent)?.label}
-              open={pop.open}
-              onClick={(event: MouseEvent<HTMLDivElement>) => pop.toggle(event.currentTarget)}
-            />
+            <RadioGroup
+              orientation="horizontal"
+              value={parent ?? ""}
+              onChange={(next) => setParent(next as SubStatusParent)}
+              isValid={!(submitted && typeError != null)}
+              errorMessage={typeError}
+            >
+              {HOLD_TYPES.map((type) => (
+                <RadioItem
+                  key={type.value}
+                  value={type.value}
+                  label={type.label}
+                  icon="circle-stop"
+                  iconPack="solid"
+                  iconColor={type.iconColor}
+                />
+              ))}
+            </RadioGroup>
           </Input>
         )}
-        <ToggleItem
-          label="Reason required"
-          caption="Off: the Reason field is optional"
-          checked={reasonRequired}
-          onChange={(event) => setReasonRequired(event.target.checked)}
-        />
-        <Input
-          label="Reason help text"
-          labelCondition="optional"
-          helpText={`Empty: the generic help text shows — ${genericHelp}`}
-        >
+        <Input label="Reason help text" labelCondition="optional">
           <TextField value={help} onChange={(event) => setHelp(event.target.value)} />
         </Input>
-        <ChoiceField
-          label="After this status, the tech is"
-          helpText={`The preselected Check in / out option. Generic rule: ${genericCheckIn}`}
-          value={checkIn}
-          options={CHECK_IN_RULES}
-          onChange={(next) => next != null && setCheckIn(next)}
-          mobile={mobile}
+        {CHECK_IN_ACTIONS[kind].length > 0 && (
+        <Input label="After this status, the tech is" helpText="The preselected Check in / out option">
+          <RadioGroup
+            orientation="horizontal"
+            value={checkIn ?? ""}
+            onChange={(next) => setCheckIn(next as "generic" | CheckInAfter)}
+            isValid={!(submitted && checkInError != null)}
+            errorMessage={checkInError}
+          >
+            {CHECK_IN_RULES.map((rule) => (
+              <RadioItem key={rule.value} value={rule.value} label={rule.label} icon={rule.icon} />
+            ))}
+          </RadioGroup>
+        </Input>
+        )}
+        {/* The General tab's build (Daniel, 2026-12-03): clickable ListItems
+            with toggles in one body-only DisplayModule, each row its own
+            ItemGroup with the default divider. Billable / travel time only
+            where production allows a sub-status to count time. Last in the
+            form (Daniel, 2026-12-03). */}
+        <DisplayModule
+          variant="bodyOnly"
+          bodyPadded={false}
+          content={
+            <div className={styles.moduleStack}>
+              <ItemGroup>
+                <ListItem
+                  isClickable
+                  toggle
+                  checked={reasonRequired}
+                  onCheckedChange={setReasonRequired}
+                  variant="titleCaption"
+                  title="Reason required"
+                  caption="A reason must be collected when transitioning to this sub-status"
+                  captionLines="wrap"
+                />
+              </ItemGroup>
+              {/* "Default" (Daniel, 2026-12-03) — production's one default
+                  completed sub-status, applied when a job is completed. */}
+              {kind === "completed" && (
+                <ItemGroup>
+                  <ListItem
+                    isClickable
+                    toggle
+                    checked={isDefault}
+                    onCheckedChange={setIsDefault}
+                    variant="titleCaption"
+                    title="Default"
+                    caption="Sets automatically when completing a job"
+                    captionLines="wrap"
+                  />
+                </ItemGroup>
+              )}
+              {kind !== "completed" && (
+                <>
+                  <ItemGroup divider={kind === "active"}>
+                    <ListItem
+                      isClickable
+                      toggle
+                      checked={billableTime}
+                      onCheckedChange={setBillableTime}
+                      variant="titleCaption"
+                      title="Billable time"
+                      caption="Time spent in this sub-status is billable"
+                      captionLines="wrap"
+                    />
+                  </ItemGroup>
+                  {/* Travel time is for ACTIVE only (production; Daniel, 2026-12-03). */}
+                  {kind === "active" && (
+                    <ItemGroup>
+                      <ListItem
+                        isClickable
+                        toggle
+                        checked={travelling}
+                        onCheckedChange={setTravelling}
+                        variant="titleCaption"
+                        title="Travelling time"
+                        caption="Time spent in this sub-status is travel time"
+                        captionLines="wrap"
+                      />
+                    </ItemGroup>
+                  )}
+                </>
+              )}
+            </div>
+          }
         />
       </Dialog>
-      {kind === "onHold" && (
-        <SelectPopoverList pop={pop} mobile={mobile} title="Type">
-          <SelectListItemGroup>
-            {HOLD_TYPES.map((type) => (
-              <SelectListItem
-                key={type.value}
-                label={type.label}
-                selected={type.value === parent}
-                onClick={() => {
-                  setParent(type.value);
-                  pop.close();
-                }}
-              />
-            ))}
-          </SelectListItemGroup>
-        </SelectPopoverList>
-      )}
     </>
   );
 }
@@ -286,8 +365,33 @@ function SubStatusDialog({
 export default function SubStatusList({ kind, mobile }: { kind: SubStatusKind; mobile: boolean }) {
   const { settings, update } = useCompanySettings();
   const all = settings.jobSubStatuses;
-  const parents = PARENTS[kind];
-  const rows = all.filter((sub) => parents.includes(sub.status)).sort((a, b) => a.name.localeCompare(b.name));
+  const parents = SUB_STATUS_PARENTS[kind];
+  // In the company's own order (Daniel, 2026-12-03: drag to reorder — a demo
+  // addition, production has no order and lists A to Z).
+  const rows = all.filter((sub) => parents.includes(sub.status));
+  const canDrag = rows.length > 1;
+  // The sub-status waiting on the delete Prompt (Daniel, 2026-12-03). Kept
+  // while the Prompt animates out, so its text does not change.
+  const [deleting, setDeletingTarget] = useState<JobSubStatusRecord | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const setDeleting = (target: JobSubStatusRecord) => {
+    setDeletingTarget(target);
+    setDeleteOpen(true);
+  };
+  const remove = () => {
+    if (deleting == null) return;
+    update({ jobSubStatuses: all.filter((s) => s.id !== deleting.id) });
+    setDeleteOpen(false);
+    toast({ type: "success", title: "Sub-status deleted" });
+  };
+  // Moves a row within this status; the other statuses keep their places.
+  const reorder = (from: number, to: number) => {
+    const next = [...rows];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    let k = 0;
+    update({ jobSubStatuses: all.map((sub) => (parents.includes(sub.status) ? next[k++] : sub)) });
+  };
   // The dialog's target: null = adding, a sub-status = editing it. Kept after
   // the dialog closes, so its title does not flip to "New status" while it
   // animates out.
@@ -299,51 +403,85 @@ export default function SubStatusList({ kind, mobile }: { kind: SubStatusKind; m
   };
 
   const save = (values: SubStatusValues) => {
+    // One default at most (production): a new default takes it from the old one.
+    const others = values.isDefault === true ? all.map((sub) => (sub.isDefault === true ? { ...sub, isDefault: undefined } : sub)) : all;
     if (editing == null) {
       const id = `sub-${Date.now().toString(36)}`;
-      update({ jobSubStatuses: [...all, { id, ...values }] });
+      update({ jobSubStatuses: [...others, { id, ...values }] });
     } else {
-      update({ jobSubStatuses: all.map((sub) => (sub.id === editing.id ? { id: sub.id, ...values } : sub)) });
+      update({ jobSubStatuses: others.map((sub) => (sub.id === editing.id ? { id: sub.id, ...values } : sub)) });
     }
   };
 
   // While the switch is on, the dialogs need something to offer.
-  const lastOne = rows.length <= 1;
+  // Production keeps at least one on active / paused / on hold; Completed
+  // may have none.
+  const lastOne = kind !== "completed" && rows.length <= 1;
 
   return (
-    <div className={`${styles.statusList} ${styles.nested}`}>
-      <ItemGroup>
-        {rows.map((sub) => (
-          <ListItem
-            key={sub.id}
-            variant="titleCaption"
-            title={sub.name}
-            caption={joinWithSeparator(
-              kind === "onHold" ? holdTypeLabel(sub.status) : undefined,
-              sub.reasonRequired === true ? "Reason required" : "Reason optional",
-              hasHelp(sub) ? "Own help text" : "Generic help text",
-              sub.checkInAfter != null ? checkInLabel(sub.checkInAfter) : undefined,
-            )}
-            isClickable
-            onClick={() => setEditing(sub)}
-            slotRight={
-              <HoverTooltip text={lastOne ? "Keep at least one status" : "Remove"}>
-                <IconButton
-                  icon="xmark"
-                  variant="muted"
-                  size="md"
-                  aria-label={`Remove ${sub.name}`}
-                  isDisabled={lastOne}
-                  onClick={() => update({ jobSubStatuses: all.filter((s) => s.id !== sub.id) })}
+    <>
+      {/* The "Sub-statuses" module (Daniel, 2026-12-03): the warranties
+          module's build — title, a plus IconButton in the header (it replaced
+          the "Add status" Button), one ItemGroup of rows, EmptyState at zero. */}
+      <DisplayModule
+        title="Sub-statuses"
+        slotRight={
+          <HoverTooltip text="Add sub-status">
+            <IconButton icon="plus" variant="ghost" size="md" aria-label="Add sub-status" onClick={() => setEditing(null)} />
+          </HoverTooltip>
+        }
+        // The ItemGroup and the EmptyState bring their own padding.
+        bodyPadded={false}
+        content={
+          rows.length === 0 ? (
+            <EmptyState caption="No sub-statuses" />
+          ) : (
+            <ItemGroup onReorder={canDrag ? reorder : undefined}>
+              {rows.map((sub) => (
+                <ListItem
+                  key={sub.id}
+                  // One sub-status has nothing to reorder against.
+                  {...(canDrag ? ({ isDraggable: true } as const) : ({ isDraggable: false } as const))}
+                  variant="titleCaption"
+                  title={sub.name}
+                  caption={joinWithSeparator(
+                    kind === "onHold" ? holdTypeLabel(sub.status) : undefined,
+                    sub.isDefault === true ? "Default" : undefined,
+                    sub.reasonRequired === true ? "Reason required" : "Reason optional",
+                    hasHelp(sub) ? "Own help text" : "Generic help text",
+                    sub.checkInAfter != null ? checkInLabel(sub.checkInAfter) : undefined,
+                  )}
+                  isClickable
+                  onClick={() => setEditing(sub)}
+                  slotRight={
+                    <HoverTooltip text={lastOne ? "Keep at least one status" : "Remove"}>
+                      <IconButton
+                        icon="xmark"
+                        variant="muted"
+                        size="md"
+                        aria-label={`Remove ${sub.name}`}
+                        isDisabled={lastOne}
+                        onClick={() => setDeleting(sub)}
+                      />
+                    </HoverTooltip>
+                  }
                 />
-              </HoverTooltip>
-            }
-          />
-        ))}
-      </ItemGroup>
-      <Button size="lg" variant="subtle" leftIcon="plus" onClick={() => setEditing(null)}>
-        Add status
-      </Button>
+              ))}
+            </ItemGroup>
+          )
+        }
+      />
+      <Prompt
+        open={deleteOpen}
+        title="Delete sub-status?"
+        body={`${deleting?.name ?? "This sub-status"} will be deleted. This cannot be undone.`}
+        actionLabel="Delete"
+        actionVariant="danger"
+        actionIcon="trash-can"
+        onAction={remove}
+        onCancel={() => setDeleteOpen(false)}
+        breakpoint={mobile ? "mobile" : "desktop"}
+      />
       <SubStatusDialog
         open={open}
         kind={kind}
@@ -354,18 +492,11 @@ export default function SubStatusList({ kind, mobile }: { kind: SubStatusKind; m
             return CHECK_IN_ACTIONS[kind].length > 1 ? `${rule} (${label})` : rule;
           })
           .join(", ")}
-        genericHelp={GENERIC_FIELDS[kind]
-          .map(({ key, dialog }) => {
-            const text = settings.reasonHelpTexts[key];
-            const quoted = text === "" ? "none" : `"${text}"`;
-            return GENERIC_FIELDS[kind].length > 1 ? `${quoted} (${dialog})` : quoted;
-          })
-          .join(", ")}
         takenNames={rows.filter((sub) => sub.id !== editing?.id).map((sub) => sub.name)}
         mobile={mobile}
         onClose={() => setOpen(false)}
         onSave={save}
       />
-    </div>
+    </>
   );
 }

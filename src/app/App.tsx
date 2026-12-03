@@ -156,7 +156,12 @@ const App = ({ breakpoint = "auto", initialPage = "jobs" }: AppProps) => {
     ) : resolved === "taxRates" ? (
       <TaxRatesPage breakpoint={breakpoint} onNavigate={navigate} />
     ) : resolved === "settings" ? (
-      <DemoSettingsPage breakpoint={breakpoint} onNavigate={navigate} />
+      <DemoSettingsPage
+        breakpoint={breakpoint}
+        section={query.get("section")}
+        onNavigate={navigate}
+        onOpenSection={(section) => navigateToPage("settings", { section })}
+      />
     ) : resolved === "series" ? (
       <SeriesPage breakpoint={breakpoint} onNavigate={navigate} />
     ) : (

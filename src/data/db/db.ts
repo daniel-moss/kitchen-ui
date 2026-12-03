@@ -41,7 +41,9 @@ import {
   VendorLabel,
   VendorPartCost,
   Warranty,
+  ReasonHelpTexts,
 } from "./types";
+import { users } from "../users";
 
 // The demo database's DATA — one simulated service company's world. Started
 // 2026-09-04; see types.ts for the schema and the rules.
@@ -2391,17 +2393,18 @@ export const JOB_SUB_STATUSES: JobSubStatusRecord[] = [
   // They say what stage the WORK is in; the tech's own check-in status
   // (Travelling / Working…) says what the tech is doing, so the names do not
   // repeat those. Each one decides whether the Start reason is required and,
-  // optionally, the help text the reason field shows.
-  { id: "sub-diagnosing", name: "Diagnosing", status: "active", reasonRequired: false },
-  { id: "sub-repairing", name: "Repairing", status: "active", reasonRequired: false, reasonLabel: "What are you repairing first?" },
-  { id: "sub-return-visit", name: "Return visit", status: "active", reasonRequired: true, reasonLabel: "What is left from the last visit?" },
-  { id: "sub-warranty-work", name: "Warranty work", status: "active", reasonRequired: true, reasonLabel: "Which warranty or claim covers this work?" },
-  { id: "sub-maintenance", name: "Preventive maintenance", status: "active", reasonRequired: false },
+  // optionally, the help text the reason field shows. Work and collecting
+  // parts are billable time (2026-12-03); breaks and holds are not.
+  { id: "sub-diagnosing", name: "Diagnosing", status: "active", reasonRequired: false, billableTime: true },
+  { id: "sub-repairing", name: "Repairing", status: "active", reasonRequired: false, reasonLabel: "What are you repairing first?", billableTime: true },
+  { id: "sub-return-visit", name: "Return visit", status: "active", reasonRequired: true, reasonLabel: "What is left from the last visit?", billableTime: true },
+  { id: "sub-warranty-work", name: "Warranty work", status: "active", reasonRequired: true, reasonLabel: "Which warranty or claim covers this work?", billableTime: true },
+  { id: "sub-maintenance", name: "Preventive maintenance", status: "active", reasonRequired: false, billableTime: true },
 
   { id: "sub-break", name: "Break", status: "quickPaused" },
   { id: "sub-lunch", name: "Lunch break", status: "quickPaused" },
   { id: "sub-another-call", name: "Pulled to another call", status: "quickPaused" },
-  { id: "sub-getting-parts", name: "Collecting parts", status: "quickPaused", reasonRequired: true, reasonLabel: "Which parts are you collecting?" },
+  { id: "sub-getting-parts", name: "Collecting parts", status: "quickPaused", reasonRequired: true, reasonLabel: "Which parts are you collecting?", billableTime: true },
 
   { id: "sub-parts", name: "Waiting for parts", status: "onHoldExternal", reasonRequired: true, reasonLabel: "Which parts are you waiting for?" },
   { id: "sub-client-approval", name: "Waiting for client approval", status: "onHoldExternal" },
@@ -2410,6 +2413,14 @@ export const JOB_SUB_STATUSES: JobSubStatusRecord[] = [
   { id: "sub-tech", name: "Waiting for a tech", status: "onHoldInternal" },
   { id: "sub-quote", name: "Quote in progress", status: "onHoldInternal" },
   { id: "sub-parts-order", name: "Parts on order", status: "onHoldInternal" },
+
+  // COMPLETED (Daniel, 2026-12-03) — how the job ended. "Repaired" is the
+  // one default: production sets it when a job is completed.
+  { id: "sub-repaired", name: "Repaired", status: "completed", isDefault: true },
+  { id: "sub-replaced", name: "Equipment replaced", status: "completed" },
+  { id: "sub-no-fault", name: "No problem found", status: "completed", reasonRequired: true, reasonLabel: "What did you check?" },
+  { id: "sub-temp-fix", name: "Temporary fix", status: "completed", reasonRequired: true, reasonLabel: "What still needs a permanent fix?" },
+  { id: "sub-not-repairable", name: "Not repairable", status: "completed", reasonRequired: true, reasonLabel: "Why can it not be repaired?" },
 ];
 
 // The table above is the company's STARTING list. The live one is
@@ -2418,8 +2429,33 @@ export const JOB_SUB_STATUSES: JobSubStatusRecord[] = [
 // functions, which read it at call time.
 
 /** The reasons one status offers — what a form's sub-status picker lists. */
+/**
+ * The GENERIC help text of each dialog's reason field — shown when the picked
+ * sub-status has no help text of its own, or none is picked. FIXED, not a
+ * setting (Daniel, 2026-12-03: production has no company-level texts; its
+ * fallbacks are written in the forms too).
+ */
+export const GENERIC_REASON_HELP: ReasonHelpTexts = {
+  start: "Why do you need to start this job?",
+  resume: "Why do you need to resume this job?",
+  changeActiveStatus: "Why do you need to change the status?",
+  pause: "Why do you need to pause this job?",
+  hold: "Why do you need to hold this job?",
+};
+
 export const subStatusesFor = (status: JobSubStatusRecord["status"]): JobSubStatusRecord[] =>
   COMPANY.jobSubStatuses.filter((sub) => sub.status === status);
+
+/**
+ * Whether a status ASKS for a sub-status — production's rule: the company's
+ * one feature switch is on AND it has at least one sub-status for that status
+ * (`…_substatuses_exist`). `onHold` covers both hold parents.
+ */
+export const subStatusesAsked = (kind: "active" | "quickPaused" | "onHold" | "completed"): boolean =>
+  COMPANY.featureCustomSubStatusesEnabled &&
+  (kind === "onHold"
+    ? subStatusesFor("onHoldExternal").length + subStatusesFor("onHoldInternal").length > 0
+    : subStatusesFor(kind).length > 0);
 
 /** True when this reason waits on US rather than the client (brown, not crimson). */
 export const isInternalHold = (name: string): boolean =>
@@ -2562,25 +2598,21 @@ export const COMPANY: CompanySettings = {
   maxFileUploads: 25,
   maxFileUploadSizeMb: 100,
   minimumAttachmentsPerJob: 0,
+  bypassJobSignature: false,
   jobCustomIdGenerationMode: "manual",
-  // Sub-statuses are a per-company switch thrown on the backend. This company
-  // asks for one, and requires it, when a job is active, paused or on hold
-  // (Daniel, 2026-11-12).
-  subStatuses: { active: true, activeRequired: true, quickPaused: true, quickPausedRequired: true, onHold: true, onHoldRequired: true },
+  // Automatic mode would go on from the last demo job, JOB-1219.
+  jobCustomIdCurrentSequence: 1220,
+  jobCustomIdFormat: "JOB-{sequence:04d}",
+  // Sub-statuses are ONE company switch thrown on the backend (production's
+  // feature flag). This company has it on and requires a sub-status when a job
+  // is active, paused or on hold (Daniel, 2026-11-12; one switch 2026-12-03).
+  featureCustomSubStatusesEnabled: true,
   // The company's own sub-statuses, editable on the Demo settings page
   // (2026-11-14). Starts as the database table.
   jobSubStatuses: JOB_SUB_STATUSES.map((sub) => ({ ...sub })),
   // Where the tech ends up by default after each action (2026-11-14) — the
   // dialogs' behaviour before the setting existed.
   checkInAfter: { start: "in", resume: "in", pause: "out", hold: "out" },
-  // Each dialog's generic reason help text, editable there too (2026-11-14).
-  reasonHelpTexts: {
-    start: "Why do you need to start this job?",
-    resume: "Why do you need to resume this job?",
-    changeActiveStatus: "Why do you need to change the status?",
-    pause: "Why do you need to pause this job?",
-    hold: "Why do you need to hold this job?",
-  },
   // The one-dialog hold flow (Daniel, 2026-11-14); "detailed" = the 4-step flow.
   holdJobType: "default",
   // This company rounds logged time UP to the next 5 minutes (Daniel,
@@ -2640,6 +2672,22 @@ export const COMPANY: CompanySettings = {
     createInvoices: true,
     editInvoices: true,
   },
+  // Every other member starts with every permission on, like the viewer.
+  memberPermissions: Object.fromEntries(
+    users
+      .filter((user) => user.id !== 1)
+      .map((user) => [
+        String(user.id),
+        {
+          editJobsFull: true,
+          createJobs: true,
+          createEstimates: true,
+          editEstimates: true,
+          createInvoices: true,
+          editInvoices: true,
+        },
+      ]),
+  ),
   quickbooksDefaultCogsAccountId: "qba-5010",
   quickbooksDefaultAssetAccountId: "qba-1300",
 };

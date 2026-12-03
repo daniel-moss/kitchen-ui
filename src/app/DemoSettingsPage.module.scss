@@ -46,6 +46,14 @@
   }
 }
 
+// The Sub-statuses inner page's Rules: the Required row and the fields under
+// it, 24px apart (Daniel, 2026-12-03).
+.ruleFields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-6);
+}
+
 // Two short fields side by side (City + State, Postal code + Country); they
 // stack on a phone.
 .fieldRow {
@@ -62,4 +70,145 @@
     flex-direction: column;
     gap: var(--size-6);
   }
+}
+
+// ---- the settings bar (2026-12-03) -----------------------------------------
+
+// The desktop's SECOND bar, next to the main sidebar — production's Settings
+// sidebar (`SettingsNavSidebar`): its width, and a right edge line. The line
+// is --gray-a4, the app's one line colour (Divider "medium").
+.bar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: calc(var(--size-72) - var(--size-2) + var(--size-0_25));
+  height: 100%;
+  border-right: var(--size-0_25) solid var(--gray-a4);
+}
+
+// The bar's body: one scroll container under the 60px header, 12px sides like
+// the main sidebar.
+.barScroll {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--size-4);
+  min-height: 0;
+  padding: var(--size-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// The rows: groups on top, "Reset all settings" pinned to the bottom.
+.navList {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--size-4);
+  justify-content: space-between;
+}
+
+.navGroups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4);
+}
+
+.navGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-1);
+}
+
+// 1px apart — the main sidebar's row rhythm.
+.navItems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-0_25);
+}
+
+// The mobile list page: the same rows, filling the screen.
+.mobileList {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--size-4);
+  min-height: 0;
+  padding: var(--size-4) var(--size-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// A member's permission switches, inside the open accordion row.
+.permissions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4);
+  padding: var(--size-4);
+}
+
+// ---- a page's section tabs (2026-12-03) ------------------------------------
+
+// The job details page's section tabs bar (JobDetails.module.scss
+// `.sectionTabs`), copied because that bar is local to the module: 60px,
+// transparent, an inset --gray-a4 bottom line, and a plain horizontal
+// scroller with no edge fades so the underlined tabs reach the bottom edge.
+.sectionTabs {
+  display: flex;
+  flex: none;
+  height: 60px;
+  box-shadow: inset 0 -1px 0 0 var(--gray-a4);
+}
+
+.sectionTabsScroller {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  align-self: stretch;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.sectionTabsInner {
+  display: flex;
+  align-self: stretch;
+  padding: 0 var(--size-4);
+}
+
+// A tab's body: its settings stacked 24px apart — FormModule's body gap, now
+// that a tab names its settings and no module title is needed (2026-12-03).
+.tabBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-6);
+}
+
+// A field inside a padless DisplayModule, under its ListItem row: the
+// module's own 16px content padding, on the sides and bottom only, so it
+// reads as part of the row above.
+.moduleField {
+  padding: 0 var(--size-4) var(--size-4);
+}
+
+// The module's whole content as ONE child, so DisplayModule's 16px body gap
+// never applies: its rows and divider sit flush.
+.moduleStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+// A row with the field it reveals, flush (gap 0).
+.moduleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }

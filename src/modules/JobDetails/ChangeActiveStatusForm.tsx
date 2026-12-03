@@ -11,7 +11,7 @@ import SelectListItem from "../../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
 import { toast } from "../../components/Toast/Toaster";
 
-import { COMPANY } from "../../data/db";
+import { GENERIC_REASON_HELP } from "../../data/db";
 import { JobSubStatusRecord } from "../../data/db/types";
 import DismissCancelButton from "../shared/DismissCancelButton";
 import { SelectPopoverList, useSelectPopover } from "../shared/selectPopover";
@@ -65,7 +65,8 @@ export default function ChangeActiveStatusForm({
   runningSession = null,
   mobile = false,
 }: ChangeActiveStatusFormProps) {
-  const statuses = [...activeSubStatuses].sort((a, b) => a.name.localeCompare(b.name));
+  // The company's own order (Demo settings, 2026-12-03) — no longer A to Z.
+  const statuses = activeSubStatuses;
   const onlyStatus = activeStatusRequired && statuses.length === 1 ? statuses[0].name : "";
   const subStatusRequired = activeStatusRequired && statuses.length > 1;
   const initial = onlyStatus || initialSubStatus;
@@ -100,7 +101,7 @@ export default function ChangeActiveStatusForm({
   const reasonRequired = picked?.reasonRequired === true;
   // The sub-status's own help text, else the generic one (Daniel, 2026-11-14).
   const reasonHelp =
-    picked?.reasonLabel != null && picked.reasonLabel !== "" ? picked.reasonLabel : COMPANY.reasonHelpTexts.changeActiveStatus || undefined;
+    picked?.reasonLabel != null && picked.reasonLabel !== "" ? picked.reasonLabel : GENERIC_REASON_HELP.changeActiveStatus || undefined;
 
   const dirty = subStatus !== initial || reason !== "" || clock.dirty;
   const subStatusBad = subStatusRequired && subStatus === "";

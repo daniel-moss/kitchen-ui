@@ -40,7 +40,7 @@ const EditButton = ({ label, onClick }: { label: string; onClick: () => void }) 
 // 2026-08-07 — it used to be pinned to "Not collected", which is why signing
 // never reached the module).
 const signatureView = (result?: SignatureResult): { state: SignatureState; data?: SignatureData } => {
-  if (result == null) return { state: "notCollected" };
+  if (result == null || result.state === "bypassed") return { state: "notCollected" };
   if (result.state === "collected") {
     return { state: "collected", data: { signedBy: result.signedBy, date: result.date, ink: result.ink } };
   }
@@ -116,6 +116,8 @@ export default function SummaryPanel({
   lineEquipment?: LineEquipment;
 }) {
   const [sub, setSub] = useState(chargesConcept != null || chargesTest != null ? "charges" : "tech-work");
+  // A bypass turned on while Signature is open falls back to Tech work.
+  const view = sub === "signature" && COMPANY.bypassJobSignature ? "tech-work" : sub;
 
   // ---- Work summary (Figma 21833-91131) ----
   // Seeded from the DATABASE (2026-10-20): a completed or finalized job comes
@@ -215,15 +217,16 @@ export default function SummaryPanel({
     <div className={styles.panel}>
       {/* SegmentedControl, not tabs (Daniel, 2026-10-04): these three switch
           between views of the Summary itself. */}
-      <SegmentedControl size="lg" isFullWidth value={sub} onChange={setSub}>
+      <SegmentedControl size="lg" isFullWidth value={view} onChange={setSub}>
         <Segment value="tech-work">Tech work</Segment>
         {!isPublicView && <Segment value="charges">Charges</Segment>}
-        <Segment value="signature">Signature</Segment>
+        {/* Only while the company collects signatures (Figma 23825-13216). */}
+        {!COMPANY.bypassJobSignature && <Segment value="signature">Signature</Segment>}
       </SegmentedControl>
 
-      {sub === "charges" && chargesConcept != null && jobById(jobId) != null ? (
+      {view === "charges" && chargesConcept != null && jobById(jobId) != null ? (
         <ChargesConcept concept={chargesConcept} job={jobById(jobId)!} mobile={mobile} />
-      ) : sub === "charges" && jobById(jobId) != null ? (
+      ) : view === "charges" && jobById(jobId) != null ? (
         // The Charges segment (Figma 29380-42876, 2026-11-13) — it replaced the
         // labor-only ChargesTab. It reads and saves its own lines.
         <ChargesSegment
@@ -236,7 +239,7 @@ export default function SummaryPanel({
           initialLines={chargesTest?.lines}
           {...(chargesTest != null && { editingLocks: chargesTest.editingLocks })}
         />
-      ) : sub === "signature" ? (
+      ) : view === "signature" ? (
         <SignatureModule {...signatureView(signature)} />
       ) : (
         <>
