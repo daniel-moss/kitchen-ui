@@ -206,11 +206,25 @@ const BY_SERVICE: Record<string, Narrative> = {
   },
 };
 
+/**
+ * The few jobs whose words are their OWN, not their service's — a draft with
+ * no service has nothing to key by. JOB-1220 is the minimal draft (2026-12-03):
+ * only what "Save as draft" requires, so no tech instructions.
+ */
+const BY_JOB: Record<string, Narrative> = {
+  "JOB-1220": {
+    reason: "The client called about a leak under the dish pit and asked for someone to come out this week.",
+    tech: "",
+  },
+};
+
+const narrativeOf = (job: Job): Narrative => BY_JOB[job.id] ?? BY_SERVICE[job.serviceName ?? ""] ?? GENERIC;
+
 /** Why the client called, in the words of the office. */
-export const reasonForCall = (job: Job): string => (BY_SERVICE[job.serviceName] ?? GENERIC).reason;
+export const reasonForCall = (job: Job): string => narrativeOf(job).reason;
 
 /** What the tech should know before arriving. */
-export const techInstructions = (job: Job): string => (BY_SERVICE[job.serviceName] ?? GENERIC).tech;
+export const techInstructions = (job: Job): string => narrativeOf(job).tech;
 
 /**
  * What was done — the work summary, written after the visit.
@@ -229,7 +243,7 @@ export function workSummary(job: Job): string {
  * to exist before the job is finished.
  */
 export const draftSummary = (job: Job): string =>
-  (BY_SERVICE[job.serviceName] ?? GENERIC).summary ?? GENERIC.summary ?? "";
+  narrativeOf(job).summary ?? GENERIC.summary ?? "";
 
 // ---- the timeline ----------------------------------------------------------
 

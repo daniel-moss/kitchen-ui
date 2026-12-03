@@ -507,14 +507,19 @@ export interface JobContact {
 export interface Job {
   id: string;
   locationId: string;
-  /** The pricebook service behind the job (a SERVICES id). */
-  serviceId: string;
+  /**
+   * The pricebook service behind the job (a SERVICES id). Unset ONLY on a
+   * draft: "Save as draft" needs a location and "Reason for call", not a
+   * service (2026-12-03, the minimal draft JOB-1220).
+   */
+  serviceId?: string;
   /**
    * The job's OWN service name — production denormalizes it onto the job, and
    * it may drift from the pricebook name ("Fryer preventive maintenance" on a
    * job whose service is "Fryer service and calibration"). Lists show THIS.
+   * Unset together with `serviceId` (a draft without a service).
    */
-  serviceName: string;
+  serviceName?: string;
   status: JobStatus;
   /**
    * JOB_SUB_STATUSES id — the named reason behind a paused or on-hold job.
@@ -550,8 +555,11 @@ export interface Job {
   isEquipmentRequired?: boolean;
   /** JOB_LABELS ids — free-form tags (production `JobLabel`). */
   labelIds: string[];
-  /** The Service module's "Type": a fresh request, or a recall of old work. */
-  type: "new" | "recall";
+  /**
+   * The Service module's "Type": a fresh request, or a recall of old work.
+   * Unset ONLY on a draft — the New job form has no default (2026-12-03).
+   */
+  type?: "new" | "recall";
   /**
    * The job this one is a RECALL of — a return visit for work already done, so
    * it points at an earlier job at the SAME location for the SAME service.

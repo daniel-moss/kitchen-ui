@@ -102,6 +102,11 @@ interface DetailsPanelProps {
   assigneeStats?: Record<number, { trackedSec: number; checkedIn?: boolean; status?: string }>;
   /** The job lifecycle state — drives the Status module. */
   job: JobState;
+  /**
+   * The job's own contacts, when the page knows them (a DRAFT reads its
+   * database row — the minimal draft has none). Unset → the demo pair.
+   */
+  initialContacts?: { reporter: JobContact | null; supervisor: JobContact | null };
   /** Finalized or Cancelled job → read-only: every edit affordance is hidden. */
   locked?: boolean;
   /**
@@ -412,10 +417,10 @@ const LABEL_POOL: string[] = JOB_LABELS.map((label) => label.name);
 
 // ---- the panel ---------------------------------------------------------------
 
-export default function DetailsPanel({ mobile = false, scheduling, onSchedulingChange, onReschedule, assignees, onAssigneesChange, assigneeStats, job, locked = false, isPublicView = false, companyHasLogo = true, recallTo = null, location, onLocationChange, hasLocationForms = false, locations, onAddLocation, equipmentCount, jobProperties, onJobPropertiesChange, jobSources, onCreateJobSource, lastModified, onJobChange, onContactChange, onLabelsChange, billing, onBillingChange, onOpenJob, convertedInto = [] }: DetailsPanelProps) {
+export default function DetailsPanel({ mobile = false, scheduling, onSchedulingChange, onReschedule, assignees, onAssigneesChange, assigneeStats, job, locked = false, isPublicView = false, companyHasLogo = true, recallTo = null, location, onLocationChange, hasLocationForms = false, locations, onAddLocation, equipmentCount, jobProperties, onJobPropertiesChange, jobSources, onCreateJobSource, lastModified, onJobChange, onContactChange, onLabelsChange, billing, onBillingChange, onOpenJob, convertedInto = [], initialContacts }: DetailsPanelProps) {
   // ---- job contacts ----
-  const [reporter, setReporter] = useState<JobContact | null>(INITIAL_REPORTER);
-  const [supervisor, setSupervisor] = useState<JobContact | null>(INITIAL_SUPERVISOR);
+  const [reporter, setReporter] = useState<JobContact | null>(initialContacts?.reporter ?? (initialContacts ? null : INITIAL_REPORTER));
+  const [supervisor, setSupervisor] = useState<JobContact | null>(initialContacts?.supervisor ?? (initialContacts ? null : INITIAL_SUPERVISOR));
   // Contacts belong to the job too, so ANY contact edit stamps "Last modified"
   // (the mount pass must not — nothing changed yet).
   const contactsMounted = useRef(false);
@@ -646,7 +651,18 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
               valueColor={pastDue ? "var(--text-error)" : undefined}
             />
             {/* Public view: no "Est. duration" (the node's annotation). */}
-            {!isPublicView && <ValueDisplay label="Est. duration" value={durationLabel(scheduling.hours, scheduling.minutes)} />}
+            {/* A DRAFT may have no duration yet → the empty "No Est. duration"
+                (Figma 30872-58394), not "0 min". */}
+            {!isPublicView && (
+              <ValueDisplay
+                label="Est. duration"
+                value={
+                  job.status === "draft" && !(parseInt(scheduling.hours, 10) > 0) && !(parseInt(scheduling.minutes, 10) > 0)
+                    ? ""
+                    : durationLabel(scheduling.hours, scheduling.minutes)
+                }
+              />
+            )}
           </ValueDisplayGroup>
         }
       />
@@ -852,12 +868,18 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
                   value={receivedByUser?.name}
                   slotLeft={receivedByUser != null ? <AvatarUser size="xs" imageSrc={receivedByUser.avatar} /> : undefined}
                 />
-                <ValueDisplay label="Created at" value={STATUS_TS} />
-                <ValueDisplay
-                  label="Created by"
-                  value={users[2].name}
-                  slotLeft={<AvatarUser size="xs" imageSrc={users[2].avatar} />}
-                />
+                {/* A DRAFT is not created yet: no Created at / by (Figma
+                    30872-58261, 2026-12-03). */}
+                {job.status !== "draft" && (
+                  <>
+                    <ValueDisplay label="Created at" value={STATUS_TS} />
+                    <ValueDisplay
+                      label="Created by"
+                      value={users[2].name}
+                      slotLeft={<AvatarUser size="xs" imageSrc={users[2].avatar} />}
+                    />
+                  </>
+                )}
                 <ValueDisplay label="Last modified" value={formatStatusTimestamp(lastModified)} />
               </>
             )}

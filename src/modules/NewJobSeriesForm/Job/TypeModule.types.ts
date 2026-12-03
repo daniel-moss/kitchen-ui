@@ -30,4 +30,10 @@ export interface TypeModuleProps {
   equipmentIds: string[];
   /** Mobile presentation (drawer list; Set-as-recall becomes an IconButton). */
   mobile: boolean;
+  /**
+   * The step tried to advance: a missing Type turns the radios error with
+   * "Select Type". Type is REQUIRED to go on (Daniel, 2026-12-03) — only
+   * "Save as draft" may leave it unset.
+   */
+  showErrors?: boolean;
 }

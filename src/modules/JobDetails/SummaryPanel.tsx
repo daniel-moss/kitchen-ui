@@ -60,6 +60,7 @@ export default function SummaryPanel({
   onTextLog,
   isPublicView = false,
   readOnly = false,
+  isDraft = false,
   onAddLaborRate,
   laborRates,
   chargesConcept,
@@ -106,6 +107,13 @@ export default function SummaryPanel({
    * and no "Forms updated" banner. Default false.
    */
   readOnly?: boolean;
+  /**
+   * A DRAFT job (Figma 23821-17148, 2026-12-03): no SegmentedControl and only
+   * the "Tech work" content — and of it only the Forms module (read-only: forms
+   * are added in the "New job" form). Charges cannot exist on a draft, and the
+   * work summary / notes belong to a job being worked. Default false.
+   */
+  isDraft?: boolean;
   /** Charges: the "Labor rates" plus — the app's "New labor rate" form. */
   onAddLaborRate?: () => void;
   /** Charges: the pricebook rates the Labor rates plus lists (the app's store). */
@@ -117,7 +125,7 @@ export default function SummaryPanel({
 }) {
   const [sub, setSub] = useState(chargesConcept != null || chargesTest != null ? "charges" : "tech-work");
   // A bypass turned on while Signature is open falls back to Tech work.
-  const view = sub === "signature" && COMPANY.bypassJobSignature ? "tech-work" : sub;
+  const view = isDraft || (sub === "signature" && COMPANY.bypassJobSignature) ? "tech-work" : sub;
 
   // ---- Work summary (Figma 21833-91131) ----
   // Seeded from the DATABASE (2026-10-20): a completed or finalized job comes
@@ -217,12 +225,14 @@ export default function SummaryPanel({
     <div className={styles.panel}>
       {/* SegmentedControl, not tabs (Daniel, 2026-10-04): these three switch
           between views of the Summary itself. */}
+      {!isDraft && (
       <SegmentedControl size="lg" isFullWidth value={view} onChange={setSub}>
         <Segment value="tech-work">Tech work</Segment>
         {!isPublicView && <Segment value="charges">Charges</Segment>}
         {/* Only while the company collects signatures (Figma 23825-13216). */}
         {!COMPANY.bypassJobSignature && <Segment value="signature">Signature</Segment>}
       </SegmentedControl>
+      )}
 
       {view === "charges" && chargesConcept != null && jobById(jobId) != null ? (
         <ChargesConcept concept={chargesConcept} job={jobById(jobId)!} mobile={mobile} />
@@ -262,7 +272,7 @@ export default function SummaryPanel({
               forms updated). The pencil always opens the edit form. Public
               view: the saved paragraph only, no pencil — and no module while
               nothing was written ("Only shown if work summary provided"). */}
-          {isPublicView ? (
+          {isDraft ? null : isPublicView ? (
             summary !== "" && <DisplayModule title="Work summary" content={<p className={styles.paragraph}>{summary}</p>} />
           ) : (
           <DisplayModule
@@ -291,7 +301,7 @@ export default function SummaryPanel({
           {/* Notes to dispatcher(s) — filled paragraph or the empty state.
               The pencil opens the edit form in both (Figma, 2026-08-06). Never
               in the public view — the notes are internal. */}
-          {!isPublicView && (
+          {!isPublicView && !isDraft && (
           <DisplayModule
             title="Notes to dispatcher(s)"
             slotRight={readOnly ? undefined : <EditButton label="Edit" onClick={() => setNotesOpen(true)} />}

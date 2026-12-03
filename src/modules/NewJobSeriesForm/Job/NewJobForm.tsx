@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Button from "../../../components/Button/Button";
 import Dialog from "../../../components/Dialog/Dialog";
@@ -36,7 +36,7 @@ import LocationModule from "./LocationModule";
 import { SelectedLocation } from "./LocationModule.types";
 import { CURRENT_USER } from "./newJobData";
 import styles from "./NewJobForm.module.scss";
-import { NewJobFormProps } from "./NewJobForm.types";
+import { NewJobFormProps, NewJobResult } from "./NewJobForm.types";
 
 // "New Job" Form — the three-step job creation flow (Figma «"New Job" Form —
 // Next Update»; the series flow is deferred). This is the SHELL: Dialog
@@ -49,6 +49,9 @@ import { NewJobFormProps } from "./NewJobForm.types";
 //   to go back (Daniel, 2026-09-07).
 // - "Save as draft" exists on the Service step only; disabled until "Reason
 //   for call" is filled, with a Hint explaining why.
+// - The Service step needs Reason for call, Service AND Type to go on (Type
+//   has no default; a missing one reads "Select Type" — Daniel, 2026-12-03).
+//   "Save as draft" needs only the reason, so a draft may lack the others.
 // - Dismissing warns (Prompt) only while the form holds unsaved changes.
 
 const STEPS = ["Details", "Service", "Schedule"] as const;
@@ -82,12 +85,26 @@ const defaultServiceDetails = (): ServiceDetails => ({
   techInstructions: "",
 });
 
+/** The picked visit as ISO — the date plus the "9:00 AM" time label. */
+const visitIso = (schedule: ScheduleSelection): string | null => {
+  if (schedule.date == null || schedule.time == null) return null;
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(schedule.time.trim());
+  if (match == null) return null;
+  const visit = new Date(schedule.date);
+  const hours = (parseInt(match[1], 10) % 12) + (match[3].toUpperCase() === "PM" ? 12 : 0);
+  visit.setHours(hours, parseInt(match[2], 10), 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  // Local wall time, like every db date (no "Z").
+  return `${visit.getFullYear()}-${pad(visit.getMonth() + 1)}-${pad(visit.getDate())}T${pad(visit.getHours())}:${pad(visit.getMinutes())}:00`;
+};
+
 export default function NewJobForm({
   open,
   onClose,
   onCreated,
   onSavedAsDraft,
   onEditDraft,
+  draft = null,
   breakpoint = "auto",
 }: NewJobFormProps) {
   const [step, setStep] = useState(0);
@@ -112,8 +129,16 @@ export default function NewJobForm({
   const [showScheduleErrors, setShowScheduleErrors] = useState(false);
   // Flipped by a blocked "Next"; the fields then show their errors live.
   const [showDetailsErrors, setShowDetailsErrors] = useState(false);
-  // Anything filled = dismissing warns.
-  const isDirty = location != null;
+  // A resumed draft: what it opened with, so dismissing an UNCHANGED draft
+  // does not ask "Discard changes?" (there is nothing to lose).
+  const [draftSnapshot, setDraftSnapshot] = useState<string | null>(null);
+  // Restoring the draft's service must not let the service's default duration
+  // overwrite the draft's own (the pre-fill effect below fires on that change).
+  const keepDraftDuration = useRef(false);
+  const snapshot = () =>
+    JSON.stringify([location?.id, billing, jobProps, labels, equipmentIds, isEquipmentRequired, jobType, contacts, files.length, schedule, assignees, reasonForCall, serviceDetails]);
+  // Anything filled = dismissing warns (a resumed draft: anything CHANGED).
+  const isDirty = draft != null && draftSnapshot != null ? snapshot() !== draftSnapshot : location != null;
 
   const detailsValid = location != null && isBillingValid(billing) && isJobPropertiesValid(jobProps);
 
@@ -143,9 +168,38 @@ export default function NewJobForm({
     });
   };
 
+  // "Resume draft": an opening form takes the draft's values and starts on the
+  // first step, Details, like a new job (Daniel, 2026-12-03).
+  useEffect(() => {
+    if (!open || draft == null) return;
+    keepDraftDuration.current = true;
+    setLocation(draft.location);
+    setBilling(draft.billing);
+    setJobProps(draft.jobProps);
+    setLabels(draft.labels);
+    setEquipmentIds(draft.equipmentIds);
+    setIsEquipmentRequired(draft.isEquipmentRequired);
+    setJobType(draft.jobType);
+    setContacts(draft.contacts);
+    setReasonForCall(draft.reasonForCall);
+    setServiceDetails(draft.serviceDetails);
+    setSchedule(draft.schedule);
+    setAssignees(draft.assignees);
+    setStep(0);
+    setDraftSnapshot(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, draft]);
+  // The snapshot is taken once the seeded values (and the required forms they
+  // pull in) have settled — one render after the seed.
+  useEffect(() => {
+    if (open && draft != null && draftSnapshot == null && location != null) setDraftSnapshot(snapshot());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+
   // A closed form reopens fresh.
   useEffect(() => {
     if (!open) {
+      setDraftSnapshot(null);
       setStep(0);
       setLocation(null);
       setBilling({ intention: null, billingClientId: null });
@@ -169,7 +223,8 @@ export default function NewJobForm({
 
   // "Next" validates the current step: a blocked step shows its errors and
   // stays (the missing-value states across the modules are the signal).
-  const serviceValid = reasonForCall.trim() !== "" && serviceDetails.serviceId != null;
+  // Type is required too (Daniel, 2026-12-03) — "Save as draft" is not.
+  const serviceValid = reasonForCall.trim() !== "" && serviceDetails.serviceId != null && jobType.type != null;
 
   // Picking a service pre-fills the Schedule step's duration from the
   // service's default (Figma 17241-70803, "Inherited From The Service"): the
@@ -180,6 +235,10 @@ export default function NewJobForm({
   // the same overwrite rule Priority uses.
   useEffect(() => {
     if (serviceDetails.serviceId == null) return;
+    if (keepDraftDuration.current) {
+      keepDraftDuration.current = false;
+      return;
+    }
     const defaultDuration = serviceOf(serviceDetails.serviceId)?.defaultDurationMinutes ?? null;
     setSchedule((s) => ({ ...s, durationMinutes: defaultDuration, durationInherited: defaultDuration != null }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -232,14 +291,24 @@ export default function NewJobForm({
     setStep((current) => Math.min(STEPS.length - 1, current + 1));
   };
 
+  // What was saved, for the caller (the demo store keeps these today).
+  const resultOf = (status: NewJobResult["status"]): NewJobResult => ({
+    status,
+    scheduledFor: status === "upcoming" ? visitIso(schedule) : null,
+    durationMinutes: schedule.durationMinutes,
+    assigneeIds: status === "unscheduled" ? [] : assignees,
+    priority: serviceDetails.priority,
+  });
+
   const saveDraft = () => {
+    const result = resultOf("draft");
     onClose();
     toast({
       type: "success",
       title: "Job saved as draft",
       cta: { children: "Edit", leftIcon: "pen", onClick: () => onEditDraft?.() },
     });
-    onSavedAsDraft?.();
+    onSavedAsDraft?.(result);
   };
 
   // "Create" validates the Schedule step the way "Next" validates the others:
@@ -249,9 +318,10 @@ export default function NewJobForm({
       setShowScheduleErrors(true);
       return;
     }
+    const result = resultOf(schedule.mode === "later" ? "unscheduled" : "upcoming");
     onClose();
     toast({ type: "success", title: "Job created" });
-    onCreated?.();
+    onCreated?.(result);
   };
 
   const stepGroup = (
@@ -380,6 +450,7 @@ export default function NewJobForm({
               serviceName={serviceNameOf(serviceDetails.serviceId)}
               equipmentIds={equipmentIds}
               mobile={!isDesktop}
+              showErrors={showServiceErrors}
             />
             <Divider />
             <JobContactsModule

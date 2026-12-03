@@ -4,7 +4,8 @@ import { semanticIcons } from "../../styles/semanticIcons";
 
 import { Page } from "../shell/appShell";
 import { useNewLaborRate } from "../shell/laborRates";
-import { useJob, useLaborRates } from "../store/AppStore";
+import { useResumeDraftJob } from "../shell/newJob";
+import { useAppStore, useJob, useLaborRates } from "../store/AppStore";
 
 import JobDetails from "../../modules/JobDetails/JobDetails";
 
@@ -36,6 +37,11 @@ export default function JobDetailsRoute({ id, breakpoint = "auto", onNavigate, o
   // The Charges "Labor rates" plus lists the store's rates, so one created a
   // moment ago is already there.
   const laborRates = useLaborRates();
+  // "Delete draft" removes the job from the store, so the Jobs list loses its
+  // row, then leaves for that list (the page has shown the toast).
+  const { deleteJob } = useAppStore();
+  // "Resume draft" opens the app's ONE "New job" form with the draft's values.
+  const resumeDraft = useResumeDraftJob();
 
   // A link can name a job that is not in the database — a stale bookmark, or a
   // hand-typed id. That is a normal state, not a crash.
@@ -55,6 +61,15 @@ export default function JobDetailsRoute({ id, breakpoint = "auto", onNavigate, o
       record={record}
       breakpoint={breakpoint}
       onBack={() => onNavigate("jobs")}
+      onDraftDeleted={
+        record.status === "draft"
+          ? () => {
+              deleteJob(record.id);
+              onNavigate("jobs");
+            }
+          : undefined
+      }
+      onResumeDraft={record.status === "draft" ? () => resumeDraft(record.id) : undefined}
       onOpenJob={onOpenJob}
       onAddLaborRate={openNewLaborRate}
       laborRates={laborRates}

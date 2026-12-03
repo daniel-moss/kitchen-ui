@@ -11,6 +11,8 @@ export interface JobProperties {
   dateReceived: Date | null;
   /** Defaults to the current user. */
   receivedById: number | null;
+  /** A resumed DRAFT's own ID — the duplicate check skips it. Unset for a new job. */
+  ownJobId?: string;
 }
 
 export interface JobPropertiesModuleProps {

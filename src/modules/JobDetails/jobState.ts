@@ -12,6 +12,10 @@ export type { LifecyclePeriod, LifecycleRow } from "./JobLifecycleModule/lifecyc
 // `completed` = the work is done and the summary sent; `finalized` = it has
 // been marked as invoiced or estimated (Figma 24567-138760 / 24568-141430).
 export type JobStatus =
+  // A job SAVED AS A DRAFT from the "New job" form — not created yet. Read-only
+  // on this page: the only ways out are "Resume draft" (the form) and "Delete
+  // draft" (Figma 30866-57849, 2026-12-03).
+  | "draft"
   | "upcoming"
   | "active"
   | "cancelled"

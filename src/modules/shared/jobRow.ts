@@ -43,7 +43,8 @@ export interface Job {
   subStatusId: string | null;
   subStatusName: string | null;
   labelIds: string[];
-  type: JobType;
+  /** null only on a draft — the New job form has no default Type. */
+  type: JobType | null;
   priority: PriorityLevel | null;
   /** The COMPANY BRANCH handling the job — chosen by the dispatcher at creation. */
   branchId: string;
@@ -74,13 +75,14 @@ const LOCATION_CLIENT = new Map(DB_LOCATIONS.map((location) => [location.id, loc
 /** One database job as a row. */
 export const jobRow = (job: (typeof DB_JOBS)[number]): Job => ({
   id: job.id,
-  serviceId: job.serviceId,
-  serviceName: job.serviceName,
+  // A draft may have no service yet — "" draws the cell's "—" placeholder.
+  serviceId: job.serviceId ?? "",
+  serviceName: job.serviceName ?? "",
   status: job.status,
   subStatusId: job.subStatusId ?? null,
   subStatusName: subStatusOf(job)?.name ?? null,
   labelIds: job.labelIds,
-  type: job.type,
+  type: job.type ?? null,
   priority: job.priority ?? null,
   branchId: job.branchId,
   sourceId: job.sourceId,

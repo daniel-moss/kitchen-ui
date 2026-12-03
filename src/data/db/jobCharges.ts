@@ -250,7 +250,7 @@ const GENERIC_PART: Part = {
 
 /** The job's parts as product lines, each linked to its pricebook product. */
 function productLines(job: Job): Charge[] {
-  const parts = PARTS_BY_SERVICE[job.serviceName] ?? [GENERIC_PART];
+  const parts = PARTS_BY_SERVICE[job.serviceName ?? ""] ?? [GENERIC_PART];
   // Attributed like the labour: every part after the first goes to the job's
   // first equipment and to whoever logged the labour, so the demo shows both.
   const tech = historyOf(job).sessions.find((s) => s.category === "labor")?.userId ?? job.assigneeIds?.[0];
@@ -370,7 +370,7 @@ export function chargesOf(job: Job): ChargeGroup[] {
   const workRate = rateById(STANDARD_RATE_ID)!;
 
   const labor: Charge[] = [
-    rateLine("l1", diagnosticRate, diagnostic, `Inspected the unit and confirmed the fault before starting on the ${job.serviceName.toLowerCase()}.`),
+    rateLine("l1", diagnosticRate, diagnostic, `Inspected the unit and confirmed the fault before starting on the ${(job.serviceName ?? "work").toLowerCase()}.`),
   ];
   if (remaining > 0 || workRate.unitType === "flatRate") {
     labor.push(rateLine("l2", workRate, remaining, `${job.serviceName}, as logged on the timesheet.`, true));

@@ -40,14 +40,17 @@ const allSources = (): JobSource[] => [...JOB_SOURCES, ...sessionSources];
 const sourceLabel = (source: JobSource) => (source.prefix ? `${source.name} (${source.prefix})` : source.name);
 
 /** True when the typed Job ID collides with an existing job. */
-export const isJobIdDuplicate = (jobId: string): boolean =>
-  jobId.trim() !== "" && JOBS.some((job) => job.id.toLowerCase() === jobId.trim().toLowerCase());
+export const isJobIdDuplicate = (jobId: string, ownJobId?: string): boolean =>
+  jobId.trim() !== "" &&
+  // A resumed draft keeps its own ID — that one is not a duplicate.
+  jobId.trim().toLowerCase() !== ownJobId?.toLowerCase() &&
+  JOBS.some((job) => job.id.toLowerCase() === jobId.trim().toLowerCase());
 
 /** The step-validation rule for this module (Next gating). */
 export const isJobPropertiesValid = (value: JobPropertiesModuleProps["value"]): boolean => {
   const source = allSources().find((row) => row.id === value.sourceId);
   return (
-    (COMPANY.jobCustomIdGenerationMode !== "manual" || (value.jobId.trim() !== "" && !isJobIdDuplicate(value.jobId))) &&
+    (COMPANY.jobCustomIdGenerationMode !== "manual" || (value.jobId.trim() !== "" && !isJobIdDuplicate(value.jobId, value.ownJobId))) &&
     value.branchId != null &&
     (source?.requiresId !== true || value.sourceRef.trim() !== "") &&
     value.dateReceived != null &&
@@ -72,7 +75,7 @@ export default function JobPropertiesModule({ value, onChange, showErrors = fals
 
   // The duplicate check is live (the node's second error message); the
   // missing-value errors wait for `showErrors`.
-  const jobIdDuplicate = isJobIdDuplicate(value.jobId);
+  const jobIdDuplicate = isJobIdDuplicate(value.jobId, value.ownJobId);
 
   const set = (patch: Partial<typeof value>) => onChange({ ...value, ...patch });
 

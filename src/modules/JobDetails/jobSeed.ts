@@ -27,14 +27,15 @@ import type { SignatureResult } from "./SignatureModule";
  *
  * The two vocabularies differ on purpose. The database records what a job IS
  * (including `draft` and `pastDue`, which are a phase and a clock reading);
- * the page records what the TECH can do next, so it has no draft, treats past
- * due as upcoming (the work has still not started) and splits "on hold" into
- * the reason it is held. `everStarted` is what unlocks the timesheet.
+ * the page records what the TECH can do next, so it treats past due as
+ * upcoming (the work has still not started) and splits "on hold" into
+ * the reason it is held. A draft stays a draft (2026-12-03: it opens Job
+ * Details in its own read-only state). `everStarted` unlocks the timesheet.
  */
 export function seedJobState(job: Job): JobState {
   const status = job.status;
   const map: Record<BadgeJobStatusStatus, JobStatus> = {
-    draft: "unscheduled",
+    draft: "draft",
     unscheduled: "unscheduled",
     upcoming: "upcoming",
     pastDue: "upcoming",
@@ -63,7 +64,17 @@ export function seedJobState(job: Job): JobState {
   // visit itself, and the two rows are allowed to disagree (Daniel,
   // 2026-10-06). Until now every one of the 78 jobs printed the same
   // hardcoded "Jan 1, 2026 at 12:00 PM".
-  const booked = dbJob == null ? null : (historyOf(dbJob).transitions.find((t) => t.status === "upcoming")?.at ?? null);
+  // A DRAFT finished in this session (the store moved it out of "draft") was
+  // booked when it was created — its last save.
+  const finishedDraft = dbJob?.status === "draft" && job.status !== "draft";
+  const booked =
+    dbJob == null
+      ? null
+      : finishedDraft
+        ? next === "upcoming"
+          ? job.lastModifiedAt
+          : null
+        : (historyOf(dbJob).transitions.find((t) => t.status === "upcoming")?.at ?? null);
 
   return {
     status: next,
@@ -76,7 +87,8 @@ export function seedJobState(job: Job): JobState {
     activeAt: next === "active" ? stamp(changed) : undefined,
     pausedAt: next === "quickPaused" || next === "onHold" ? stamp(changed) : undefined,
     cancelledAt: next === "cancelled" ? stamp(changed) : undefined,
-    unscheduledAt: next === "unscheduled" ? stamp(changed) : undefined,
+    // A draft created as Unscheduled entered that status when it was created.
+    unscheduledAt: next === "unscheduled" ? stamp(finishedDraft ? job.lastModifiedAt : changed) : undefined,
     completedAt: next === "completed" ? stamp(finished) : undefined,
     // Finalizing is the LAST status change; the completion came before it.
     finalizedAt: next === "finalized" ? stamp(changed) : undefined,
@@ -211,7 +223,8 @@ export const seedSessionUsers = (job: Job): number[] => {
 // Each job status owns its log glyph — solid, in its own color (Figma
 // 24512-62842). Kept in step with JOB_GLYPH in JobDetails.tsx.
 const GLYPH: Record<string, { icon: string; color: string; rotate?: number }> = {
-  draft: { icon: "circle-dashed", color: "var(--gray-a8)" },
+  // gray-a9 like every status glyph (Figma 30872-58499, 2026-12-03).
+  draft: { icon: "circle-dashed", color: "var(--gray-a9)" },
   unscheduled: { icon: "circle-dashed", color: "var(--violet-a9)" },
   upcoming: { icon: "circle-half-stroke", color: "var(--blue-a9)", rotate: 180 },
   pastDue: { icon: "circle-exclamation", color: "var(--tomato-a9)" },
@@ -295,6 +308,39 @@ export function seedActivity(job: Job): ActivityEvent[] {
   const actorOf = (t: (typeof transitions)[number]) =>
     // Past due is the clock and Finalized is the system — neither is a person.
     t.byUserId == null || t.status === "finalized" ? SYSTEM : usersById.get(t.byUserId) ?? users[0];
+
+  // A DRAFT is not created yet, so it has no "Created" log (2026-12-03, Figma
+  // 30872-58499 / 30872-58512): "saved the job as draft" for its first save,
+  // then "updated the draft job" for a later one (the demo has one save after
+  // the first at most — its last-modified date). Finishing the draft writes
+  // the usual "Created" log.
+  //
+  // `job` is the STORE's copy: a draft re-saved in this session ("Resume draft"
+  // → "Save as draft") has a later last-modified date, and one finished in
+  // this session ("Create") has left "draft" — it ends with the Created log,
+  // by the viewer (Lorne Riddle), at that last save.
+  if (dbJob.status === "draft") {
+    const author = actorOf(transitions[0]);
+    const viewer = usersById.get(1) ?? users[0];
+    const drafted: ActivityEvent[] = [
+      { id: 1, kind: "jobStatus", date: new Date(dbJob.createdAt), user: author, jobStatus: { ...GLYPH.draft, text: " saved the job as draft" } },
+    ];
+    // The database's own later save.
+    if (dbJob.lastModifiedAt > dbJob.createdAt) {
+      drafted.push({ id: 2, kind: "jobStatus", date: new Date(dbJob.lastModifiedAt), user: author, jobStatus: { ...GLYPH.draft, text: " updated the draft job" } });
+    }
+    // A save in THIS session, by the viewer: still a draft → "updated the
+    // draft job"; finished → the Created log.
+    if (job.lastModifiedAt !== dbJob.lastModifiedAt) {
+      const at = new Date(job.lastModifiedAt);
+      drafted.push(
+        job.status === "draft"
+          ? { id: drafted.length + 1, kind: "jobStatus", date: at, user: viewer, jobStatus: { ...GLYPH.draft, text: " updated the draft job" } }
+          : { id: drafted.length + 1, kind: "created", date: at, user: viewer },
+      );
+    }
+    return drafted;
+  }
 
   const events: ActivityEvent[] = [
     {

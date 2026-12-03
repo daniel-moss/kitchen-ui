@@ -230,20 +230,28 @@ export interface ServiceValues {
  */
 export const defaultServiceValues = (job?: {
   id: string;
-  serviceName: string;
-  type: "new" | "recall";
+  serviceName?: string;
+  type: "new" | "recall" | null;
   priority: 1 | 2 | 3 | 4 | null;
+  status?: string;
 }): ServiceValues => {
   const dbJob = job == null ? null : jobById(job.id);
   return {
     reason: dbJob == null ? JOB_REASON_FOR_CALL : reasonForCall(dbJob),
-    type: job?.type ?? "new",
+    // A draft may have no Type ("" → "No Type", Figma 21758-59706).
+    type: job == null ? "new" : (job.type ?? ""),
     // From the database: every recall row names the job it recalls to
     // (Daniel, 2026-10-04 — they used to come up empty, so a job could read
     // "Recall" with nothing to recall to).
     recallTo: dbJob?.recallToId ?? null,
-    service: job?.serviceName ?? JOB_SERVICE,
-    priority: job == null || job.priority == null ? "Medium" : PRIORITY_NAME[job.priority],
+    // A draft may have no service ("" → the "No Service" empty state).
+    service: job == null ? JOB_SERVICE : (job.serviceName ?? ""),
+    // Unset is "No priority", as the lists say — it used to read "Medium".
+    // On a DRAFT nothing was picked yet: the empty state "No Priority"
+    // (Figma 21758-59706). On a job, unset is the value "No priority", as
+    // the lists say — it used to read "Medium".
+    priority:
+      job == null ? "Medium" : job.priority != null ? PRIORITY_NAME[job.priority] : job.status === "draft" ? "" : "No priority",
     tech: dbJob == null ? JOB_TECH_INSTRUCTIONS : techInstructions(dbJob),
   };
 };

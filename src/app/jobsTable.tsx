@@ -250,8 +250,9 @@ export const TABLE_COLUMNS: JobColumnDef[] = [
   {
     key: "type", label: "Type", width: COLUMNS.type, dataType: "other", sortable: false,
     cell: (job, pin) => (
-      <CellBody width={COLUMNS.type} slotLeft={typeIcon(job.type)} {...pin}>
-        {job.type === "recall" ? "Recall" : "New"}
+      // A draft may have no Type — "" draws the cell's "—" placeholder.
+      <CellBody width={COLUMNS.type} slotLeft={job.type == null ? undefined : typeIcon(job.type)} {...pin}>
+        {job.type == null ? "" : job.type === "recall" ? "Recall" : "New"}
       </CellBody>
     ),
   },

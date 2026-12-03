@@ -57,6 +57,7 @@ export default function TypeModule({
   serviceName,
   equipmentIds,
   mobile,
+  showErrors = false,
 }: TypeModuleProps) {
   const recallPop = useSelectPopover(mobile);
 
@@ -142,6 +143,8 @@ export default function TypeModule({
 
           <RadioGroup
             value={value.type ?? undefined}
+            isValid={!(showErrors && value.type == null)}
+            errorMessage="Select Type"
             onChange={(next) =>
               onChange({ type: next as "new" | "recall", recallJobId: next === "recall" ? value.recallJobId : null })
             }

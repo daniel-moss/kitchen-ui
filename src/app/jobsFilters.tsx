@@ -442,7 +442,7 @@ function buildJobsFilters(phase: JobsPhase): FilterDef<Job>[] {
         { id: "new", label: "New", slotLeft: icon("sparkle") },
         { id: "recall", label: "Recall", slotLeft: icon("clock-rotate-left") },
       ],
-      matches: (job, { ids }) => ids.includes(job.type),
+      matches: (job, { ids }) => job.type != null && ids.includes(job.type),
     },
   ];
 

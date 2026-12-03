@@ -292,12 +292,14 @@ export interface ActivityPanelProps {
   events: ActivityEvent[];
   /** Opens another job — a log's JOB id link (a recall's original job). */
   onOpenJob?: (id: string) => void;
+  /** A DRAFT job: no Job lifecycle module — the job has not started its life yet. Default false. */
+  isDraft?: boolean;
 }
 
 // The "Activity" tab. The Job lifecycle module (which REPLACED the two stat
 // widgets, Figma 24560-134494), then the activity log. Events so far: the
 // job's creation + module updates (the update-log rules Daniel is testing).
-export default function ActivityPanel({ mobile = false, billableSec, lifecycleSec, breakdown, events, onOpenJob }: ActivityPanelProps) {
+export default function ActivityPanel({ mobile = false, billableSec, lifecycleSec, breakdown, events, onOpenJob, isDraft = false }: ActivityPanelProps) {
   // Newest first, grouped by month — the group header names the month.
   const groups: { label: string; items: ActivityEvent[] }[] = [];
   for (const event of [...events].reverse()) {
@@ -310,7 +312,7 @@ export default function ActivityPanel({ mobile = false, billableSec, lifecycleSe
   return (
     <div className={styles.panel}>
       {/* Job lifecycle — live: the open stretch and both highlights tick. */}
-      <Concept1 billableSec={billableSec} lifecycleSec={lifecycleSec} breakdown={breakdown} mobile={mobile} />
+      {!isDraft && <Concept1 billableSec={billableSec} lifecycleSec={lifecycleSec} breakdown={breakdown} mobile={mobile} />}
 
       <ActivityLog>
         {groups.map((group) => (

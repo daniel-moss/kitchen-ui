@@ -187,6 +187,8 @@ interface AppStoreValue {
   jobById: Map<string, Job>;
   /** Applies a change to one job. Also stamps `lastModifiedAt`, like the app would. */
   updateJob: (id: string, patch: JobPatch) => void;
+  /** Removes a job. Only a DRAFT can be deleted — the Job Details page enforces that. */
+  deleteJob: (id: string) => void;
 
   /** Every tax rate — the seed plus anything created in this session, edits applied. */
   taxRates: TaxRateRow[];
@@ -530,13 +532,17 @@ const AppStoreContext = createContext<AppStoreValue | null>(null);
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [patches, setPatches] = useState<Record<string, JobPatch>>({});
+  // Deleted drafts ("Delete draft" on Job Details, Figma 30866-57849).
+  const [deletedJobIds, setDeletedJobIds] = useState<string[]>([]);
 
   const jobs = useMemo(() => {
     // Nothing edited yet: hand back the seed array itself, so the memoised
     // table sees the very same row objects it saw before.
-    if (Object.keys(patches).length === 0) return SEED_JOBS;
-    return SEED_JOBS.map((job) => (patches[job.id] == null ? job : { ...job, ...patches[job.id] }));
-  }, [patches]);
+    if (Object.keys(patches).length === 0 && deletedJobIds.length === 0) return SEED_JOBS;
+    return SEED_JOBS.filter((job) => !deletedJobIds.includes(job.id)).map((job) =>
+      patches[job.id] == null ? job : { ...job, ...patches[job.id] },
+    );
+  }, [patches, deletedJobIds]);
 
   const jobById = useMemo(() => new Map(jobs.map((job) => [job.id, job])), [jobs]);
 
@@ -545,6 +551,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       ...current,
       [id]: { ...current[id], ...patch, lastModifiedAt: new Date().toISOString() },
     }));
+  }, []);
+
+  const deleteJob = useCallback((id: string) => {
+    setDeletedJobIds((current) => (current.includes(id) ? current : [...current, id]));
   }, []);
 
   // ---- the two pricebook lists --------------------------------------------
@@ -709,6 +719,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       jobs,
       jobById,
       updateJob,
+      deleteJob,
       taxRates,
       taxRateById,
       updateTaxRate,
@@ -757,6 +768,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       jobs,
       jobById,
       updateJob,
+      deleteJob,
       taxRates,
       taxRateById,
       updateTaxRate,

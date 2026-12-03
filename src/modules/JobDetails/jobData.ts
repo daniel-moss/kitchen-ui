@@ -37,7 +37,7 @@ export const JOB_SOURCE_ID = "123456789";
 // a recall target has to be.
 export const JOB_RECALL_TO = "JOB-1209";
 export const JOB_TYPE = "Repair";
-export const JOB_SERVICE = DB_JOB.serviceName; // "Walk-in cooler repair"
+export const JOB_SERVICE = DB_JOB.serviceName ?? ""; // "Walk-in cooler repair"
 
 /** Full US address of a database location, with only the parts that exist. */
 const fullAddress = (l: DbLocation): string => {

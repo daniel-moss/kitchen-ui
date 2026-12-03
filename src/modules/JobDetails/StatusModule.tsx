@@ -14,6 +14,7 @@ import { Scheduling } from "./SchedulingForm";
 //   unscheduled      → Status + Unscheduled on
 //   completed        → Status + Started on + Completed on  (Figma 21779-28494)
 //   finalized        → Status + Started on + Finalized on  (Figma 21779-28759)
+//   draft            → Status only (Figma 21779-28423)
 // A completed job shows its Status change reason (Figma 27214-62351); a finalized
 // one shows no Status message row.
 export default function StatusModule({ job, scheduling }: { job: JobState; scheduling: Scheduling }) {

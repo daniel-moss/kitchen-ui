@@ -69,6 +69,7 @@ status colour), then a last group that always ends with **Download PDF**.
 | Completed | ghost **Actions** + the billing buttons — 15 cases, see "The completed bar" below | Change completed status (solid orange `circle-check`; only with completed sub-statuses) · Resume (hidden while a draft exists) ⟋ Create recall · Send summary · Download PDF — one order on both breakpoints |
 | Finalized | ghost **Send summary** · ghost **Create recall** · ghost **Download PDF** (mobile: an icon button) | — none |
 | Cancelled | ghost **Download PDF** | — none |
+| Draft | danger **Delete draft** (`trash-can`) · solid **Resume draft** (`pen`) — same pair on both breakpoints | — none |
 
 **Create recall hides once the job HAS a recall job** (the node's annotation),
 in the bar and in the menu. `hasRecall` is seeded from the db (`recallOf`)
@@ -307,6 +308,52 @@ supplier — and the SUB-STATUS is what says which. `displayStatus` now tests
 therefore disagreed with the badge) reads its answer instead of repeating the
 test. Verified: "Waiting for parts" → crimson-a11, "Parts on order" →
 brown-a11.
+
+## The DRAFT job (2026-12-03)
+
+A job saved as a draft from the "New job" form opens Job Details in its own
+read-only state (Figma: actions 30866-57849, shell 23821-17148, Status
+21779-28423, Details modules 21136-58071, logs 30872-58499 / 30872-58512).
+This REVERSED the 2026-11-27 rule that a draft opens the form; production
+still opens the form and will align with the design.
+
+- The page status `draft` (jobState) — `readOnly` is on, so every Edit / Add
+  button is hidden. No time tracking.
+- Top bar: no Copy URL. Tabs: no Timesheet (mobile swipe skips it too).
+- Status module: the badge only. Scheduling shows "No Scheduled for" / "No
+  Est. duration" (no "0 min"). Job properties drops Created at / by.
+- Summary tab: no SegmentedControl, only the Forms module (read-only).
+- Activity tab: no Job lifecycle module; the log is "saved the job as draft"
+  (createdAt) + "updated the draft job" (lastModifiedAt, when later). No
+  "Created" log until the draft is finished.
+- Delete draft → "Delete draft?" Prompt → toast "Job draft deleted" → the app
+  removes the job from the store (`deleteJob`) and returns to the Jobs list.
+  The designed error toast has no trigger in the demo.
+- Resume draft → `onResumeDraft` → the app's ONE "New job" form
+  (`app/shell/newJob.tsx`, `useResumeDraftJob`) opens prefilled from the draft
+  (`NewJobSeriesForm/Job/draftSeed.ts`), on the Details step (Daniel, 2026-12-03). "Save as draft"
+  keeps it a draft ("updated the draft job" log by the viewer); "Create" turns
+  it into Upcoming / Unscheduled ("created the job" log, Copy URL + Timesheet
+  back). The page remounts by key on every save. An unchanged resumed draft
+  closes without the discard prompt.
+  Limits: the store saves back only status, visit, duration, assignees and
+  priority — location, service, reason, equipment, labels, contacts, billing
+  and files edits are not stored; files are not prefilled.
+- Title: production shows the internal number when a draft has no Job ID
+  (manual-ID companies). The demo has no such job.
+
+- **JOB-1220 is the MINIMAL draft** (2026-12-03): only what "Save as draft"
+  requires — location + Reason for call (`jobNarrative` BY_JOB) — plus the
+  form's pre-filled Job properties. No Type, service (`Job.type`,
+  `serviceId/serviceName` are optional, unset only on a draft), priority,
+  duration, equipment, labels, contacts or assignees, so every empty state
+  shows. The Service module then reads "No Type" / "No Service" /
+  "No Priority" with no icons (Figma 21758-59706).
+- A draft reads its OWN contacts and "Last modified" from its db row (other
+  jobs keep the demo pair / "now"), and carries only REQUIRED forms — no
+  sample forms, since nobody worked it. Unset priority: a draft shows the
+  empty state "No Priority"; any other job the value "No priority" with the
+  hyphen icon, as the lists do (it read "Medium").
 
 ## Still open
 

@@ -282,9 +282,11 @@ export default function ServicePanel({
           <ValueDisplayGroup>
             <ValueDisplay
               label="Type"
-              value={service.type === "recall" ? "Recall" : "New"}
+              // "" → "No Type" (a draft may have none — Figma 21758-59706).
+              value={service.type === "recall" ? "Recall" : service.type === "new" ? "New" : ""}
               // Same icons as the edit form's Type cards (sparkle / clock-rotate-left).
               slotLeft={
+                service.type === "" ? undefined :
                 <Icon
                   icon={service.type === "recall" ? "clock-rotate-left" : "sparkle"}
                   pack="regular"
@@ -311,7 +313,9 @@ export default function ServicePanel({
             <ValueDisplay
               label="Priority"
               value={service.priority}
+              // "" → "No Priority" (a draft's empty state), with no icon.
               slotLeft={
+                service.priority === "" ? undefined :
                 <span style={priorityMeta?.color != null ? { color: priorityMeta.color, display: "inline-flex" } : { display: "inline-flex" }}>
                   <Icon icon={priorityMeta?.icon ?? "hyphen"} pack={priorityMeta?.pack ?? "regular"} size={14} container="square" />
                 </span>

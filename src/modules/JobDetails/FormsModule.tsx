@@ -493,7 +493,10 @@ function seedJobForms(jobId: string): JobForm[] {
     const row = equipmentById(eqId);
     return row == null ? [] : [{ id: row.id, label: row.displayName, category: row.category }];
   })).map((r) => ({ id: id++, name: r.template, template: r.template, visibility: "public", state: r.state, requiredFor: r.label, requiredBy: r.by }));
-  return [...required, ...seeded];
+  // A DRAFT was never worked: no sample forms (filled or in progress), only
+  // the ones its service and equipment require — the minimal draft has none
+  // (2026-12-03).
+  return job.status === "draft" ? required : [...required, ...seeded];
 }
 
 /**

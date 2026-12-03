@@ -127,6 +127,17 @@ export interface JobDetailsProps {
   /** Leaving the job. Unset in a standalone story, where there is nowhere to go. */
   onBack?: () => void;
   /**
+   * A DRAFT job was deleted ("Delete draft" → the prompt → its danger button,
+   * Figma 30866-57849). The page shows the toast itself; the app removes the
+   * job and leaves the page. Unset in a standalone story.
+   */
+  onDraftDeleted?: () => void;
+  /**
+   * "Resume draft" — the app opens the "New job" form with the draft's saved
+   * values (app/shell/newJob.tsx). Unset in a standalone story.
+   */
+  onResumeDraft?: () => void;
+  /**
    * Opening ANOTHER job — the "Recall to" link in the Service module and the
    * Related module's row both use it, in the SAME tab. Unset in a standalone
    * story (and then those rows are inert).
@@ -205,12 +216,15 @@ const liveUsersFor = (record: ListJob): AvatarGroupItem[] =>
 const Tabs = ({
   withDetails = false,
   isPublicView = false,
+  isDraft = false,
   value,
   onChange,
 }: {
   withDetails?: boolean;
   /** Public view: no Timesheet and no Activity (the node's annotation). */
   isPublicView?: boolean;
+  /** Draft job: no Timesheet (Figma 23821-17148) — nobody can log time on it. */
+  isDraft?: boolean;
   value?: string;
   onChange?: (value: string) => void;
 }) => (
@@ -220,7 +234,7 @@ const Tabs = ({
   <TabGroup variant="underlined" value={value} onChange={onChange} defaultValue={value == null ? "service" : undefined}>
     {withDetails && <TabItem value="details">Details</TabItem>}
     <TabItem value="service">Service</TabItem>
-    {!isPublicView && <TabItem value="timesheet">Timesheet</TabItem>}
+    {!isPublicView && !isDraft && <TabItem value="timesheet">Timesheet</TabItem>}
     <TabItem value="summary">Summary</TabItem>
     {!isPublicView && <TabItem value="activity">Activity</TabItem>}
   </TabGroup>
@@ -236,12 +250,14 @@ const Tabs = ({
 const SectionTabs = ({
   withDetails = false,
   isPublicView = false,
+  isDraft = false,
   value,
   onChange,
   hideOnScroll = false,
 }: {
   withDetails?: boolean;
   isPublicView?: boolean;
+  isDraft?: boolean;
   value: string;
   onChange: (value: string) => void;
   /** Mobile: stick under the top bar and hide while scrolling DOWN (see below). */
@@ -255,7 +271,7 @@ const SectionTabs = ({
           redundant. */}
       <div className={styles.sectionTabsScroller}>
         <div className={styles.sectionTabsInner}>
-          <Tabs withDetails={withDetails} isPublicView={isPublicView} value={value} onChange={onChange} />
+          <Tabs withDetails={withDetails} isPublicView={isPublicView} isDraft={isDraft} value={value} onChange={onChange} />
         </div>
       </div>
     </div>
@@ -329,6 +345,8 @@ interface TopBarProps {
   onBack?: () => void;
   /** Desktop: the job's primary actions. The mobile ActionBar owns them instead. */
   actions?: ReactNode;
+  /** Draft job: no Copy URL — a draft is not shared (Figma 23821-17148). */
+  isDraft?: boolean;
 }
 
 // The page's top bar: back + title, the Copy URL button and live users in the
@@ -338,16 +356,19 @@ interface TopBarProps {
 // Copy URL sits next to the job id on every status, at both breakpoints, and
 // in the public view (Figma 21136-58234, 2026-10-27): it left the actions menu
 // and the cancelled / public bars, so there is one place to copy the link.
-const TopBar = ({ mobile = false, onBack, liveUsers, actions }: TopBarProps) => {
+const TopBar = ({ mobile = false, onBack, liveUsers, actions, isDraft = false }: TopBarProps) => {
   const jobId = useCurrentJobId();
   return (
   <TopBarNav
     titleAction={
       // Tooltip copy from Figma 27348-22245. It opens below the button there;
       // the DS tooltip flips below on its own when the bar has no room above.
-      <HoverTooltip text="Copy job link">
-        <IconButton icon="link" variant="ghost" size="lg" aria-label="Copy job link" onClick={copyJobUrl} />
-      </HoverTooltip>
+      // Hidden on a DRAFT job (the node's annotation, 2026-12-03).
+      isDraft ? undefined : (
+        <HoverTooltip text="Copy job link">
+          <IconButton icon="link" variant="ghost" size="lg" aria-label="Copy job link" onClick={copyJobUrl} />
+        </HoverTooltip>
+      )
     }
     liveUsers={liveUsers}
     actions={actions}
@@ -473,6 +494,10 @@ interface JobActions {
   onCreateRecall: () => void;
   /** "Resume draft invoice / estimate" — nothing opens yet: no form is built. */
   onResumeDraft: () => void;
+  /** A DRAFT job's "Delete draft" — asks first (Figma 30866-57849). */
+  onDeleteJobDraft: () => void;
+  /** A DRAFT job's "Resume draft" — the "New job" form with the saved values. */
+  onResumeJobDraft: () => void;
   /** Opens the "Download PDF" form — every Download PDF button and menu item. */
   onDownloadPdf: () => void;
 }
@@ -653,6 +678,8 @@ const CompletedButtons = ({
 //                      recall + Download PDF (DoneButtons; Figma 24568-141430)
 //   cancelled        → NO Actions button and no menu: Download PDF IS the
 //                      bar's button (Figma 24569-142615)
+//   draft            → NO Actions button and no menu: danger "Delete draft"
+//                      + solid "Resume draft" (Figma 30866-57849)
 const ActionButtons = ({
   status,
   onMenu,
@@ -696,6 +723,22 @@ const ActionButtons = ({
       Actions
     </Button>
   );
+  if (status === "draft") {
+    // A draft is not a job yet: it can only be finished in the "New job" form
+    // or thrown away (Figma 30866-57849, 2026-12-03). Same pair on both
+    // breakpoints. Delete needs the EDIT-jobs permission and Resume the
+    // CREATE-jobs one — the viewer is an admin, so both always show here.
+    return (
+      <>
+        <Button size="lg" variant="danger" leftIcon="trash-can" className={grow} onClick={actions.onDeleteJobDraft}>
+          Delete draft
+        </Button>
+        <Button size="lg" variant="solid" leftIcon="pen" className={grow} onClick={actions.onResumeJobDraft}>
+          Resume draft
+        </Button>
+      </>
+    );
+  }
   if (status === "cancelled") {
     // A cancelled job has no lifecycle actions left, so Download PDF comes
     // OUT of the overflow menu and becomes the bar itself (Copy URL is the
@@ -1548,7 +1591,7 @@ const EQUIPMENT_DATE = new Intl.DateTimeFormat("en-US", { month: "long", day: "n
 // (Start / Cancel / Pause / Resume / Change status / Complete) and the time
 // sessions (check-in/out + add/edit/delete). Both shells use it; only the
 // anchored-menu mode (desktop card vs mobile drawer) and layout differ.
-function useJobShell(isDesktop: boolean, record: ListJob) {
+function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => void) {
   const actionMenu = useAnchoredMenu(isDesktop); // the actions ellipsis
   // A completed job's two action-bar buttons each open their own menu.
   const markAsMenu = useAnchoredMenu(isDesktop);
@@ -1682,6 +1725,8 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // job" (27154-49578).
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [unscheduleOpen, setUnscheduleOpen] = useState(false);
+  // "Delete draft?" (Figma 30866-58021).
+  const [deleteDraftOpen, setDeleteDraftOpen] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   // "Reschedule job" (paused/on-hold menu) — the same form again (24226-20672).
   // Lifecycle forms: Pause, Resume, Change active status, Change pause status,
@@ -1820,8 +1865,20 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // each handler: every mutation replaces one of these objects. `elapsed` and
   // the derived active time are deliberately NOT watched — the running timer
   // ticks once a second and is not a change to the job.
-  const [lastModified, setLastModified] = useState<Date>(() => new Date());
+  // A DRAFT shows its own last save (the minimal draft was never edited).
+  const [lastModified, setLastModified] = useState<Date>(() =>
+    record.status === "draft" ? new Date(record.lastModifiedAt) : new Date(),
+  );
   const touchJob = () => setLastModified(new Date());
+  // A DRAFT's contacts are its database row's own (production denormalizes
+  // them onto the job); other jobs keep the demo pair.
+  const draftContacts = useMemo(() => {
+    const dbJob = record.status === "draft" ? jobById(record.id) : undefined;
+    if (dbJob == null) return undefined;
+    const contactOf = (id: string, c: typeof dbJob.reporter): JobContact | null =>
+      c?.name == null ? null : { id, name: c.name, phone: c.phone, email: c.email, phoneExtension: c.phoneExtension };
+    return { reporter: contactOf("job-reporter", dbJob.reporter), supervisor: contactOf("job-supervisor", dbJob.pointOfContact) };
+  }, [record.status, record.id]);
   const firstRender = useRef(true);
   useEffect(() => {
     if (firstRender.current) {
@@ -2002,7 +2059,10 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // Finalized and Cancelled jobs are read-only: no module on any tab can be
   // edited, added to or removed from (Daniel, 2026-10-22). Narrower than
   // `locked` on purpose — a finalized job still lets a tech check out.
-  const readOnly = job.status === "finalized" || job.status === "cancelled";
+  // A DRAFT is read-only too (Figma 21136-58071, 2026-12-03): every Edit / Add
+  // button is hidden — the draft changes only in the "New job" form.
+  const isDraft = job.status === "draft";
+  const readOnly = job.status === "finalized" || job.status === "cancelled" || isDraft;
   // A tech can log time only while the job is actively being worked — NOT while
   // upcoming, unscheduled or cancelled (item 11).
   // Time tracking is SEPARATE from the job lifecycle (Daniel 2026-07-28,
@@ -2030,7 +2090,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   // change that, because this is the viewer's OWN stopwatch.
   const viewerIsAssignee = assignees.includes(viewer.id);
   const canTrackTime =
-    viewerIsAssignee && job.status !== "unscheduled" && job.status !== "cancelled" && (!isDone || checkedIn);
+    viewerIsAssignee && job.status !== "unscheduled" && job.status !== "cancelled" && !isDraft && (!isDone || checkedIn);
   const canAddSessions = canTrackTime;
   // The viewer may manage EVERYBODY's time on this job, not just their own —
   // add, edit and delete sessions in any tech's Timesheet group (Daniel,
@@ -2821,6 +2881,10 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
   };
 
   const actions: JobActions = {
+    onDeleteJobDraft: () => setDeleteDraftOpen(true),
+    // The app opens its "New job" form with the draft's values; inert in a
+    // standalone story.
+    onResumeJobDraft: () => onResumeDraft?.(),
     onStart: () => {
       actionMenu.close();
       setStartOpen(true);
@@ -2922,6 +2986,9 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
 
   return {
     jobId: record.id,
+    isDraft,
+    deleteDraftOpen,
+    setDeleteDraftOpen,
     hasRecall,
     draftChild,
     // Read at every render: the Demo settings and the Service module's type
@@ -2955,6 +3022,7 @@ function useJobShell(isDesktop: boolean, record: ListJob) {
     billing,
     changeBilling,
     lastModified,
+    draftContacts,
     touchJob,
     logContactChange,
     logLabelsChange,
@@ -3089,13 +3157,35 @@ const JobForms = ({
   mobile = false,
   laborRates,
   onAddLaborRate,
+  onDraftDeleted,
 }: {
   s: ShellState;
   mobile?: boolean;
   laborRates?: LaborItem[];
   onAddLaborRate?: () => void;
+  onDraftDeleted?: () => void;
 }) => (
   <>
+    {/* "Delete draft?" (Figma 30866-58021 / 30866-58023). The danger button
+        deletes the draft and shows "Job draft deleted" (Figma 30872-60207);
+        the app then removes the job and returns to the list. The designed
+        error toast ("Couldn't delete the job draft") has no trigger in the
+        demo — nothing here can fail. */}
+    <Prompt
+      open={s.deleteDraftOpen}
+      title="Delete draft?"
+      body="The draft job will be permanently deleted. This action cannot be undone."
+      actionLabel="Delete draft"
+      actionVariant="danger"
+      actionIcon="trash-can"
+      onAction={() => {
+        s.setDeleteDraftOpen(false);
+        toast({ type: "success", title: "Job draft deleted" });
+        onDraftDeleted?.();
+      }}
+      onCancel={() => s.setDeleteDraftOpen(false)}
+      breakpoint={mobile ? "mobile" : "desktop"}
+    />
     <PauseJobForm open={s.pauseOpen} onClose={() => s.setPauseOpen(false)} onPause={s.pauseJob} type={s.pauseFormType} showCheckIn={s.viewerIsAssignee} runningSession={s.runningSession} mobile={mobile} />
     {/* "Hold job" — the Detailed flow (Figma 27210-61490), opened instead of
         the one dialog when the company's setting is "Detailed". */}
@@ -3346,10 +3436,12 @@ interface ShellProps {
   laborRates?: LaborItem[];
   isPublicView: boolean;
   companyHasLogo: boolean;
+  onDraftDeleted?: () => void;
+  onResumeDraft?: () => void;
 }
 
-const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, laborRates, isPublicView, companyHasLogo, chargesConcept, chargesTest }: ShellProps) => {
-  const s = useJobShell(true, record);
+const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, laborRates, isPublicView, companyHasLogo, chargesConcept, chargesTest, onDraftDeleted, onResumeDraft }: ShellProps) => {
+  const s = useJobShell(true, record, onResumeDraft);
   // Desktop tabs switch the main content column; Details is the persistent
   // sidebar, so the tabs are Service / Timesheet / … (default Service).
   const [tab, setTab] = useState(chargesConcept != null || chargesTest != null ? "summary" : "service");
@@ -3361,6 +3453,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
           // Public view: no back button and no live users (the node's annotation).
           onBack={isPublicView ? undefined : onBack}
           liveUsers={isPublicView ? [] : liveUsersFor(record)}
+          isDraft={s.isDraft}
           actions={
             isPublicView ? (
               <PublicActionButtons onDownloadPdf={s.actions.onDownloadPdf} />
@@ -3382,7 +3475,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
           {/* The section tabs belong to the CONTENT AREA, so the bar stops at
               the sidebar's divider instead of running across it. */}
           <div className={styles.mainColumn}>
-          <SectionTabs isPublicView={isPublicView} value={tab} onChange={setTab} />
+          <SectionTabs isPublicView={isPublicView} isDraft={s.isDraft} value={tab} onChange={setTab} />
           <ScrollArea wrapperClassName={styles.mainArea} className={styles.mainAreaScroll}>
             {/* The main column is capped at 560px (Figma: never edge-to-edge) —
                 the Service panel gets the same cap as the Placeholder. */}
@@ -3412,6 +3505,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
               <div className={styles.mainContent}>
                 <SummaryPanel
                   readOnly={s.readOnly}
+                  isDraft={s.isDraft}
                   isPublicView={isPublicView}
                   charges={s.charges}
                   chargesTotal={s.chargesSubtotal}
@@ -3435,6 +3529,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
                   lifecycleSec={s.lifecycle.lifecycleSec}
                   breakdown={s.lifecycle.breakdown}
                   events={s.activityEvents}
+                  isDraft={s.isDraft}
                 />
               </div>
             ) : (
@@ -3470,7 +3565,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
             <DetailsPanel isPublicView={isPublicView} companyHasLogo={companyHasLogo} scheduling={s.scheduling} onSchedulingChange={s.confirmSchedule} onReschedule={() => s.setRescheduleOpen(true)}
           assignees={s.assignees}
           onAssigneesChange={s.changeAssignees}
-          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
+          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
           </ScrollArea>
         </div>
       {/* The actions overflow menu card — it leads with Download PDF on every
@@ -3500,7 +3595,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
       )}
       <StartJobForm open={s.startOpen} onClose={() => s.setStartOpen(false)} onStart={s.startJob} {...startFormRules(s.viewerIsAssignee, s.runningSession)} />
       <CancelJobForm inventoryProducts={inventoryProductsOf(s.charges)} open={s.cancelOpen} onClose={() => s.setCancelOpen(false)} scheduling={s.scheduling} onCancel={s.cancelJob} />
-      <JobForms s={s} laborRates={laborRates} onAddLaborRate={onAddLaborRate} />
+      <JobForms s={s} laborRates={laborRates} onAddLaborRate={onAddLaborRate} onDraftDeleted={onDraftDeleted} />
       <Toaster breakpoint="desktop" />
     </div>
   );
@@ -3511,6 +3606,8 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
 
 const MOBILE_TABS = ["details", "service", "timesheet", "summary", "activity"];
 const PUBLIC_MOBILE_TABS = ["details", "service", "summary"];
+// A draft has no Timesheet (Figma 23821-17148).
+const DRAFT_MOBILE_TABS = ["details", "service", "summary", "activity"];
 const PAGER_SETTLE_MS = 240;
 
 // A real-time swipe pager (Daniel, 2026-07-22): dragging the content moves the
@@ -3667,8 +3764,8 @@ const SwipePager = ({
   );
 };
 
-const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, laborRates, isPublicView, companyHasLogo, chargesConcept, chargesTest }: ShellProps) => {
-  const s = useJobShell(false, record);
+const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, laborRates, isPublicView, companyHasLogo, chargesConcept, chargesTest, onDraftDeleted, onResumeDraft }: ShellProps) => {
+  const s = useJobShell(false, record, onResumeDraft);
   // The Details tab (the desktop right sidebar) is the only tab with real
   // content so far; the others keep the placeholder.
   const [tab, setTab] = useState(chargesConcept != null || chargesTest != null ? "summary" : "details");
@@ -3679,18 +3776,18 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
       {/* The top bar is OUTSIDE the scroller, so it stays fixed while the page
           scrolls (Daniel, 2026-10-04). The tabs bar is INSIDE it and scrolls
           away with the content. */}
-      <TopBar mobile onBack={isPublicView ? undefined : onBack} liveUsers={isPublicView ? [] : liveUsersFor(record)} />
+      <TopBar mobile onBack={isPublicView ? undefined : onBack} liveUsers={isPublicView ? [] : liveUsersFor(record)} isDraft={s.isDraft} />
       <ScrollArea wrapperClassName={styles.mobileScroll} className={styles.mobileScrollInner}>
         {/* The tabs are their own bar here too — a row under the top bar, not
             a part of it (Daniel, 2026-10-04). The ActionBar still owns the
             job's actions at the bottom of the screen. */}
-        <SectionTabs withDetails isPublicView={isPublicView} hideOnScroll value={tab} onChange={setTab} />
+        <SectionTabs withDetails isPublicView={isPublicView} isDraft={s.isDraft} hideOnScroll value={tab} onChange={setTab} />
         {/* Swipe-to-switch-tabs listens ONLY here (the tab content) — not on
             the TopBarNav, the tabs bar or the ActionBar (Daniel, 2026-07-22). */}
         {/* Real-time swipe pager: drag the content to pull the next tab in. */}
         <SwipePager
           // The "Charges only" test has no neighbours to swipe to.
-          tabs={chargesTest != null ? ["summary"] : isPublicView ? PUBLIC_MOBILE_TABS : MOBILE_TABS}
+          tabs={chargesTest != null ? ["summary"] : isPublicView ? PUBLIC_MOBILE_TABS : s.isDraft ? DRAFT_MOBILE_TABS : MOBILE_TABS}
           tab={tab}
           onTabChange={setTab}
           render={(t) =>
@@ -3699,7 +3796,7 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
           <DetailsPanel mobile isPublicView={isPublicView} companyHasLogo={companyHasLogo} scheduling={s.scheduling} onSchedulingChange={s.confirmSchedule} onReschedule={() => s.setRescheduleOpen(true)}
           assignees={s.assignees}
           onAssigneesChange={s.changeAssignees}
-          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
+          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
             ) : t === "service" ? (
               <ServicePanel mobile isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} />
             ) : t === "timesheet" ? (
@@ -3722,6 +3819,7 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
             ) : t === "summary" ? (
               <SummaryPanel
                 readOnly={s.readOnly}
+                isDraft={s.isDraft}
                 isPublicView={isPublicView}
                 charges={s.charges}
                 chargesTotal={s.chargesSubtotal}
@@ -3745,6 +3843,7 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
             lifecycleSec={s.lifecycle.lifecycleSec}
             breakdown={s.lifecycle.breakdown}
             events={s.activityEvents}
+            isDraft={s.isDraft}
           />
             ) : (
               <Placeholder className={styles.mobileContent} />
@@ -3828,26 +3927,30 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
       </Menu>
       <StartJobForm open={s.startOpen} onClose={() => s.setStartOpen(false)} onStart={s.startJob} {...startFormRules(s.viewerIsAssignee, s.runningSession)} mobile />
       <CancelJobForm inventoryProducts={inventoryProductsOf(s.charges)} open={s.cancelOpen} onClose={() => s.setCancelOpen(false)} scheduling={s.scheduling} onCancel={s.cancelJob} mobile />
-      <JobForms s={s} mobile laborRates={laborRates} onAddLaborRate={onAddLaborRate} />
+      <JobForms s={s} mobile laborRates={laborRates} onAddLaborRate={onAddLaborRate} onDraftDeleted={onDraftDeleted} />
       <Toaster breakpoint="mobile" />
     </div>
   );
 };
 
-export default function JobDetails({ record, breakpoint = "auto", roundsTimeUp = COMPANY.roundsTimeUp, onBack, onOpenJob, onAddLaborRate, laborRates, isPublicView = false, companyHasLogo = COMPANY.logo != null, chargesConcept, chargesTest }: JobDetailsProps) {
+export default function JobDetails({ record, breakpoint = "auto", roundsTimeUp = COMPANY.roundsTimeUp, onBack, onDraftDeleted, onResumeDraft, onOpenJob, onAddLaborRate, laborRates, isPublicView = false, companyHasLogo = COMPANY.logo != null, chargesConcept, chargesTest }: JobDetailsProps) {
   const isDesktop = useIsDesktop(breakpoint);
+  // A DRAFT also remounts on every save, and once it becomes a job ("Resume
+  // draft" → the "New job" form → Save as draft / Create): a draft page holds
+  // no edits of its own, and its status, values and logs come from the record.
+  const pageKey = record.status === "draft" ? `${record.id}:draft:${record.lastModifiedAt}` : record.id;
   // Remounting on the job id is deliberate: every module seeds its state from
   // the record, so opening another job has to start those modules over rather
   // than carry the previous job's edits across.
   return (
     <CurrentJobIdProvider id={record.id}>
       {/* The job's forms, shared by the Summary tab and the flows (FormsModule). Keyed like the shells. */}
-      <JobFormsProvider key={record.id}>
+      <JobFormsProvider key={pageKey}>
       <ChargeLogProvider>
         {isDesktop ? (
-          <DesktopShell key={record.id} roundsTimeUp={roundsTimeUp} record={record} onBack={onBack} onOpenJob={onOpenJob} onAddLaborRate={onAddLaborRate} laborRates={laborRates} isPublicView={isPublicView} companyHasLogo={companyHasLogo} chargesConcept={chargesConcept} chargesTest={chargesTest} />
+          <DesktopShell key={pageKey} roundsTimeUp={roundsTimeUp} record={record} onBack={onBack} onOpenJob={onOpenJob} onAddLaborRate={onAddLaborRate} laborRates={laborRates} isPublicView={isPublicView} companyHasLogo={companyHasLogo} chargesConcept={chargesConcept} chargesTest={chargesTest} onDraftDeleted={onDraftDeleted} onResumeDraft={onResumeDraft} />
         ) : (
-          <MobileShell key={record.id} roundsTimeUp={roundsTimeUp} record={record} onBack={onBack} onOpenJob={onOpenJob} onAddLaborRate={onAddLaborRate} laborRates={laborRates} isPublicView={isPublicView} companyHasLogo={companyHasLogo} chargesConcept={chargesConcept} chargesTest={chargesTest} />
+          <MobileShell key={pageKey} roundsTimeUp={roundsTimeUp} record={record} onBack={onBack} onOpenJob={onOpenJob} onAddLaborRate={onAddLaborRate} laborRates={laborRates} isPublicView={isPublicView} companyHasLogo={companyHasLogo} chargesConcept={chargesConcept} chargesTest={chargesTest} onDraftDeleted={onDraftDeleted} onResumeDraft={onResumeDraft} />
         )}
       </ChargeLogProvider>
       </JobFormsProvider>
