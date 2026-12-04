@@ -1,0 +1,23 @@
+{
+  "file": "N0cgcrhj7KhBovYXySJpqZ",
+  "date": "2026-12-04",
+  "note": "Only 2 at-risk nodes in the whole file. Recorded read-only before the update.",
+  "holdJobFiles": {
+    "page": "27197:57526",
+    "path": "Hold Job (Detailed) > Summary > Files > Required > FormModule 30697:68174 > body slot",
+    "displayModule": { "id": "I30697:68174;25284:14055;30697:72821", "oldVariant": "ring=none, banner=false", "oldBody": "bodyOnly=true, accordion=false", "target": "variant=bodyOnly, status=none, banner=false", "indexInFormModuleBody": 1, "sizing": ["FILL", "HUG"], "bodySlotLayout": { "padding": [0,0,0,0], "gap": 16, "mode": "VERTICAL" }, "annotations": 0 },
+    "group": { "retired": "ListItemGroup label=true separated=false; #Group divider=false", "target": "ItemGroup header=true divider=false view=list", "label": "Public", "labelIcon": { "name": "globe", "boundVar": "file-public", "key": "bece4be765eb0b75759c21ce94cd16fdd8e006bf" }, "groupLabelVariant": "primary", "slotRight": false },
+    "rows": [ { "isClickable": false, "isDraggable": false, "avatar": "AvatarFile size=xl type=image (square, image content)", "title": "Image.png", "caption": "No description", "textRight": "4.6 MB", "slotRight": "iconButtonContextMenu", "slotRightIcon": { "name": "ellipsis", "boundVar": "context-menu", "key": "2a26be01d8dd87c040a7af72aaf6933ccf61b220" }, "annotations": 0 } ]
+  },
+  "servicePriority": {
+    "page": "24575:152365",
+    "id": "I23823:24328;31733:62156;26853:2072;25281:15984;27428:118331;25281:15076;25281:15067",
+    "path": "\"Service\" Tab > DisplayModule > body > ValueDisplayGroup > horizontalGroup > ValueDisplay (Priority) > #Value > #Value Content",
+    "oldVariant": "value=iconText (removed from library)",
+    "label": "Priority", "value": "Medium",
+    "icon": { "pack": "customDuotone", "style": "regular", "size": "14px", "iconName#": { "var": "priority/priority-medium#", "key": "f859115b479c5c37e4be08f5bab7ec4e4897eaa6" }, "iconName##": { "var": "priority/priority-medium##", "key": "a181e613320598283509dc2f849ce599fcefe370" }, "glyphFillVarKey": "3cd014b8e3fb3e2b29252549a51bf2cf9cb95a84" },
+    "textFillVarKey": "52c47d83ac1e3e5f8d9f742ab7210aaab3e683c6",
+    "target": "value=text, #Text slotLeft=true, Text Slot Left instance=icon (same as sibling 'Type' field)",
+    "annotations": 0
+  }
+}

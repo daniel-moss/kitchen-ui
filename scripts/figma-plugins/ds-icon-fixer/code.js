@@ -19,8 +19,12 @@
 
 figma.showUI(__html__, { width: 420, height: 520 });
 
-// The Icon's main name property is `iconName#<id>` — NOT `iconName#` /
-// `iconName##` (the duotone ones), which carry an extra `#` before the id.
+// The Icon's main name property is `iconName#<id>`. The duotone pack uses
+// two more (`iconName##<id>` / `iconName###<id>`), the custom and brand packs
+// their own. Every glyph layer says which property drives it through its
+// property link (see glyphLayers) — that link is what maps a layer edit to
+// the property it belongs on (so duotone icons, with TWO glyph
+// layers, are handled the same way as single ones).
 function nameKey(icon) {
   return Object.keys(icon.componentProperties).find(function (k) { return /^iconName#\d/.test(k); });
 }
@@ -37,8 +41,22 @@ async function isDsIcon(node) {
   return set.name === 'Icon' && !!nameKey(node);
 }
 
-function glyphLayer(icon) {
-  return icon.findOne(function (n) { return n.type === 'TEXT'; });
+// The icon's glyph layers, each with the name property that drives it.
+// Inside an instance a layer does not report its property link, and its id
+// does not match the main's, so the layers are paired with the MAIN
+// component's text layers by position (same count, same names) and the link
+// is read there. No pair = no key, and an edited layer without a key is
+// skipped, never guessed.
+async function glyphLayers(icon) {
+  var keys = Object.keys(icon.componentProperties);
+  var main = await icon.getMainComponentAsync();
+  var mt = main ? main.findAll(function (n) { return n.type === 'TEXT'; }) : [];
+  var it = icon.findAll(function (n) { return n.type === 'TEXT'; });
+  return it.map(function (t, i) {
+    var m = mt.length === it.length && mt[i] && mt[i].name === t.name ? mt[i] : null;
+    var ref = m && m.componentPropertyReferences && m.componentPropertyReferences.characters;
+    return { text: t, key: ref && keys.indexOf(ref) !== -1 ? ref : null };
+  });
 }
 
 async function collect() {
@@ -60,38 +78,47 @@ async function collect() {
 
 // What one icon needs. Returns null when it is already healthy.
 async function plan(icon) {
-  var key = nameKey(icon);
-  var text = glyphLayer(icon);
-  if (!text) return null;
   var overrides = icon.overrides || [];
-  var textOv = overrides.find(function (o) { return o.id === text.id; });
-  if (!textOv || textOv.overriddenFields.indexOf('characters') === -1 && textOv.overriddenFields.indexOf('boundVariables') === -1) return null;
-  var p = { icon: icon, key: key, text: text, label: '' };
-  var bound = text.boundVariables && text.boundVariables.characters;
-  var v = bound ? await figma.variables.getVariableByIdAsync(bound.id) : null;
-  if (v && v.remote) {
-    // A DS token (from the library) — bind the property to it.
-    p.alias = bound.id;
-    p.label = text.characters + ' → token ' + v.name;
-  } else if (bound) {
-    // A LOCAL helper variable (a migration workaround), not a DS token: the
-    // property gets the plain name, so the helper can be deleted afterwards.
-    p.literal = text.characters;
-    p.label = text.characters + ' → name (was a local helper variable)';
-  } else {
-    p.literal = text.characters;
-    p.label = text.characters + ' → name';
+  var layers = await glyphLayers(icon);
+  var p = { icon: icon, edits: [], keepFills: [], labels: [] };
+  for (var i = 0; i < layers.length; i++) {
+    var L = layers[i];
+    var ov = overrides.find(function (o) { return o.id === L.text.id; });
+    if (ov && ov.overriddenFields.indexOf('fills') !== -1) p.keepFills.push({ index: i, fills: clonePaints(L.text.fills) });
+    if (!ov || ov.overriddenFields.indexOf('characters') === -1 && ov.overriddenFields.indexOf('boundVariables') === -1) continue;
+    if (!L.key) { p.skip = 'a glyph layer is edited but is not linked to a name property'; continue; }
+    var bound = L.text.boundVariables && L.text.boundVariables.characters;
+    var v = bound ? await figma.variables.getVariableByIdAsync(bound.id) : null;
+    var e = { index: i, key: L.key };
+    var prop = L.key.replace(/#[^#]*$/, '');
+    if (v && v.remote) {
+      // A DS token (from the library) — bind the property to it.
+      e.alias = bound.id;
+      p.labels.push(prop + ': ' + L.text.characters + ' → token ' + v.name);
+    } else if (bound) {
+      // A LOCAL helper variable (a migration workaround), not a DS token: the
+      // property gets the plain name, so the helper can be deleted afterwards.
+      e.literal = L.text.characters;
+      p.labels.push(prop + ': ' + L.text.characters + ' → name (was a local helper variable)');
+    } else {
+      e.literal = L.text.characters;
+      p.labels.push(prop + ': ' + L.text.characters + ' → name');
+    }
+    p.edits.push(e);
   }
+  if (!p.edits.length) return null;
+  p.label = p.labels.join(' ; ');
   // Safety: only edits we can carry across.
+  var glyphIds = layers.map(function (L) { return L.text.id; });
   var bad = [];
-  for (var i = 0; i < overrides.length; i++) {
-    var o = overrides[i];
-    var ok = o.id === text.id ? TEXT_OK : o.id === icon.id ? SELF_OK : [];
+  for (var j = 0; j < overrides.length; j++) {
+    var o = overrides[j];
+    var isGlyph = glyphIds.indexOf(o.id) !== -1;
+    var ok = isGlyph ? TEXT_OK : o.id === icon.id ? SELF_OK : [];
     var extra = o.overriddenFields.filter(function (f) { return ok.indexOf(f) === -1; });
-    if (extra.length) bad.push((o.id === icon.id ? 'icon' : o.id === text.id ? 'glyph' : 'layer') + ': ' + extra.join(', '));
+    if (extra.length) bad.push((o.id === icon.id ? 'icon' : isGlyph ? 'glyph' : 'layer') + ': ' + extra.join(', '));
   }
-  if (bad.length) p.skip = bad.join('; ');
-  p.keepFills = textOv.overriddenFields.indexOf('fills') !== -1 ? clonePaints(text.fills) : null;
+  if (bad.length) p.skip = (p.skip ? p.skip + '; ' : '') + bad.join('; ');
   return p;
 }
 
@@ -104,18 +131,23 @@ function where(node) {
 }
 
 async function apply(p) {
-  var icon = p.icon, key = p.key;
+  var icon = p.icon;
+  var editKeys = p.edits.map(function (e) { return e.key; });
   // Keep the icon's own component-property values (and their bindings) and
-  // its variant, so the reset loses nothing but the glyph-layer edit.
+  // its variant, so the reset loses nothing but the glyph-layer edits.
   var props = {};
   var cp = icon.componentProperties;
   Object.keys(cp).forEach(function (k) {
-    if (k === key || cp[k].type === 'VARIANT') return;
+    if (editKeys.indexOf(k) !== -1 || cp[k].type === 'VARIANT') return;
     props[k] = cp[k].boundVariables && cp[k].boundVariables.value ? { type: 'VARIABLE_ALIAS', id: cp[k].boundVariables.value.id } : cp[k].value;
   });
   var variants = Object.assign({}, icon.variantProperties || {});
-  var fonts = p.text.getRangeAllFontNames(0, Math.max(1, p.text.characters.length));
-  for (var i = 0; i < fonts.length; i++) await figma.loadFontAsync(fonts[i]);
+  var layers = await glyphLayers(icon);
+  for (var l = 0; l < layers.length; l++) {
+    var t0 = layers[l].text;
+    var fonts = t0.getRangeAllFontNames(0, Math.max(1, t0.characters.length));
+    for (var i = 0; i < fonts.length; i++) await figma.loadFontAsync(fonts[i]);
+  }
 
   icon.resetOverrides();
 
@@ -123,17 +155,20 @@ async function apply(p) {
   var drift = {};
   Object.keys(variants).forEach(function (k) { if (now[k] !== variants[k]) drift[k] = variants[k]; });
   if (Object.keys(drift).length) icon.setProperties(drift);
-  props[key] = p.alias ? { type: 'VARIABLE_ALIAS', id: p.alias } : p.literal;
+  p.edits.forEach(function (e) { props[e.key] = e.alias ? { type: 'VARIABLE_ALIAS', id: e.alias } : e.literal; });
   icon.setProperties(props);
-  if (p.keepFills) glyphLayer(icon).fills = p.keepFills;
+  var after = await glyphLayers(icon);
+  p.keepFills.forEach(function (f) { if (after[f.index]) after[f.index].text.fills = f.fills; });
 
   // Read back.
-  var t = glyphLayer(icon);
-  var after = icon.componentProperties[key];
-  var good = p.alias ? !!(after.boundVariables && after.boundVariables.value && after.boundVariables.value.id === p.alias) : after.value === p.literal;
-  var stillEdited = (icon.overrides || []).some(function (o) { return o.id === t.id && o.overriddenFields.indexOf('characters') !== -1; });
-  if (!good) throw new Error('the name property did not take the value');
-  if (stillEdited) throw new Error('the glyph layer is still edited');
+  var ov = icon.overrides || [];
+  p.edits.forEach(function (e) {
+    var v = icon.componentProperties[e.key];
+    var good = e.alias ? !!(v.boundVariables && v.boundVariables.value && v.boundVariables.value.id === e.alias) : v.value === e.literal;
+    if (!good) throw new Error(e.key.replace(/#[^#]*$/, '') + ' did not take the value');
+    var t = after[e.index] && after[e.index].text;
+    if (t && ov.some(function (o) { return o.id === t.id && o.overriddenFields.indexOf('characters') !== -1; })) throw new Error('a glyph layer is still edited');
+  });
 }
 
 async function run(fix) {
