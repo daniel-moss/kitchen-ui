@@ -26,6 +26,7 @@ import { useCurrentJobId } from "./currentJob";
 import { Equipment, EquipmentAvatar, equipmentCaptionText, equipmentIncomplete, equipmentLabel, equipmentTitle } from "./equipment";
 import EquipmentForm, { EquipmentFormValues } from "./EquipmentForm";
 import FilesModule, { FilesLog } from "./FilesModule";
+import { jobTypeIcon, jobTypeLabel, useJobWalk } from "./jobWalk";
 import ServiceForm, { PRIORITIES, ServiceValues } from "./ServiceForm";
 import { noop, slot, useAnchoredMenu } from "./shared";
 
@@ -193,6 +194,8 @@ export default function ServicePanel({
   readOnly = false,
   onOpenJob,
   onFilesLog,
+  hasInventoryProducts = false,
+  typeLockChild,
 }: {
   /** The Files module's changes, for the activity log. */
   onFilesLog?: (log: FilesLog) => void;
@@ -233,7 +236,20 @@ export default function ServicePanel({
   readOnly?: boolean;
   /** Opens the recalled job — the "Recall to" link navigates to it, same tab. */
   onOpenJob?: (id: string) => void;
+  /**
+   * The job's charges include a product tracked in inventory. The job walk
+   * edit form warns under Type that changing it adjusts stock (Figma
+   * 30901-56160). Default false.
+   */
+  hasInventoryProducts?: boolean;
+  /**
+   * The job's first child (an invoice or estimate, drafts included, or a
+   * recall) — the job walk edit form locks Type while one exists.
+   */
+  typeLockChild?: { kind: "estimate" | "invoice" | "recall"; id?: string };
 }) {
+  // TEMPORARY job walk version (Figma 30898-52391): Service · Job walk · Recall.
+  const withJobWalk = useJobWalk() != null;
   const [serviceOpen, setServiceOpen] = useState(false);
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   // The piece the side panel shows, and whether it is open — kept SEPARATE on
@@ -283,12 +299,12 @@ export default function ServicePanel({
             <ValueDisplay
               label="Type"
               // "" → "No Type" (a draft may have none — Figma 21758-59706).
-              value={service.type === "recall" ? "Recall" : service.type === "new" ? "New" : ""}
-              // Same icons as the edit form's Type cards (sparkle / clock-rotate-left).
+              value={jobTypeLabel(service.type, withJobWalk)}
+              // Same icons as the edit form's Type cards.
               slotLeft={
                 service.type === "" ? undefined :
                 <Icon
-                  icon={service.type === "recall" ? "clock-rotate-left" : "sparkle"}
+                  icon={jobTypeIcon(service.type, withJobWalk)}
                   pack="regular"
                   size={14}
                   container="square"
@@ -327,7 +343,7 @@ export default function ServicePanel({
           </ValueDisplayGroup>
         }
       />
-      <ServiceForm open={serviceOpen} onClose={() => setServiceOpen(false)} initial={service} onSave={onServiceChange} mobile={mobile} />
+      <ServiceForm open={serviceOpen} onClose={() => setServiceOpen(false)} initial={service} onSave={onServiceChange} mobile={mobile} withJobWalk={withJobWalk} hasInventoryProducts={hasInventoryProducts} typeLockChild={typeLockChild} />
 
       {/* Equipment (Figma 21760-11304, "Next Update" 2026-10-26) — a row per
           job equipment; empty → caption-only "No equipment", no Counter.

@@ -881,7 +881,7 @@ const JOBS_AT_ANCHOR: Job[] = [
   {
     id: "JOB-1202",
     locationId: "wildwood-airport",
-    serviceId: "fryer-service",
+    serviceId: "fryer-pm",
     serviceName: "Fryer preventive maintenance",
     status: "upcoming",
     priority: 3,
@@ -931,7 +931,7 @@ const JOBS_AT_ANCHOR: Job[] = [
     // hinge's product has no description (the Cancel job "No Description" row).
     lineItemsAddedEarly: true,
     locationId: "northpoint-hotel",
-    serviceId: "freezer-seal",
+    serviceId: "freezer-door",
     serviceName: "Walk-in freezer door repair",
     status: "pastDue",
     priority: 2,
@@ -981,7 +981,7 @@ const JOBS_AT_ANCHOR: Job[] = [
   {
     id: "JOB-1205",
     locationId: "harbour-pier",
-    serviceId: "dishwasher",
+    serviceId: "dishwasher-rinse-aid",
     serviceName: "Dishwasher rinse-aid line replacement",
     status: "unscheduled",
     durationMinutes: 180,
@@ -1000,7 +1000,7 @@ const JOBS_AT_ANCHOR: Job[] = [
   {
     id: "JOB-1206",
     locationId: "bayside-commissary",
-    serviceId: "combi-oven",
+    serviceId: "combi-oven-service",
     serviceName: "Combi oven quarterly service",
     status: "upcoming",
     priority: 3,
@@ -1022,7 +1022,7 @@ const JOBS_AT_ANCHOR: Job[] = [
   {
     id: "JOB-1207",
     locationId: "mission-24th",
-    serviceId: "hood-cleaning",
+    serviceId: "hood-estimate-visit",
     serviceName: "Hood cleaning estimate visit",
     status: "draft",
     assigneeIds: [],
@@ -1042,7 +1042,7 @@ const JOBS_AT_ANCHOR: Job[] = [
   {
     id: "JOB-1208",
     locationId: "sunset-judah",
-    serviceId: "steam-table",
+    serviceId: "proofer-thermostat",
     serviceName: "Proofer thermostat replacement",
     status: "onHoldExternal",
     subStatusId: "sub-parts",
@@ -1065,7 +1065,7 @@ const JOBS_AT_ANCHOR: Job[] = [
   {
     id: "JOB-1209",
     locationId: "wildwood-downtown",
-    serviceId: "range-burner",
+    serviceId: "range-pilot",
     serviceName: "Range pilot relight",
     status: "finalized",
     scheduledFor: "2026-07-30T10:00:00",
@@ -1086,7 +1086,7 @@ const JOBS_AT_ANCHOR: Job[] = [
   {
     id: "JOB-1210",
     locationId: "ferry-main",
-    serviceId: "prep-fridge",
+    serviceId: "reach-in-diagnostic",
     serviceName: "Reach-in cooler diagnostic",
     status: "cancelled",
     scheduledFor: "2026-08-15T13:00:00",
@@ -1214,7 +1214,7 @@ const JOBS_AT_ANCHOR: Job[] = [
     // Made from the approved estimate EST-2263 — invoice actions only.
     id: "JOB-1216",
     locationId: "wildwood-airport",
-    serviceId: "walk-in-cooler",
+    serviceId: "walk-in-compressor",
     serviceName: "Walk-in cooler compressor replacement",
     status: "completed",
     priority: 2,
@@ -1285,7 +1285,7 @@ const JOBS_AT_ANCHOR: Job[] = [
     // draft estimate".
     id: "JOB-1219",
     locationId: "northpoint-hotel",
-    serviceId: "hood-cleaning",
+    serviceId: "hood-inspection",
     serviceName: "Grill hood inspection",
     status: "completed",
     priority: 4,
@@ -1503,6 +1503,20 @@ const SERVICES_AT_ANCHOR: Service[] = [
   { id: "prep-fridge", name: "Prep fridge compressor service", defaultPriority: 2, defaultDurationMinutes: 120, createdAt: "2022-05-23T09:57:00" },
   { id: "grease-trap", name: "Grease trap service", defaultPriority: 3, defaultDurationMinutes: 90, createdAt: "2022-05-23T10:01:00" },
   { id: "espresso", name: "Espresso machine descale", defaultPriority: null, defaultDurationMinutes: 45, createdAt: "2022-05-23T10:09:00" },
+  // The curated jobs' own services (Daniel, 2026-12-04): those jobs used to
+  // point at another service's id with a different name, so the Service
+  // input could not find them. Added after the old rows — the regenerate
+  // script keeps its own copy of the first twelve.
+  { id: "fryer-pm", name: "Fryer preventive maintenance", defaultPriority: 3, defaultDurationMinutes: 180, createdAt: "2023-03-14T09:00:00" },
+  { id: "freezer-door", name: "Walk-in freezer door repair", defaultPriority: 2, defaultDurationMinutes: 90, createdAt: "2023-03-14T09:07:00" },
+  { id: "dishwasher-rinse-aid", name: "Dishwasher rinse-aid line replacement", defaultPriority: null, defaultDurationMinutes: 180, createdAt: "2023-03-14T09:14:00" },
+  { id: "combi-oven-service", name: "Combi oven quarterly service", defaultPriority: 3, defaultDurationMinutes: 150, createdAt: "2023-03-14T09:21:00" },
+  { id: "hood-estimate-visit", name: "Hood cleaning estimate visit", defaultPriority: null, defaultDurationMinutes: 60, createdAt: "2023-03-14T09:28:00" },
+  { id: "proofer-thermostat", name: "Proofer thermostat replacement", defaultPriority: 2, defaultDurationMinutes: 60, createdAt: "2023-03-14T09:35:00" },
+  { id: "range-pilot", name: "Range pilot relight", defaultPriority: null, defaultDurationMinutes: 45, createdAt: "2023-03-14T10:42:00" },
+  { id: "reach-in-diagnostic", name: "Reach-in cooler diagnostic", defaultPriority: null, defaultDurationMinutes: 90, createdAt: "2023-03-14T10:49:00" },
+  { id: "walk-in-compressor", name: "Walk-in cooler compressor replacement", defaultPriority: 2, defaultDurationMinutes: 240, createdAt: "2023-03-14T10:56:00" },
+  { id: "hood-inspection", name: "Grill hood inspection", defaultPriority: 4, defaultDurationMinutes: 60, createdAt: "2023-03-14T10:03:00" },
 ];
 
 // ---- the LABOR pricebook (2026-09-16, the Labor list) -----------------------

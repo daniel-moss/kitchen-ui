@@ -95,9 +95,13 @@ export default function NewServiceForm({ open, onClose, onCreated, breakpoint = 
     >
       <div className={styles.form}>
         <Input label="Name">
+          {/* Input rules (Figma 24596-38133): text keyboard, autocorrect and
+              auto-capitalisation OFF. */}
           <TextField
             value={name}
             onChange={(event) => setName(event.target.value)}
+            autoCorrect="off"
+            autoCapitalize="off"
             isValid={!(showErrors && name.trim() === "")}
           />
         </Input>

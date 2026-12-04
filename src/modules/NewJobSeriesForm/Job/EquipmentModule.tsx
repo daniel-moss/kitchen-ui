@@ -1,5 +1,8 @@
+import { useState } from "react";
+
 import FormModule from "../../../components/FormModule/FormModule";
 import { EQUIPMENT_LABELS, equipmentOf } from "../../../data/db";
+import EquipmentPanel from "../../EquipmentPanel/EquipmentPanel";
 import { Equipment } from "../../../data/db/types";
 import { NewEquipment } from "../../NewEquipmentForm/NewEquipmentForm.types";
 import EquipmentPicker from "../../shared/EquipmentPicker";
@@ -30,10 +33,23 @@ export default function EquipmentModule({
   locationLabel,
   mobile,
 }: EquipmentModuleProps) {
-  const pool = [
+  const rows = [
     ...(locationId ? equipmentOf(locationId) : []),
     ...sessionEquipment.filter((row) => row.locationId === (locationId ?? "created")),
-  ].map(toEquipment);
+  ];
+  const pool = rows.map(toEquipment);
+
+  // A picked row opens the "Equipment" side panel (Figma 24361-33322). The
+  // record is local, so the panel's own edits show while it is open. Kept
+  // apart from `panelOpen` so the slide-out plays before it unmounts.
+  const [previewed, setPreviewed] = useState<Equipment | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const openEquipment = (id: string) => {
+    const record = rows.find((row) => row.id === id);
+    if (record == null) return;
+    setPreviewed(record);
+    setPanelOpen(true);
+  };
 
   // A piece created in the flow joins the location's pool (the picker ticks it).
   const createEquipment = (created: NewEquipment) => {
@@ -69,7 +85,25 @@ export default function EquipmentModule({
         onCreate={createEquipment}
         locationLabel={locationLabel ?? ""}
         mobile={mobile}
+        onOpenEquipment={openEquipment}
       />
+      {previewed != null && (
+        <EquipmentPanel
+          open={panelOpen}
+          onClose={() => setPanelOpen(false)}
+          equipment={previewed}
+          breakpoint={mobile ? "mobile" : "desktop"}
+          onSaveDetails={(edits) => setPreviewed((prev) => (prev == null ? prev : { ...prev, ...edits }))}
+          onSaveLabels={(labels) =>
+            setPreviewed((prev) =>
+              prev == null
+                ? prev
+                : { ...prev, labelIds: EQUIPMENT_LABELS.filter((label) => labels.includes(label.name)).map((label) => label.id) },
+            )
+          }
+          onSaveNotes={(notes) => setPreviewed((prev) => (prev == null ? prev : { ...prev, notes: notes === "" ? undefined : notes }))}
+        />
+      )}
     </FormModule>
   );
 }

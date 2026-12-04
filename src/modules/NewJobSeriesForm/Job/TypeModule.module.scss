@@ -1,4 +1,4 @@
-// "Type" module — possible recalls above the radios (the node's order).
+// "Type" module — radios, then "Recall to" (Recall only), then possible recalls.
 
 .stack {
   display: flex;
@@ -12,9 +12,9 @@
   pointer-events: none;
 }
 
-// The Recall radio's content: field + the recalled job's Card, 12px apart.
+// "Recall to": the field + the recalled job's Card, 8px apart (the node).
 .recallContent {
   display: flex;
   flex-direction: column;
-  gap: var(--size-3);
+  gap: var(--size-2);
 }

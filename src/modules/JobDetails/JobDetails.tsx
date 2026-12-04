@@ -78,6 +78,7 @@ import { useJobFiles, useJobTexts } from "./jobWork";
 import PauseJobForm from "./PauseJobForm";
 import { defaultScheduling, durationLabel, formatFullDate, Scheduling, scheduledForLabel } from "./SchedulingForm";
 import { defaultServiceValues, ServiceValues } from "./ServiceForm";
+import { useJobWalk } from "./jobWalk";
 import ServicePanel from "./ServicePanel";
 import { Equipment, equipmentSentenceName } from "./equipment";
 import { EquipmentFormValues } from "./EquipmentForm";
@@ -430,33 +431,36 @@ const pdfMenuItem = (onClose: () => void, actions: JobActions) => (
  * On mobile Download PDF is an icon button, so the two labelled buttons share
  * the rest of the row.
  *
- * Create recall is hidden once the job HAS a recall job (the node's
- * annotation).
+ * Create recall is hidden once the job HAS a recall job, on a Job walk (job
+ * walk stories, Figma 30898-55283) and without the create-jobs permission.
+ * Without it the two buttons share the mobile row and Download PDF keeps its
+ * label ("No Recall" frames 30898-55421, Daniel 2026-12-04).
  */
 const DoneButtons = ({
   actions,
-  hasRecall,
+  canCreateRecall,
   mobile,
 }: {
   actions: JobActions;
-  hasRecall: boolean;
+  canCreateRecall: boolean;
   mobile: boolean;
 }) => {
   const grow = mobile ? styles.grow : undefined;
+  const showRecall = canCreateRecall && COMPANY.viewerPermissions.createJobs;
   return (
     <>
       <Button size="lg" variant="ghost" leftIcon="paper-plane" className={grow} onClick={actions.onResendSummary}>
         Send summary
       </Button>
-      {!hasRecall && COMPANY.viewerPermissions.createJobs && (
+      {showRecall && (
         <Button size="lg" variant="ghost" leftIcon="clock-rotate-left" className={grow} onClick={actions.onCreateRecall}>
           Create recall
         </Button>
       )}
-      {mobile ? (
+      {mobile && showRecall ? (
         <IconButton icon="download" variant="ghost" size="lg" aria-label="Download PDF" onClick={actions.onDownloadPdf} />
       ) : (
-        <Button size="lg" variant="ghost" leftIcon="download" onClick={actions.onDownloadPdf}>
+        <Button size="lg" variant="ghost" leftIcon="download" className={grow} onClick={actions.onDownloadPdf}>
           Download PDF
         </Button>
       )}
@@ -537,9 +541,13 @@ interface BillingButtons {
  *   on + the edit permission), and hides the other pair too. A saved child
  *   finalizes the job, so it never reaches this bar.
  *
+ * - Job walk stories (Figma 30898-53476): the pair follows the Type instead —
+ *   a Job walk gets the estimate pair only, Service or Recall the invoice pair
+ *   only (`pairs`).
+ *
  * Reads `COMPANY` when called — the Demo settings change it at run time.
  */
-const billingButtons = (hasParent: boolean, draft: DraftChild | null): BillingButtons => {
+const billingButtons = (pairs: "invoice" | "estimate" | "both", draft: DraftChild | null): BillingButtons => {
   const can = COMPANY.viewerPermissions;
   if (draft != null) {
     const canResume =
@@ -548,11 +556,13 @@ const billingButtons = (hasParent: boolean, draft: DraftChild | null): BillingBu
         : COMPANY.featureEstimatesEnabled && can.editEstimates;
     return { createInvoice: false, markInvoiced: false, createEstimate: false, markEstimated: false, resumeDraft: canResume ? draft.kind : null };
   }
+  const invoices = pairs !== "estimate";
+  const estimates = pairs !== "invoice";
   return {
-    createInvoice: COMPANY.featureInvoicesEnabled && can.createInvoices,
-    markInvoiced: can.editJobsFull,
-    createEstimate: !hasParent && COMPANY.featureEstimatesEnabled && can.createEstimates,
-    markEstimated: !hasParent && can.editJobsFull,
+    createInvoice: invoices && COMPANY.featureInvoicesEnabled && can.createInvoices,
+    markInvoiced: invoices && can.editJobsFull,
+    createEstimate: estimates && COMPANY.featureEstimatesEnabled && can.createEstimates,
+    markEstimated: estimates && can.editJobsFull,
     resumeDraft: null,
   };
 };
@@ -687,7 +697,7 @@ const ActionButtons = ({
   actions,
   markAsMenu,
   createMenu,
-  hasRecall,
+  canCreateRecall,
   billing,
   mobile = false,
 }: {
@@ -697,8 +707,8 @@ const ActionButtons = ({
   actions: JobActions;
   markAsMenu: MenuTrigger;
   createMenu: MenuTrigger;
-  /** The job already has a recall job — "Create recall" is hidden. */
-  hasRecall: boolean;
+  /** False hides "Create recall": the job has a recall, or is a Job walk. */
+  canCreateRecall: boolean;
   /** A completed job's billing buttons — see `billingButtons`. */
   billing: BillingButtons;
   /**
@@ -752,7 +762,7 @@ const ActionButtons = ({
     );
   }
   if (status === "finalized") {
-    return <DoneButtons actions={actions} hasRecall={hasRecall} mobile={mobile} />;
+    return <DoneButtons actions={actions} canCreateRecall={canCreateRecall} mobile={mobile} />;
   }
   if (status === "completed") {
     return (
@@ -858,15 +868,15 @@ const jobActionMenuItems = ({
   status,
   actions,
   onClose,
-  hasRecall,
+  canCreateRecall,
   hasDraftChild,
 }: {
   status: JobStatus;
   actions: JobActions;
   /** Closes the menu — Download PDF acts and dismisses. */
   onClose: () => void;
-  /** The job already has a recall job — "Create recall" is hidden. */
-  hasRecall: boolean;
+  /** False hides "Create recall": the job has a recall, or is a Job walk. */
+  canCreateRecall: boolean;
   /**
    * A completed job has a DRAFT invoice or estimate — "Resume" hides.
    */
@@ -904,7 +914,7 @@ const jobActionMenuItems = ({
           </MenuItemGroup>
         )}
         <MenuItemGroup>
-          {!hasRecall && COMPANY.viewerPermissions.createJobs && (
+          {canCreateRecall && COMPANY.viewerPermissions.createJobs && (
             <MenuItem label="Create recall" slotLeft={slot("clock-rotate-left")} onClick={actions.onCreateRecall} />
           )}
           {sendSummary}
@@ -1603,7 +1613,12 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
   const [assignees, setAssignees] = useState<number[]>(record.assigneeIds);
   // The Service module's values — edited via ServiceForm; the Details panel's
   // Related module mirrors its "Recall to".
-  const [serviceValues, setServiceValues] = useState<ServiceValues>(() => defaultServiceValues(record));
+  // TEMPORARY job walk stories: a story may open the job as a "Job walk".
+  const jobWalk = useJobWalk();
+  const [serviceValues, setServiceValues] = useState<ServiceValues>(() => {
+    const values = defaultServiceValues(record);
+    return jobWalk?.initialType != null && values.type === "new" ? { ...values, type: jobWalk.initialType } : values;
+  });
   // The job's equipment (ids into the location's pool) — lifted here so the
   // Service call form (Summary tab) reads the live Equipment-module list.
   const [equipmentIds, setEquipmentIds] = useState<string[]>(() => seedEquipmentIds(record));
@@ -2038,7 +2053,7 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
   // Saving the Service form is the only caller of onServiceChange, so the diff
   // between the two value sets IS the edit the user just made.
   const changeServiceValues = (next: ServiceValues) => {
-    const changes = diffServiceValues(serviceValues, next);
+    const changes = diffServiceValues(serviceValues, next, jobWalk != null);
     setServiceValues(next);
     if (changes.length === 0) return;
     setActivityEvents((prev) => [
@@ -2993,7 +3008,19 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
     draftChild,
     // Read at every render: the Demo settings and the Service module's type
     // can change it.
-    billingButtons: billingButtons(hasParentEstimate || serviceValues.type === "recall", draftChild),
+    billingButtons: billingButtons(
+      jobWalk != null
+        ? serviceValues.type === "jobWalk"
+          ? "estimate"
+          : "invoice"
+        : hasParentEstimate || serviceValues.type === "recall"
+          ? "invoice"
+          : "both",
+      draftChild,
+    ),
+    // A job has one recall at most, and a Job walk cannot be recalled
+    // (job walk stories, Figma 30898-53476 / 30898-55283).
+    canCreateRecall: !hasRecall && !(jobWalk != null && serviceValues.type === "jobWalk"),
     convertedInto,
     charges,
     chargesSubtotal,
@@ -3465,7 +3492,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
               actions={s.actions}
               markAsMenu={s.markAsMenu}
               createMenu={s.createMenu}
-              hasRecall={s.hasRecall}
+              canCreateRecall={s.canCreateRecall}
               billing={s.billingButtons}
             />
             )
@@ -3481,7 +3508,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
                 the Service panel gets the same cap as the Placeholder. */}
             {tab === "service" ? (
               <div className={styles.mainContent}>
-                <ServicePanel isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} />
+                <ServicePanel isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} hasInventoryProducts={inventoryProductsOf(s.charges).length > 0} typeLockChild={s.convertedInto[0] ?? (s.hasRecall ? { kind: "recall", id: recallOf(s.jobId)?.id } : undefined)} />
               </div>
             ) : tab === "timesheet" ? (
               <div className={styles.mainContent}>
@@ -3574,7 +3601,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
       {s.actionMenu.pos != null && (
         <div ref={s.actionMenu.cardRef} className={styles.contextMenu} style={{ left: s.actionMenu.pos.left, top: s.actionMenu.pos.top }}>
           <Menu open={s.actionMenu.open} onClose={s.actionMenu.close} breakpoint="desktop">
-            {jobActionMenuItems({ status: s.job.status, actions: s.actions, onClose: s.actionMenu.close, hasRecall: s.hasRecall, hasDraftChild: s.draftChild != null })}
+            {jobActionMenuItems({ status: s.job.status, actions: s.actions, onClose: s.actionMenu.close, canCreateRecall: s.canCreateRecall, hasDraftChild: s.draftChild != null })}
           </Menu>
         </div>
       )}
@@ -3798,7 +3825,7 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
           onAssigneesChange={s.changeAssignees}
           assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
             ) : t === "service" ? (
-              <ServicePanel mobile isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} />
+              <ServicePanel mobile isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} hasInventoryProducts={inventoryProductsOf(s.charges).length > 0} typeLockChild={s.convertedInto[0] ?? (s.hasRecall ? { kind: "recall", id: recallOf(s.jobId)?.id } : undefined)} />
             ) : t === "timesheet" ? (
           <TimesheetPanel
             assignees={s.assigneeUsers}
@@ -3882,7 +3909,7 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
           actions={s.actions}
           markAsMenu={s.markAsMenu}
           createMenu={s.createMenu}
-          hasRecall={s.hasRecall}
+          canCreateRecall={s.canCreateRecall}
           billing={s.billingButtons}
           mobile
         />
@@ -3905,7 +3932,7 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
         drawerHeader={<JobMenuHeader />}
         breakpoint="mobile"
       >
-        {jobActionMenuItems({ status: s.job.status, actions: s.actions, onClose: s.actionMenu.close, hasRecall: s.hasRecall, hasDraftChild: s.draftChild != null })}
+        {jobActionMenuItems({ status: s.job.status, actions: s.actions, onClose: s.actionMenu.close, canCreateRecall: s.canCreateRecall, hasDraftChild: s.draftChild != null })}
       </Menu>
       {/* A completed job's two button menus become drawers on mobile, under the
           same job header as the overflow menu (Figma 24590-203977 / 24590-204300). */}

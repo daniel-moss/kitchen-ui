@@ -4,6 +4,7 @@ import { User, users } from "../../data/users";
 import { Billing, BILLING_INTENTION_LABELS, billingClientName } from "./BillingForm";
 import { JobProperties, MODULE_DATE } from "./JobPropertiesForm";
 import { durationLabel, Scheduling, scheduledForLabel } from "./SchedulingForm";
+import { jobTypeIcon, jobTypeLabel } from "./jobWalk";
 import { PRIORITIES, ServiceValues } from "./ServiceForm";
 import { Equipment, EQUIPMENT_POOL, equipmentSentenceName } from "./equipment";
 
@@ -68,8 +69,12 @@ export interface FieldChange {
   removedOnly?: boolean;
 }
 
-const TYPE_ICON = (value: string): ValueIcon =>
-  value === "recall" ? { icon: "clock-rotate-left", pack: "regular" } : { icon: "sparkle", pack: "regular" };
+// The job walk version (TEMPORARY) names "new" "Service" and adds "Job walk"
+// — see jobWalk.tsx.
+const TYPE_ICON = (value: string, withJobWalk = false): ValueIcon => ({
+  icon: jobTypeIcon(value, withJobWalk),
+  pack: "regular",
+});
 
 const PRIORITY_ICON = (value: string): ValueIcon | undefined => {
   const priority = PRIORITIES.find((p) => p.value === value);
@@ -268,12 +273,12 @@ const SERVICE_FIELDS: {
   key: keyof ServiceValues;
   label: string;
   longText?: boolean;
-  format?: (value: string) => string;
+  format?: (value: string, withJobWalk: boolean) => string;
   /** Only Type and Priority carry a glyph — the rest are plain text. */
-  icon?: (value: string) => ValueIcon | undefined;
+  icon?: (value: string, withJobWalk: boolean) => ValueIcon | undefined;
 }[] = [
   { key: "reason", label: "Reason for call", longText: true },
-  { key: "type", label: "Type", format: (v) => (v === "recall" ? "Recall" : "New"), icon: TYPE_ICON },
+  { key: "type", label: "Type", format: jobTypeLabel, icon: TYPE_ICON },
   { key: "recallTo", label: "Recall to" },
   { key: "service", label: "Service" },
   { key: "priority", label: "Priority", icon: PRIORITY_ICON },
@@ -396,7 +401,7 @@ export function diffBilling(before: Billing, after: Billing): FieldChange[] {
 }
 
 /** The Service fields that changed, in form order. Empty when nothing changed. */
-export function diffServiceValues(before: ServiceValues, after: ServiceValues): FieldChange[] {
+export function diffServiceValues(before: ServiceValues, after: ServiceValues, withJobWalk = false): FieldChange[] {
   const changes: FieldChange[] = [];
 
   for (const field of SERVICE_FIELDS) {
@@ -407,12 +412,12 @@ export function diffServiceValues(before: ServiceValues, after: ServiceValues): 
     const format = field.format ?? ((value: string) => value);
     changes.push({
       label: field.label,
-      oldValue: from === "" ? "" : format(from),
-      newValue: to === "" ? "" : format(to),
+      oldValue: from === "" ? "" : format(from, withJobWalk),
+      newValue: to === "" ? "" : format(to, withJobWalk),
       longText: field.longText,
       // An empty side has no value, so it has no glyph either.
-      oldIcon: from === "" ? undefined : field.icon?.(from),
-      newIcon: to === "" ? undefined : field.icon?.(to),
+      oldIcon: from === "" ? undefined : field.icon?.(from, withJobWalk),
+      newIcon: to === "" ? undefined : field.icon?.(to, withJobWalk),
     });
   }
 

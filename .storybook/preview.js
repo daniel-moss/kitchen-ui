@@ -935,16 +935,16 @@ const preview = {
             ],
             "Job",
             [
-              // Every folder in "Job" runs A to Z (Daniel, 2026-10-26) —
-              // quotes are ignored; the story lists keep their own order.
-              '"Create" Form',
-              ["Job", ["Desktop", "Mobile"], "Series", []],
+              // Every FOLDER in "Job" runs A to Z, at every level (Daniel,
+              // 2026-10-26; re-applied 2026-12-04) — quotes are ignored. Only
+              // the story lists (Desktop, Mobile, …) keep their own order.
               "Details",
               [
                 "Forms",
                 [
                   "Cancel Job",
                   "Change Active Status",
+                  "Change Completed Status",
                   "Change Hold Status",
                   "Change Pause Status",
                   "Download PDF",
@@ -958,15 +958,34 @@ const preview = {
                   "Start Job",
                   "Unschedule Job",
                 ],
+                // TEMPORARY job walk copy of the page (Daniel, 2026-12-04).
+                "Job Walk",
+                [
+                  "Child Estimate",
+                  ["Desktop", "Mobile"],
+                  "Child Invoice",
+                  ["Desktop", "Mobile"],
+                  "Draft",
+                  ["Desktop", "Mobile"],
+                  "From Estimate",
+                  ["Desktop", "Mobile"],
+                  "From Job",
+                  ["Desktop", "Mobile"],
+                  "No Parent",
+                  ["Desktop", "Mobile"],
+                ],
                 "Modules",
                 [
+                  // The read-only view of a completed job form (Daniel, 2026-10-26).
+                  "Forms",
+                  ["Preview", ["PanelDesktop", "PanelMobile", "Mapping", "ServiceCall", "HiddenAnswers", "HotSideRepair"]],
+                  "Lifecycle",
+                  ["Concept 1", "Concept 2", "Concept 3", "Concept 4", "Concept 5"],
                   // The Summary tab's line-item modules (was "Charges" until
                   // 2026-11-16). "Current" = what Job Details really renders,
                   // line-item modules only; the Concepts are the user-test copies.
                   "Line-items",
                   [
-                    "Current",
-                    ["Desktop", "Mobile", "Editing locked", "Editing locked / Mobile", "Read-only", "Empty"],
                     "Concept 1",
                     ["Desktop", "Mobile", "Empty", "Read-only"],
                     "Concept 2",
@@ -986,12 +1005,9 @@ const preview = {
                       "Several Cards",
                       "Several Cards / Mobile",
                     ],
+                    "Current",
+                    ["Desktop", "Mobile", "Editing locked", "Editing locked / Mobile", "Read-only", "Empty"],
                   ],
-                  // The read-only view of a completed job form (Daniel, 2026-10-26).
-                  "Forms",
-                  ["Preview", ["PanelDesktop", "PanelMobile", "Mapping", "ServiceCall", "HiddenAnswers", "HotSideRepair"]],
-                  "Lifecycle",
-                  ["Concept 1", "Concept 2", "Concept 3", "Concept 4", "Concept 5"],
                   // The Charges segment's module under the Subtotal (2026-11-14).
                   "Profitability",
                   ["Desktop", "Mobile", "Loss", "Zero", "No cost", "No line items"],
@@ -1008,12 +1024,18 @@ const preview = {
                 "Public View",
                 ["Desktop", "Mobile"],
               ],
+              // Was filed under "Location" by mistake, so it fell to the end.
+              '"New Job" Form',
+              [
+                "Default",
+                ["Desktop", "Mobile"],
+                // TEMPORARY job walk version (Daniel, 2026-12-04).
+                "Job Walk",
+                ["From Estimate", ["Desktop", "Mobile"], "From Job", ["Desktop", "Mobile"], "No Parent", ["Desktop", "Mobile"]],
+              ],
             ],
             "Location",
-            [
-              '"New Location" Form',
-              ["Desktop", "Mobile"],
-            ],
+            ['"New Location" Form', ["Desktop", "Mobile"]],
             "Pricebook Items",
             [
               "Discount",

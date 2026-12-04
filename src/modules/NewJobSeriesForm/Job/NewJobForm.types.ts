@@ -1,3 +1,4 @@
+import type { JobOrigin } from "./TypeModule.types";
 import { DraftFormValues } from "./draftSeed";
 import { DialogBreakpoint } from "../../../components/Dialog/Dialog.types";
 
@@ -26,6 +27,14 @@ export interface NewJobFormProps {
   onEditDraft?: () => void;
   /** "auto" (default) follows the viewport; desktop/mobile force one. */
   breakpoint?: DialogBreakpoint;
+  /**
+   * TEMPORARY (Daniel, 2026-12-04): the first release keeps production's job
+   * walk, so Type gets 3 options — Service · Job walk · Recall. Only the
+   * "Job walk" stories turn it on; the Demo never does. Remove with job walk.
+   */
+  withJobWalk?: boolean;
+  /** The estimate or job this job is created out of — sets and locks Type. */
+  origin?: JobOrigin;
 }
 
 /**

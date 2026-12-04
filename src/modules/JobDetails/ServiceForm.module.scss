@@ -7,26 +7,10 @@
   width: 100%;
 }
 
-// Recall to: the select then the recalled-job preview card, 8px apart (Daniel
-// reverted the brief 16px, 2026-07-22).
-// The Recall card's content: Recall-to picker + the chosen job's Card,
-// 8px apart (Daniel, 2026-07-29; the card's content slot owns the padding).
-.recall {
+// The Type input + "Recall to" below it, 24px apart (the New job form's Type
+// module rhythm).
+.type {
   display: flex;
   flex-direction: column;
-  gap: var(--size-2);
-}
-
-// The Priority value: the duotone bars icon + label.
-.priority {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--size-2);
-}
-
-// The icon keeps its own tint (e.g. Urgent's orange, No-priority's gray-a9)
-// while the label inherits the value color.
-.priorityIcon {
-  display: inline-flex;
-  color: var(--gray-12);
+  gap: var(--size-6);
 }

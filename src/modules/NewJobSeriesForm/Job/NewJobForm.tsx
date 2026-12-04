@@ -31,7 +31,7 @@ import { ScheduleSelection } from "./ScheduleDetailsModule.types";
 import ServiceDetailsModule, { serviceNameOf, serviceOf } from "./ServiceDetailsModule";
 import { ServiceDetails } from "./ServiceDetailsModule.types";
 import TypeModule from "./TypeModule";
-import { JobTypeSelection } from "./TypeModule.types";
+import { JobTypeSelection, jobTypeFromOrigin } from "./TypeModule.types";
 import LocationModule from "./LocationModule";
 import { SelectedLocation } from "./LocationModule.types";
 import { CURRENT_USER } from "./newJobData";
@@ -50,7 +50,7 @@ import { NewJobFormProps, NewJobResult } from "./NewJobForm.types";
 // - "Save as draft" exists on the Service step only; disabled until "Reason
 //   for call" is filled, with a Hint explaining why.
 // - The Service step needs Reason for call, Service AND Type to go on (Type
-//   has no default; a missing one reads "Select Type" — Daniel, 2026-12-03).
+//   has no default; a missing one reads "Choose Type", the RadioGroup default — Daniel, 2026-12-03, copy 2026-12-04).
 //   "Save as draft" needs only the reason, so a draft may lack the others.
 // - Dismissing warns (Prompt) only while the form holds unsaved changes.
 
@@ -67,7 +67,10 @@ const defaultJobProps = (): JobProperties => ({
   receivedById: CURRENT_USER.id,
 });
 
-const NO_CONTACTS: JobContactsSelection = { reporter: null, siteSupervisor: null };
+const NO_CONTACTS: JobContactsSelection = {
+  reporter: null,
+  siteSupervisor: null,
+};
 
 // "Schedule now" is selected by default (the dev note on the radios).
 const defaultSchedule = (): ScheduleSelection => ({
@@ -106,6 +109,8 @@ export default function NewJobForm({
   onEditDraft,
   draft = null,
   breakpoint = "auto",
+  withJobWalk = false,
+  origin,
 }: NewJobFormProps) {
   const [step, setStep] = useState(0);
   const isDesktop = useIsDesktop(breakpoint);
@@ -115,12 +120,15 @@ export default function NewJobForm({
   const [serviceDetails, setServiceDetails] = useState<ServiceDetails>(defaultServiceDetails);
   const [showServiceErrors, setShowServiceErrors] = useState(false);
   const [location, setLocation] = useState<SelectedLocation | null>(null);
-  const [billing, setBilling] = useState<BillingSelection>({ intention: null, billingClientId: null });
+  const [billing, setBilling] = useState<BillingSelection>({
+    intention: null,
+    billingClientId: null,
+  });
   const [jobProps, setJobProps] = useState<JobProperties>(defaultJobProps);
   const [labels, setLabels] = useState<string[]>([]);
   const [equipmentIds, setEquipmentIds] = useState<string[]>([]);
   const [isEquipmentRequired, setIsEquipmentRequired] = useState(false);
-  const [jobType, setJobType] = useState<JobTypeSelection>({ type: null, recallJobId: null });
+  const [jobType, setJobType] = useState<JobTypeSelection>(() => jobTypeFromOrigin(origin));
   const [contacts, setContacts] = useState<JobContactsSelection>(NO_CONTACTS);
   const [formPicks, setFormPicks] = useState<FormPick[]>([]);
   const [files, setFiles] = useState<ManagedFile[]>([]);
@@ -155,7 +163,7 @@ export default function NewJobForm({
     // job contacts join when their module lands).
     if (location != null && next.id !== location.id) {
       setEquipmentIds([]);
-      setJobType({ type: null, recallJobId: null });
+      setJobType(jobTypeFromOrigin(origin));
       setContacts(NO_CONTACTS);
     }
     setLocation(next);
@@ -207,7 +215,7 @@ export default function NewJobForm({
       setLabels([]);
       setEquipmentIds([]);
       setIsEquipmentRequired(false);
-      setJobType({ type: null, recallJobId: null });
+      setJobType(jobTypeFromOrigin(origin));
       setContacts(NO_CONTACTS);
       setFormPicks([]);
       setFiles([]);
@@ -224,7 +232,12 @@ export default function NewJobForm({
   // "Next" validates the current step: a blocked step shows its errors and
   // stays (the missing-value states across the modules are the signal).
   // Type is required too (Daniel, 2026-12-03) — "Save as draft" is not.
-  const serviceValid = reasonForCall.trim() !== "" && serviceDetails.serviceId != null && jobType.type != null;
+  const serviceValid =
+    reasonForCall.trim() !== "" &&
+    serviceDetails.serviceId != null &&
+    jobType.type != null &&
+    // Recall needs the job it recalls ("Choose Recall to", Figma 2026-12-04).
+    (jobType.type !== "recall" || jobType.recallJobId != null);
 
   // Picking a service pre-fills the Schedule step's duration from the
   // service's default (Figma 17241-70803, "Inherited From The Service"): the
@@ -240,7 +253,11 @@ export default function NewJobForm({
       return;
     }
     const defaultDuration = serviceOf(serviceDetails.serviceId)?.defaultDurationMinutes ?? null;
-    setSchedule((s) => ({ ...s, durationMinutes: defaultDuration, durationInherited: defaultDuration != null }));
+    setSchedule((s) => ({
+      ...s,
+      durationMinutes: defaultDuration,
+      durationInherited: defaultDuration != null,
+    }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceDetails.serviceId]);
 
@@ -306,7 +323,11 @@ export default function NewJobForm({
     toast({
       type: "success",
       title: "Job saved as draft",
-      cta: { children: "Edit", leftIcon: "pen", onClick: () => onEditDraft?.() },
+      cta: {
+        children: "Edit",
+        leftIcon: "pen",
+        onClick: () => onEditDraft?.(),
+      },
     });
     onSavedAsDraft?.(result);
   };
@@ -440,7 +461,13 @@ export default function NewJobForm({
               onPrefillContacts={(job) => {
                 // Empty fields only — never overwrite silently (the dev notes).
                 const from = (contact?: { name?: string; phone?: string; email?: string }): SelectedContact | null =>
-                  contact ? { name: contact.name, phone: contact.phone, email: contact.email } : null;
+                  contact
+                    ? {
+                        name: contact.name,
+                        phone: contact.phone,
+                        email: contact.email,
+                      }
+                    : null;
                 setContacts((current) => ({
                   reporter: current.reporter ?? from(job.reporter),
                   siteSupervisor: current.siteSupervisor ?? from(job.pointOfContact),
@@ -451,6 +478,8 @@ export default function NewJobForm({
               equipmentIds={equipmentIds}
               mobile={!isDesktop}
               showErrors={showServiceErrors}
+              withJobWalk={withJobWalk}
+              origin={origin}
             />
             <Divider />
             <JobContactsModule

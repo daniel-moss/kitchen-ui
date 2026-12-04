@@ -48,8 +48,9 @@ import styles from "./EquipmentPicker.module.scss";
 //    opens the New-equipment form; the created piece joins the pool (the
 //    caller's `onCreate`) and comes back ticked.
 //
-// The picked rows are clickable no-ops here (they would open the Equipment
-// side panel — out of scope inside a form).
+// A picked row opens the "Equipment" side panel (Figma 24361-33322) when the
+// caller passes `onOpenEquipment` — the New job form does; elsewhere the rows
+// are clickable no-ops.
 
 export interface EquipmentPickerProps {
   /** The picked equipment ids. */
@@ -66,6 +67,8 @@ export interface EquipmentPickerProps {
   locationLabel: string;
   /** Mobile presentation (drawer lists). */
   mobile: boolean;
+  /** A picked row was clicked — the caller opens the "Equipment" side panel. */
+  onOpenEquipment?: (id: string) => void;
 }
 
 export default function EquipmentPicker({
@@ -77,6 +80,7 @@ export default function EquipmentPicker({
   onCreate,
   locationLabel,
   mobile,
+  onOpenEquipment,
 }: EquipmentPickerProps) {
   const options = [...pool].sort((a, b) => a.name.localeCompare(b.name));
   const selected = options.filter((row) => value.includes(row.id));
@@ -120,7 +124,7 @@ export default function EquipmentPicker({
                     caption={equipmentCaptionText(row)}
                     avatar={<EquipmentAvatar equipment={row} />}
                     isClickable
-                    onClick={() => {}}
+                    onClick={() => onOpenEquipment?.(row.id)}
                     slotRight={
                       <HoverTooltip text="Remove">
                         <IconButton icon="close" variant="muted" size="md" aria-label={`Remove ${row.name}`} onClick={() => remove(row.id)} />

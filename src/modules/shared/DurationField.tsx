@@ -83,8 +83,11 @@ export default function DurationField({ value, onChange, mobile, isValid = true 
               key={option}
               variant="default"
               label={String(option).padStart(2, "0")}
-              selected={minutes === option && value != null}
-              onClick={() => onChange((hours ?? 0) * 60 + option)}
+              // "Default: 00" (Figma 24596-38641): 00 is checked before any
+              // value is set — `minutes` is 0 then.
+              selected={minutes === option}
+              // Picking 00 on an untouched field keeps it unset.
+              onClick={() => onChange(hours == null && option === 0 ? null : (hours ?? 0) * 60 + option)}
             />
           ))}
         </SelectListItemGroup>
