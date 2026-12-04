@@ -8,7 +8,7 @@ import type { JobOrigin } from "./TypeModule.types";
 // A job created out of an estimate (Figma 24579-37048): Type is Service and
 // the other options are disabled. Only Type is prefilled here; the rest of the form starts empty.
 const meta: Meta = {
-  title: 'Modules/Job/"New Job" Form/Job Walk/From Estimate',
+  title: 'Modules/Job/"New Job" Form/Job Walk/Parent Estimate',
   id: "modules-new-job-form-job-walk-from-estimate",
   parameters: { controls: { disable: true } },
 };

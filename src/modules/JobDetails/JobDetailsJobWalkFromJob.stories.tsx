@@ -7,7 +7,7 @@ import { JobWalkPage } from "./JobDetailsJobWalkStory";
 // to" is the job's read-only card.
 
 const meta: Meta = {
-  title: "Modules/Job/Details/Job Walk/From Job",
+  title: "Modules/Job/Details/Job Walk/Parent Job",
   id: "modules-job-details-job-walk-from-job",
   parameters: { layout: "fullscreen", controls: { disable: true } },
 };

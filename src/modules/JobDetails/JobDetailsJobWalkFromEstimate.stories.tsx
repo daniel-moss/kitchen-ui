@@ -7,7 +7,7 @@ import { JobWalkPage } from "./JobDetailsJobWalkStory";
 // disabled and the help text names the estimate.
 
 const meta: Meta = {
-  title: "Modules/Job/Details/Job Walk/From Estimate",
+  title: "Modules/Job/Details/Job Walk/Parent Estimate",
   id: "modules-job-details-job-walk-from-estimate",
   parameters: { layout: "fullscreen", controls: { disable: true } },
 };

@@ -5,7 +5,7 @@ import NewJobFormDemo from "./NewJobFormDemo";
 
 // The "New Job" form, "Default" folder (Daniel, 2026-12-04; renamed from
 // «"Create" Form/Job» the same day, before that "New Job ∕ Series",
-// 2026-10-26). "From Estimate" and "From Job" folders come with those flows.
+// 2026-10-26). "Parent Estimate" and "Parent Job" folders come with those flows.
 const meta: Meta = {
   title: 'Modules/Job/"New Job" Form/Default',
   // Explicit ASCII id: the auto id inherits the title's "∕" (U+2215), and
