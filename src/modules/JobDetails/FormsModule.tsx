@@ -25,10 +25,6 @@ import PopoverFooter from "../../components/Popover/PopoverFooter";
 import Prompt from "../../components/Prompt/Prompt";
 import PopoverHeaderContent from "../../components/Popover/PopoverHeaderContent";
 import PopoverHeaderText from "../../components/Popover/PopoverHeaderText";
-import SelectList from "../../components/SelectList/SelectList";
-import SelectListFooter from "../../components/SelectList/SelectListFooter";
-import SelectListItem from "../../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
 import { toast } from "../../components/Toast/Toaster";
 import FormPreviewPanel from "../formSchema/FormPreviewPanel";
 import { HOT_SIDE_REPAIR_SCHEMA } from "../formSchema/hotSideRepairSchema";
@@ -46,7 +42,8 @@ import ServiceCallForm, { ServiceCallDraft, serviceCallDraftHasContent } from ".
 import { Equipment } from "./equipment";
 import { formatStatusTimestamp, STATUS_TS } from "./jobState";
 import { usersById } from "../../data/users";
-import { equipmentById, FORM_TEMPLATES, historyOf, JOB_FORMS, jobById, SERVICES } from "../../data/db";
+import { equipmentById, historyOf, JOB_FORMS, jobById, SERVICES } from "../../data/db";
+import FormsSelectList from "../shared/FormsSelectList";
 import { useCurrentJobId } from "./currentJob";
 import { noop, useAnchoredMenu } from "./shared";
 
@@ -134,8 +131,9 @@ const INITIAL_FORMS: JobForm[] = [
   { id: 3, name: "PM - RTU", template: "PM - RTU", visibility: "private", state: "inProgress" },
 ];
 
-// The "Add forms" list = the company's forms, `FORM_TEMPLATES` in the demo
-// database (moved there 2026-11-16, when Demo settings got a Forms section).
+// The "Add forms" list = the company's forms: the shared FormsSelectList reads
+// `JOB_FORMS` from the demo database (moved there 2026-11-16, when Demo
+// settings got a Forms section).
 
 // The forms with a real fillable questionnaire: "PM - HVAC" = the 7-step
 // stepper (Figma 24337-41981); "Service call" = the modules form (Figma
@@ -705,14 +703,8 @@ export default function FormsModule({
   // The fillable questionnaires: which one is open + a stored draft per form
   // (prefills reopen). Each dialog has a fixed title, so no last-shown refs.
   const [openFormTemplate, setOpenFormTemplate] = useState<FillableTemplate | null>(null);
-  // The Add list STAGES copies per template ({name: count}); the footer's Add
-  // commits them all at once. Dismissing the list discards the staging.
   // The form whose read-only preview is open (a completed row / its menu).
   const [previewForm, setPreviewForm] = useState<JobForm | null>(null);
-  const [staged, setStaged] = useState<Record<string, number>>({});
-  useEffect(() => {
-    if (addTarget == null) setStaged({});
-  }, [addTarget]);
 
   const publicForms = useMemo(() => forms.filter((f) => f.visibility === "public"), [forms]);
   const privateForms = useMemo(() => forms.filter((f) => f.visibility === "private"), [forms]);
@@ -813,32 +805,17 @@ export default function FormsModule({
     report({ kind: "removed", names: [form.name] });
   };
 
-  // ---- Add-list staging -------------------------------------------------------
-  // EVERY template is offered, including the ones already on the job — a form
-  // can be added more than once.
-  const stagedTotal = Object.values(staged).reduce((a, b) => a + b, 0);
-  const stage = (template: string) => setStaged((prev) => ({ ...prev, [template]: (prev[template] ?? 0) + 1 }));
-  // The minus: un-stage one copy (a misclick undo); at zero the tag disappears.
-  const unstage = (template: string) =>
-    setStaged((prev) => {
-      const next = { ...prev };
-      const n = (next[template] ?? 0) - 1;
-      if (n <= 0) delete next[template];
-      else next[template] = n;
-      return next;
-    });
-  // The footer's Add: commit every staged copy (identical names, fresh ids)
-  // into the group whose plus opened the list.
-  const commitAdd = () => {
-    if (addTarget == null) return;
-    const names = FORM_TEMPLATES.flatMap((t) => Array<string>(staged[t] ?? 0).fill(t));
-    if (names.length === 0) return;
+  // ---- Add -------------------------------------------------------------------
+  // The shared FormsSelectList hands over the added copies (A→Z, one entry per
+  // copy); they join the group whose plus opened the list. EVERY template is
+  // offered, including the ones already on the job.
+  const commitAdd = (names: string[]) => {
+    if (addTarget == null || names.length === 0) return;
     setForms((prev) => [
       ...prev,
       ...names.map((t, i) => ({ id: nextId + i, name: t, template: t, visibility: addTarget, state: "notStarted" as const })),
     ]);
     setNextId((n) => n + names.length);
-    setAddTarget(null);
     // ONE log for the whole Add, however many copies it commits — the node
     // writes "added forms A, B", not a log per form.
     report({ kind: "added", names });
@@ -1043,55 +1020,15 @@ export default function FormsModule({
         />
       )}
 
-      {/* Add forms (Figma 24233-23359, reworked per Daniel 2026-07-23): opened
-          by either group's plus, titled "Forms" in both cases (Daniel
-          2026-08-25 — the group is already clear from where the plus was
-          tapped). Lists EVERY workspace template, the ones already on the job
-          included. A row tap STAGES one more copy (the tag = staged count + an
-          md minus to un-stage); nothing is added until the footer's Add commits
-          the whole staging into the target group. Footer = the standard
-          PopoverFooter shape (ghost Cancel left, solid Add right). `multiSelect`
-          on the SelectList only keeps it OPEN across taps (no checkboxes on the
-          rows). */}
-      <SelectList
-        variant={mobile ? "drawer" : "dialog"}
-        breakpoint={mobile ? "mobile" : "desktop"}
-        title="Forms"
-        open={addTarget != null}
-        onClose={() => setAddTarget(null)}
-        multiSelect
-        searchable
-        searchPlaceholder="Form..."
-        footer={
-          <SelectListFooter
-            variant="actionBar"
-            leadingButton={
-              <Button size="lg" variant="ghost" onClick={() => setAddTarget(null)}>
-                Cancel
-              </Button>
-            }
-          >
-            <Button size="lg" variant="solid" isDisabled={stagedTotal === 0} onClick={commitAdd}>
-              {stagedTotal === 0 ? "Add" : stagedTotal === 1 ? "Add 1 form" : `Add ${stagedTotal} forms`}
-            </Button>
-          </SelectListFooter>
-        }
-      >
-        <SelectListItemGroup>
-          {/* The DS counter rows (select="counter"): row tap stages one more
-              copy, the built-in circle-minus un-stages one. */}
-          {FORM_TEMPLATES.map((name) => (
-            <SelectListItem
-              key={name}
-              label={name}
-              select="counter"
-              count={staged[name] ?? 0}
-              onDecrement={() => unstage(name)}
-              onClick={() => stage(name)}
-            />
-          ))}
-        </SelectListItemGroup>
-      </SelectList>
+      {/* Add forms: the shared FormsSelectList (Select Lists file 13025-3934)
+          — dialog on desktop, drawer on mobile — opened by either group's
+          plus, titled "Forms" in both cases (Daniel 2026-08-25 — the group is
+          already clear from where the plus was tapped). */}
+      <FormsSelectList
+        presentation={{ kind: "dialog", open: addTarget != null, onClose: () => setAddTarget(null) }}
+        mobile={mobile}
+        onAdd={(added) => commitAdd(added.map((form) => form.name))}
+      />
 
       {/* The "PM - HVAC" stepper questionnaire (Figma 24337-41981). */}
       <HvacPmStepForm

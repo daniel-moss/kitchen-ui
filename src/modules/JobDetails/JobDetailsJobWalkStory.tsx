@@ -48,7 +48,6 @@ const Page = ({ jobId, mobile, initialType }: PageProps) => {
           open={formOpen}
           onClose={() => setFormOpen(false)}
           draft={draft}
-          onEditDraft={() => setFormOpen(true)}
           breakpoint={breakpoint}
           withJobWalk
         />

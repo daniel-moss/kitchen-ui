@@ -1,82 +1,51 @@
-import { MouseEvent, ReactNode } from "react";
+import { MouseEvent } from "react";
 
-import AvatarUser from "../../../components/Avatar/AvatarUser";
 import Card from "../../../components/Card/Card";
 import SelectField from "../../../components/Fields/SelectField/SelectField";
 import FormModule from "../../../components/FormModule/FormModule";
-import GroupLabel from "../../../components/GroupLabel/GroupLabel";
-import { Icon } from "../../../components/Icon/Icon";
 import IconButton from "../../../components/IconButton/IconButton";
 import Input from "../../../components/Input/Input";
 import ListItem from "../../../components/ListItem/ListItem";
-import MenuItem from "../../../components/Menu/MenuItem";
-import SelectListFooter from "../../../components/SelectList/SelectListFooter";
-import SelectListItem from "../../../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../../../components/SelectList/SelectListItemGroup";
 import HoverTooltip from "../../../components/Tooltip/HoverTooltip";
 import { clientById, clientContactsOf, locationById, locationContactsOf } from "../../../data/db";
 import { ContactRecord } from "../../../data/db/types";
-import { TEXT_SEPARATOR } from "../../../utils/textSeparator";
-import { SelectPopoverList, useSelectPopover } from "../../shared/selectPopover";
+import ContactsSelectList, {
+  ContactOption,
+  ContactOptionGroup,
+  contactAvatar,
+  contactCaption,
+  contactPlaceholder,
+  sortContacts,
+} from "../../shared/ContactsSelectList";
+import { useSelectPopover } from "../../shared/selectPopover";
 
 import { JobContactsModuleProps, SelectedContact } from "./JobContactsModule.types";
 import styles from "./JobContactsModule.module.scss";
 
 // The "Job Contacts" module of the "New Job" form (Figma 19088-101057): two
-// optional contact picks. The lists group contacts by owner — Service client,
-// Service location, and (job reporter only, when billing differs) Billing
-// client — primary contact first (crown), the rest A→Z. The "+" add-contact
-// buttons and the "Add job contact" footer open the New Contact forms, which
-// live in another design file — deferred, so they are no-ops. The selected
-// CARD is the interactive surface (Contact side panel — no-op); a contact
-// missing BOTH phone and email gets the warning treatment.
+// optional contact picks. The list is the shared ContactsSelectList — the one
+// build Job Details and Send summary use too, so a change to it reaches them.
+// Job reporter gets the Billing client group (when billing differs); Site
+// supervisor never does. The selected CARD is the interactive surface (Contact
+// side panel — no-op); a contact missing BOTH phone and email gets the warning
+// treatment, its "Edit" opening the same panel (no-op).
 
-const initials = (name?: string) =>
-  (name ?? "")
-    .split(" ")
-    .map((part) => part[0] ?? "")
-    .join("")
-    .slice(0, 2) || "?";
-
-const contactAvatar = (contact: SelectedContact, size: "xs" | "xl") =>
-  contact.avatar ? (
-    <AvatarUser size={size} imageSrc={contact.avatar} isPrimary={contact.isPrimary} />
-  ) : (
-    <AvatarUser size={size} content="letters" characters={initials(contact.name)} isPrimary={contact.isPrimary} />
-  );
+type ContactRow = ContactOption & SelectedContact;
 
 const hasIssues = (contact: SelectedContact) => !contact.phone && !contact.email;
 
-const placeholder = (text: string): ReactNode => <span className={styles.placeholderText}>{text}</span>;
+/** A db group → the list rows, sorted the shared way. */
+const toRows = (rows: ContactRecord[], primaryId?: string): ContactRow[] =>
+  sortContacts(rows, primaryId).map((row) => ({
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    email: row.email,
+    avatar: row.avatar,
+    isPrimary: row.id === primaryId,
+  }));
 
-/** "phone · email" with the copy-doc placeholders. */
-const contactCaption = (contact: SelectedContact): ReactNode => (
-  <>
-    {contact.phone ?? placeholder("No Phone number")}
-    {TEXT_SEPARATOR}
-    {contact.email ?? placeholder("No Email address")}
-  </>
-);
-
-/** Primary contact on top, the rest A→Z (the dev notes). */
-const sortContacts = (rows: ContactRecord[], primaryId?: string): SelectedContact[] =>
-  [...rows]
-    .sort((a, b) =>
-      a.id === primaryId ? -1 : b.id === primaryId ? 1 : (a.name ?? "").localeCompare(b.name ?? ""),
-    )
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      phone: row.phone,
-      email: row.email,
-      avatar: row.avatar,
-      isPrimary: row.id === primaryId,
-    }));
-
-interface ContactGroup {
-  label: string;
-  contacts: SelectedContact[];
-}
+type ContactGroup = ContactOptionGroup<ContactRow>;
 
 function ContactField({
   label,
@@ -112,11 +81,11 @@ function ContactField({
             padding={4}
             onClick={() => {}}
             status={issues ? "warning" : undefined}
-            banner={issues ? { children: "Some details require your attention!", ctaLabel: "Review" } : undefined}
+            banner={issues ? { children: "No contact methods", ctaLabel: "Edit" } : undefined}
           >
             <ListItem
               variant="titleCaption"
-              title={value.name ?? placeholder("No Name")}
+              title={value.name || contactPlaceholder("No Name")}
               caption={contactCaption(value)}
               avatar={contactAvatar(value, "xl")}
               slotRight={
@@ -138,63 +107,14 @@ function ContactField({
         )}
       </div>
 
-      <SelectPopoverList
-        pop={pop}
+      <ContactsSelectList
+        presentation={{ kind: "popover", pop }}
         mobile={mobile}
         title={label}
-        searchable
-        searchPlaceholder="Contact..."
-        noResultsCaption="Try a different search or add a new contact"
-        footer={
-          <SelectListFooter>
-            {/* "New ephemeral contact" form — another design file, deferred. */}
-            <MenuItem
-              label="Add job contact"
-              slotLeft={<Icon icon="plus" pack="regular" size={14} container="square" />}
-              onClick={() => {}}
-            />
-          </SelectListFooter>
-        }
-      >
-        {groups.map((group, index) => (
-          <SelectListItemGroup
-            key={group.label}
-            emptyCaption="No contacts here yet"
-            divider={index < groups.length - 1}
-            label={
-              <GroupLabel
-                variant="primary"
-                label={group.label}
-                slotRight={
-                  <HoverTooltip text="Add contact">
-                    {/* The New Contact forms live in another file — deferred. */}
-                    <IconButton
-                      icon="plus"
-                      variant="ghost"
-                      size="md"
-                      aria-label={`Add ${group.label} contact`}
-                      onClick={() => {}}
-                    />
-                  </HoverTooltip>
-                }
-              />
-            }
-          >
-            {group.contacts.map((contact) => (
-              <SelectListItem
-                key={contact.id}
-                variant="object"
-                label={contact.name ?? placeholder("No Name")}
-                caption={contactCaption(contact)}
-                avatar={contactAvatar(contact, "xl")}
-                searchText={[contact.name, contact.phone, contact.email].filter(Boolean).join(" ")}
-                selected={value?.id != null && value.id === contact.id}
-                onClick={() => onChange(contact)}
-              />
-            ))}
-          </SelectListItemGroup>
-        ))}
-      </SelectPopoverList>
+        groups={groups}
+        isSelected={(contact) => value?.id != null && value.id === contact.id}
+        onPick={(contact) => onChange(contact)}
+      />
     </>
   );
 }
@@ -213,16 +133,16 @@ export default function JobContactsModule({
 
   const clientGroup: ContactGroup = {
     label: "Service client",
-    contacts: clientId ? sortContacts(clientContactsOf(clientId), client?.primaryContactId) : [],
+    contacts: clientId ? toRows(clientContactsOf(clientId), client?.primaryContactId) : [],
   };
   const locationGroup: ContactGroup = {
     label: "Service location",
-    contacts: locationId ? sortContacts(locationContactsOf(locationId), location?.primaryContactId) : [],
+    contacts: locationId ? toRows(locationContactsOf(locationId), location?.primaryContactId) : [],
   };
   // Billing-client contacts join the JOB REPORTER list only, and only when
   // the payer differs from the service client (the dev notes).
   const billingGroup: ContactGroup | null = billingClient
-    ? { label: "Billing client", contacts: sortContacts(clientContactsOf(billingClient.id), billingClient.primaryContactId) }
+    ? { label: "Billing client", contacts: toRows(clientContactsOf(billingClient.id), billingClient.primaryContactId) }
     : null;
 
   const reporterGroups = billingGroup ? [clientGroup, locationGroup, billingGroup] : [clientGroup, locationGroup];

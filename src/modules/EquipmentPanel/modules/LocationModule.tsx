@@ -1,4 +1,4 @@
-import AvatarLocation from "../../../components/Avatar/AvatarLocation";
+import AvatarClient from "../../../components/Avatar/AvatarClient";
 import DisplayModule from "../../../components/DisplayModule/DisplayModule";
 import ItemGroup from "../../../components/ItemGroup/ItemGroup";
 import ListItem from "../../../components/ListItem/ListItem";
@@ -33,7 +33,7 @@ export default function LocationModule({ clientName, locationCaption, onOpen, is
             // "Wraps, if doesn't fit 1 line" (the caption's annotation) —
             // confirmed by Daniel 2026-09-28 over the node's own truncation.
             captionLines="wrap"
-            avatar={<AvatarLocation size="xl" />}
+            avatar={<AvatarClient size="xl" />}
             isClickable
             isLoading={isLoading}
             onClick={onOpen}

@@ -2,47 +2,40 @@ import { MouseEvent, useState } from "react";
 
 import AlertBanner from "../../../components/AlertBanner/AlertBanner";
 import AvatarClient from "../../../components/Avatar/AvatarClient";
-import AvatarLocation from "../../../components/Avatar/AvatarLocation";
 import Card from "../../../components/Card/Card";
 import SelectField from "../../../components/Fields/SelectField/SelectField";
 import FormModule from "../../../components/FormModule/FormModule";
-import GroupLabel from "../../../components/GroupLabel/GroupLabel";
-import { Icon } from "../../../components/Icon/Icon";
-import IconButton from "../../../components/IconButton/IconButton";
 import ListItem from "../../../components/ListItem/ListItem";
 import ListItemSlotIcon from "../../../components/ListItem/ListItemSlotIcon";
-import MenuItem from "../../../components/Menu/MenuItem";
-import Prompt from "../../../components/Prompt/Prompt";
-import SelectList from "../../../components/SelectList/SelectList";
-import SelectListFooter from "../../../components/SelectList/SelectListFooter";
-import SelectListItem from "../../../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../../../components/SelectList/SelectListItemGroup";
-import HoverTooltip from "../../../components/Tooltip/HoverTooltip";
-import { clientById, LOCATIONS } from "../../../data/db";
+import { clientById } from "../../../data/db";
 import { Client } from "../../../data/db/types";
-import { joinWithSeparator } from "../../../utils/textSeparator";
 import NewLocationForm from "../../NewLocationForm/NewLocationForm";
 import { NewLocation } from "../../NewLocationForm/NewLocationForm.types";
-import { SelectPopoverList, useSelectPopover } from "../../shared/selectPopover";
+import ChangeLocationPrompt from "../../shared/ChangeLocationPrompt";
+import ClientsSelectList from "../../shared/ClientsSelectList";
+import LocationsSelectList from "../../shared/LocationsSelectList";
+import { useSelectPopover } from "../../shared/selectPopover";
 
 import { LocationModuleProps, SelectedLocation } from "./LocationModule.types";
-import { clientIssues, clientsSorted, locationAddress, locationLine, locationsSorted } from "./newJobData";
+import { clientIssues, locationAddress, locationLine } from "./newJobData";
 import styles from "./LocationModule.module.scss";
 
-// The "Location" module of the "New Job" form (Figma 15504-55246): the
-// service-location picker. The SelectList groups locations by client (active
-// clients first, A→Z; inactive clients disabled), each group header carries a
-// "+" that opens the NewLocationForm for that client, and the footer's "Add
-// location" first asks WHICH client via the Service-client dialog list.
-// The selected location shows as a Card under the field; a client with
-// issues (credit limit reached / billing address missing) turns it into the
-// warning Card. The "Review" CTA and the card row will open the Location
-// side panel — that panel doesn't exist in Kitchen UI yet, so both are
-// non-interactive for now (Daniel, 2026-09-07).
+// The "Service location" module of the "New Job" form (Figma
+// QtcqFYKY3rwgAS9QTxEHlU, section 15504-55246, redesigned 2026-12-05):
+// - an info AlertBanner in the header; dismissing it is remembered and
+//   brings the title's hint trigger instead;
+// - the field opens the shared "Locations" list (modules/shared) — inline on
+//   desktop, drawer on mobile; its "Add location" first asks which client
+//   (the shared "Clients" list, as "Service clients"); a created location is
+//   selected automatically;
+// - the field reads "Name  ·  Address"; the Card under it shows the client
+//   as the title and "Name  ·  Address" as the caption (wraps). A client with
+//   issues turns it into the warning Card. The Card and its "Review" open the
+//   Location side panel, which Kitchen UI does not have yet — non-interactive;
+// - changing a location asks "Change location?" ONLY when the change would
+//   update or clear something (the form's `updatedBy`).
 
-const TIP =
-  "Always pick the end-client location, no matter who called or is footing the bill for this work. " +
-  "Don't worry - you'll get to add those third-party billers and whoever called it in later on!";
+const TIP = "Pick the location where the work happens. You can add who called and who pays later.";
 
 // Dismissing the tip hides it FOREVER (Daniel, 2026-09-07) — it is a lasting
 // user choice, not form data. Module scope survives step switches (the module
@@ -50,21 +43,21 @@ const TIP =
 // is right for user-testing sessions.
 let tipDismissedForever = false;
 
-export default function LocationModule({ value, onChange, wouldClear = [], isValid = true, mobile }: LocationModuleProps) {
+export default function LocationModule({ value, onChange, updatedBy, isValid = true, mobile }: LocationModuleProps) {
   const [tipDismissed, setTipDismissed] = useState(tipDismissedForever);
   const pop = useSelectPopover(mobile);
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
   const [newLocationClient, setNewLocationClient] = useState<Client | null>(null);
-  const [pending, setPending] = useState<SelectedLocation | null>(null);
+  const [pending, setPending] = useState<{ next: SelectedLocation; fields: string[] } | null>(null);
 
-  const clients = clientsSorted();
   const valueClient = value?.clientId ? clientById(value.clientId) : undefined;
   const issues = valueClient ? clientIssues(valueClient) : [];
 
   // The Prompt is the LAST step of changing a location — and only when the
-  // change would clear filled fields. Otherwise the pick applies silently.
+  // change would update or clear filled fields. Otherwise the pick applies.
   const requestChange = (next: SelectedLocation) => {
-    if (value && wouldClear.length > 0 && next.id !== value.id) setPending(next);
+    const fields = value && next.id !== value.id ? (updatedBy?.(next) ?? []) : [];
+    if (fields.length > 0) setPending({ next, fields });
     else onChange(next);
   };
 
@@ -74,7 +67,7 @@ export default function LocationModule({ value, onChange, wouldClear = [], isVal
     setNewLocationClient(client);
   };
 
-  // A location created in the flow is selected automatically (the dev notes).
+  // A location created in the flow is selected automatically (Input rules, 7).
   const handleCreated = (created: NewLocation) => {
     const client = newLocationClient;
     if (!client) return;
@@ -96,21 +89,14 @@ export default function LocationModule({ value, onChange, wouldClear = [], isVal
     <Card
       padding={4}
       status={issues.length > 0 ? "warning" : undefined}
-      banner={
-        issues.length > 0
-          ? { children: "Some details require your attention!", ctaLabel: "Review" }
-          : undefined
-      }
+      banner={issues.length > 0 ? { children: "Your attention required", ctaLabel: "Review" } : undefined}
     >
-      {/* The 2026-09-07 card treatment (Location module ONLY — Billing keeps
-          the old row): client name + client avatar; the caption is the
-          location NAME, or the full address for a nameless location. It
-          wraps. Demo clients carry no logo, so AvatarClient falls back to
-          its building icon. */}
+      {/* Demo clients carry no logo, so AvatarClient falls back to its
+          building icon. */}
       <ListItem
         variant="titleCaption"
         title={value.clientName}
-        caption={value.name ?? value.address}
+        caption={locationLine(value.name, value.address)}
         captionLines="wrap"
         avatar={<AvatarClient size="xl" />}
         slotRight={<ListItemSlotIcon icon="angle-right" />}
@@ -121,8 +107,7 @@ export default function LocationModule({ value, onChange, wouldClear = [], isVal
   return (
     <>
       <FormModule
-        title="Location"
-        caption="Select the location where the equipment needing service is installed"
+        title="Service location"
         titleHintContent={tipDismissed ? TIP : undefined}
         banner={
           !tipDismissed && (
@@ -145,171 +130,46 @@ export default function LocationModule({ value, onChange, wouldClear = [], isVal
             value={value ? locationLine(value.name, value.address) : undefined}
             open={pop.open}
             isValid={isValid}
-            errorMessage="Choose Location"
+            errorMessage="Choose Service location"
             onClick={(event: MouseEvent<HTMLDivElement>) => pop.toggle(event.currentTarget)}
           />
           {selectedCard}
         </div>
       </FormModule>
 
-      {/* The "Location" SelectList (Figma 15514-58317): service clients only. */}
-      <SelectPopoverList
-        pop={pop}
+      <LocationsSelectList
+        presentation={{ kind: "popover", pop }}
         mobile={mobile}
-        title="Location"
-        searchable={LOCATIONS.length > 0}
-        searchPlaceholder="Location or client..."
-        noResultsCaption="Try a different search or add a new location"
-        state={LOCATIONS.length === 0 ? "empty" : "default"}
-        emptyState={{
-          icon: "location-dot",
-          title: "No locations here yet",
-          caption: "Add a location to see it here",
-          actionLabel: "Add location",
-          onAction: () => {
-            pop.close();
-            setClientPickerOpen(true);
-          },
+        title="Service location"
+        selectedId={value?.id}
+        onPick={(location, client) =>
+          requestChange({
+            id: location.id,
+            name: location.name,
+            address: locationAddress(location),
+            clientId: client.id,
+            clientName: client.name,
+          })
+        }
+        onAddForClient={openNewLocation}
+        onAddLocation={() => {
+          pop.close();
+          setClientPickerOpen(true);
         }}
-        footer={
-          LOCATIONS.length > 0 ? (
-            <SelectListFooter>
-              <MenuItem
-                label="Add location"
-                slotLeft={<Icon icon="plus" pack="regular" size={14} container="square" />}
-                onClick={() => {
-                  pop.close();
-                  setClientPickerOpen(true);
-                }}
-              />
-            </SelectListFooter>
-          ) : undefined
-        }
-      >
-        {clients.map((client) => {
-          const rows = locationsSorted(client.id);
-          if (rows.length === 0) return null;
-          return (
-            <SelectListItemGroup
-              key={client.id}
-              label={
-                <GroupLabel
-                  variant="primary"
-                  label={client.name}
-                  slotLeft={<AvatarClient size="sm" />}
-                  caption={client.isActive ? undefined : "Inactive"}
-                  slotRight={
-                    client.isActive ? (
-                      <HoverTooltip text="Add location">
-                        <IconButton
-                          icon="plus"
-                          variant="ghost"
-                          size="md"
-                          aria-label={`Add location for ${client.name}`}
-                          onClick={() => openNewLocation(client)}
-                        />
-                      </HoverTooltip>
-                    ) : undefined
-                  }
-                />
-              }
-            >
-              {rows.map((location) => (
-                <SelectListItem
-                  key={location.id}
-                  variant="object"
-                  // A nameless location shows the documented placeholder
-                  // (ListItem Template doc, 27171-15212). The address always
-                  // exists — it is required on creation (Daniel, 2026-09-07).
-                  label={locationAddress(location)}
-                  caption={location.name ?? <span className={styles.placeholderText}>No Location name</span>}
-                  avatar={<AvatarLocation size="xl" />}
-                  searchText={`${client.name} ${location.name ?? ""} ${locationAddress(location)}`}
-                  disabled={!client.isActive}
-                  selected={value?.id === location.id}
-                  onClick={() =>
-                    requestChange({
-                      id: location.id,
-                      name: location.name,
-                      address: locationAddress(location),
-                      clientId: client.id,
-                      clientName: client.name,
-                    })
-                  }
-                />
-              ))}
-            </SelectListItemGroup>
-          );
-        })}
-      </SelectPopoverList>
+      />
 
-      {/* The "Service client" list (Figma 15550-43833) — picks WHO the new
-          location belongs to. "Add service client" is deferred with the New
-          Client form (out of the current scope). */}
-      <SelectList
-        variant={mobile ? "drawer" : "dialog"}
-        title="Service client"
-        caption="Select a client for a new location"
-        open={clientPickerOpen}
-        onClose={() => setClientPickerOpen(false)}
-        searchable
-        searchPlaceholder="Client..."
-        footer={
-          <SelectListFooter>
-            <MenuItem label="Add service client" slotLeft={<Icon icon="plus" pack="regular" size={14} container="square" />} onClick={() => {}} />
-          </SelectListFooter>
-        }
-      >
-        <SelectListItemGroup
-          label={
-            <GroupLabel
-              variant="primary"
-              label="Active"
-              slotLeft={
-                <Icon icon="circle-minus" pack="solid" size={14} container="square" rotate={90} className={styles.activeIcon} />
-              }
-            />
-          }
-        >
-          {clients
-            .filter((client) => client.isActive)
-            .map((client) => (
-              <SelectListItem
-                key={client.id}
-                variant="object"
-                label={client.name}
-                caption={joinWithSeparator(client.clientType, client.industryType)}
-                avatar={<AvatarClient size="xl" />}
-                searchText={client.name}
-                onClick={() => openNewLocation(client)}
-              />
-            ))}
-        </SelectListItemGroup>
-        <SelectListItemGroup
-          label={
-            <GroupLabel
-              variant="primary"
-              label="Inactive"
-              slotLeft={<Icon icon="ban" pack="solid" size={14} container="square" className={styles.inactiveIcon} />}
-            />
-          }
-          divider={false}
-        >
-          {clients
-            .filter((client) => !client.isActive)
-            .map((client) => (
-              <SelectListItem
-                key={client.id}
-                variant="object"
-                label={client.name}
-                caption={joinWithSeparator(client.clientType, client.industryType)}
-                avatar={<AvatarClient size="xl" />}
-                searchText={client.name}
-                disabled
-              />
-            ))}
-        </SelectListItemGroup>
-      </SelectList>
+      {/* "Add location" → which client? (the Locations list's annotation).
+          "Add service client" opens the New service client form, which lives
+          in another design file — a no-op here. */}
+      <ClientsSelectList
+        presentation={{ kind: "dialog", open: clientPickerOpen, onClose: () => setClientPickerOpen(false) }}
+        mobile={mobile}
+        title="Service clients"
+        caption="Select client for a new service location"
+        addLabel="Add service client"
+        onAdd={() => {}}
+        onPick={openNewLocation}
+      />
 
       <NewLocationForm
         open={newLocationClient != null}
@@ -319,25 +179,13 @@ export default function LocationModule({ value, onChange, wouldClear = [], isVal
         breakpoint={mobile ? "mobile" : "desktop"}
       />
 
-      <Prompt
+      <ChangeLocationPrompt
         open={pending != null}
-        title="Change location?"
-        body={
-          <>
-            Changing the location will clear data that belongs to the current location.
-            <span className={styles.promptListTitle}>Will be cleared</span>
-            <span className={styles.promptList}>
-              {wouldClear.map((name) => (
-                <span key={name}>{name}</span>
-              ))}
-            </span>
-          </>
-        }
-        cancelLabel="Cancel"
-        actionLabel="Change location"
+        mobile={mobile}
+        fields={pending?.fields ?? []}
         onCancel={() => setPending(null)}
-        onAction={() => {
-          if (pending) onChange(pending);
+        onConfirm={() => {
+          if (pending) onChange(pending.next);
           setPending(null);
         }}
       />

@@ -10,7 +10,8 @@ import { toast } from "../../../components/Toast/Toaster";
 import useIsDesktop from "../../../hooks/useIsDesktop";
 import { clientById, locationById } from "../../../data/db";
 
-import { BRANCHES, COMPANY, equipmentById, JOB_FORMS } from "../../../data/db";
+import { BRANCHES, COMPANY, equipmentById, JOB_FORMS, JOB_LABELS } from "../../../data/db";
+import { JobContact } from "../../../data/db/types";
 
 import AssigneesModule from "./AssigneesModule";
 import BillingIntentionModule, { isBillingValid } from "./BillingIntentionModule";
@@ -36,7 +37,7 @@ import LocationModule from "./LocationModule";
 import { SelectedLocation } from "./LocationModule.types";
 import { CURRENT_USER } from "./newJobData";
 import styles from "./NewJobForm.module.scss";
-import { NewJobFormProps, NewJobResult } from "./NewJobForm.types";
+import { NewJobDetails, NewJobFormProps, NewJobResult } from "./NewJobForm.types";
 
 // "New Job" Form — the three-step job creation flow (Figma «"New Job" Form —
 // Next Update»; the series flow is deferred). This is the SHELL: Dialog
@@ -101,12 +102,18 @@ const visitIso = (schedule: ScheduleSelection): string | null => {
   return `${visit.getFullYear()}-${pad(visit.getMonth() + 1)}-${pad(visit.getDate())}T${pad(visit.getHours())}:${pad(visit.getMinutes())}:00`;
 };
 
+/** A date as local wall time without "Z" — the db's date format. */
+const localIso = (date: Date): string => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
+};
+
 export default function NewJobForm({
   open,
   onClose,
   onCreated,
   onSavedAsDraft,
-  onEditDraft,
+  onShowDraft,
   draft = null,
   breakpoint = "auto",
   withJobWalk = false,
@@ -167,13 +174,36 @@ export default function NewJobForm({
       setContacts(NO_CONTACTS);
     }
     setLocation(next);
+    setBilling(billingFor(next));
+  };
+
+  // The billing a location pre-selects: the location's default wins, then the
+  // client's, then "Bill to this location".
+  const billingFor = (next: SelectedLocation): BillingSelection => {
     const dbLocation = next.id ? locationById(next.id) : undefined;
     const dbClient = next.clientId ? clientById(next.clientId) : undefined;
     const intention = dbLocation?.defaultBillingIntention ?? dbClient?.defaultBillingIntention ?? "location";
-    setBilling({
+    return {
       intention,
       billingClientId: intention === "differentClient" ? (dbLocation?.defaultBillingClientId ?? null) : null,
-    });
+    };
+  };
+
+  // What a location change would update — the "Change location?" Prompt list,
+  // in the Figma order (23809-16984). Billing intention is UPDATED (re-picked
+  // for the new location), the rest is cleared (Daniel, 2026-12-05). Forms
+  // count only when some come from the equipment, which the change clears.
+  const updatedByLocation = (next: SelectedLocation): string[] => {
+    const nextBilling = billingFor(next);
+    return [
+      ...(nextBilling.intention !== billing.intention || nextBilling.billingClientId !== billing.billingClientId
+        ? ["Billing intention"]
+        : []),
+      ...(contacts.reporter ? ["Job reporter"] : []),
+      ...(contacts.siteSupervisor ? ["Site supervisor"] : []),
+      ...(equipmentIds.length > 0 ? ["Equipment"] : []),
+      ...(formPicks.some((pick) => pick.requiredBy === "equipment") ? ["Forms"] : []),
+    ];
   };
 
   // "Resume draft": an opening form takes the draft's values and starts on the
@@ -265,13 +295,14 @@ export default function NewJobForm({
   // (public, not removable) and leave again when their trigger goes away.
   useEffect(() => {
     // Forms off (Demo settings): nothing joins — the job gets no forms.
-    const required: FormPick[] = !COMPANY.featureFormsEnabled ? [] : JOB_FORMS.flatMap((form) => {
+    const required: FormPick[] = !COMPANY.featureFormsEnabled ? [] : JOB_FORMS.flatMap((form): FormPick[] => {
       if (serviceDetails.serviceId != null && form.requiredForServiceIds?.includes(serviceDetails.serviceId)) {
         return [
           {
             key: `required-${form.id}`,
             formId: form.id,
             requiredFor: serviceNameOf(serviceDetails.serviceId),
+            requiredBy: "service" as const,
             visibility: "public" as const,
           },
         ];
@@ -281,7 +312,13 @@ export default function NewJobForm({
         .find((row) => row != null && form.requiredForEquipmentCategories?.includes(row.category));
       if (trigger) {
         return [
-          { key: `required-${form.id}`, formId: form.id, requiredFor: trigger.displayName, visibility: "public" as const },
+          {
+            key: `required-${form.id}`,
+            formId: form.id,
+            requiredFor: trigger.displayName,
+            requiredBy: "equipment" as const,
+            visibility: "public" as const,
+          },
         ];
       }
       return [];
@@ -308,13 +345,42 @@ export default function NewJobForm({
     setStep((current) => Math.min(STEPS.length - 1, current + 1));
   };
 
-  // What was saved, for the caller (the demo store keeps these today).
+  // Everything else the form holds, as database job fields — so the caller
+  // can store a NEW job (the demo app adds a new draft to its jobs).
+  const detailsOf = (): NewJobDetails => {
+    const contactOf = (contact: SelectedContact | null): JobContact | undefined =>
+      contact == null ? undefined : { name: contact.name, phone: contact.phone, email: contact.email, isEphemeral: true };
+    const type = jobType.type === "new" || jobType.type === "recall" ? jobType.type : undefined;
+    return {
+      locationId: location?.id ?? null,
+      serviceId: serviceDetails.serviceId ?? undefined,
+      serviceName: serviceDetails.serviceId == null ? undefined : serviceNameOf(serviceDetails.serviceId),
+      type,
+      recallToId: type === "recall" ? (jobType.recallJobId ?? undefined) : undefined,
+      labelIds: labels
+        .map((name) => JOB_LABELS.find((row) => row.name === name)?.id)
+        .filter((id): id is string => id != null),
+      equipmentIds,
+      isEquipmentRequired,
+      branchId: jobProps.branchId ?? BRANCHES[0].id,
+      sourceId: jobProps.sourceId,
+      sourceRef: jobProps.sourceRef === "" ? undefined : jobProps.sourceRef,
+      receivedAt: localIso(jobProps.dateReceived ?? new Date()),
+      reporter: contactOf(contacts.reporter),
+      pointOfContact: contactOf(contacts.siteSupervisor),
+      reasonForCall,
+      techInstructions: serviceDetails.techInstructions,
+    };
+  };
+
+  // What was saved, for the caller.
   const resultOf = (status: NewJobResult["status"]): NewJobResult => ({
     status,
     scheduledFor: status === "upcoming" ? visitIso(schedule) : null,
     durationMinutes: schedule.durationMinutes,
     assigneeIds: status === "unscheduled" ? [] : assignees,
     priority: serviceDetails.priority,
+    details: detailsOf(),
   });
 
   const saveDraft = () => {
@@ -323,11 +389,9 @@ export default function NewJobForm({
     toast({
       type: "success",
       title: "Job saved as draft",
-      cta: {
-        children: "Edit",
-        leftIcon: "pen",
-        onClick: () => onEditDraft?.(),
-      },
+      // "Opens the job details page" (Figma 23826-21294). Only where there is
+      // a page to open — the module's own stories have none.
+      cta: onShowDraft == null ? undefined : { children: "Show", onClick: onShowDraft },
     });
     onSavedAsDraft?.(result);
   };
@@ -400,11 +464,7 @@ export default function NewJobForm({
             <LocationModule
               value={location}
               onChange={applyLocation}
-              wouldClear={[
-                ...(equipmentIds.length > 0 ? ["Equipment"] : []),
-                ...(contacts.reporter ? ["Job reporter"] : []),
-                ...(contacts.siteSupervisor ? ["Site supervisor"] : []),
-              ]}
+              updatedBy={updatedByLocation}
               isValid={!(showDetailsErrors && location == null)}
               mobile={!isDesktop}
             />

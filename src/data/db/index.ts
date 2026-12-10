@@ -99,7 +99,22 @@ const VENDOR_BY_ID = index(VENDORS);
 export const clientById = (id: string): Client | undefined => CLIENT_BY_ID.get(id);
 export const locationById = (id: string): Location | undefined => LOCATION_BY_ID.get(id);
 export const equipmentById = (id: string): Equipment | undefined => EQUIPMENT_BY_ID.get(id);
-export const jobById = (id: string): Job | undefined => JOB_BY_ID.get(id);
+export const jobById = (id: string): Job | undefined => JOB_BY_ID.get(id) ?? SESSION_JOBS.get(id);
+
+// Jobs a demo CREATED this session (the app's "New job" form → "Save as
+// draft", 2026-12-05). The JOBS array stays the frozen literal it always was;
+// this map only lets `jobById` find a new job, so every module that looks a
+// job up (Job Details and its forms) works on it like on a database row. In
+// memory — a reload forgets it, like the app store. Written ONLY by the app
+// store (`src/app/store/AppStore.tsx`).
+const SESSION_JOBS = new Map<string, Job>();
+/** Adds — or replaces, on a later save — a job created in this session. */
+export const putSessionJob = (job: Job) => {
+  SESSION_JOBS.set(job.id, job);
+};
+/** The next free internal job number, counting this session's new jobs. */
+export const nextJobId = (): string =>
+  `JOB-${Math.max(...[...JOBS, ...SESSION_JOBS.values()].map((row) => Number(row.id.split("-")[1]) || 0)) + 1}`;
 export const vendorById = (id: string): Vendor | undefined => VENDOR_BY_ID.get(id);
 
 /**
@@ -217,7 +232,7 @@ export function shippingOf(po: PurchaseOrder): string | null {
 }
 
 // The Job Details page's per-job prose and timeline (added 2026-09-26).
-export { reasonForCall, techInstructions, workSummary, draftSummary, startedAt, completedAt } from "./jobNarrative";
+export { reasonForCall, techInstructions, workSummary, draftSummary, startedAt, completedAt, putSessionJobWords } from "./jobNarrative";
 
 // How each job got to its status, and the time tracked on it (2026-09-26).
 export { historyOf, JOB_HISTORY, trackedSecondsByUser } from "./jobHistory";

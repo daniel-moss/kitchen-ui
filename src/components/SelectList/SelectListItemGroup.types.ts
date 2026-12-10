@@ -11,7 +11,7 @@ export interface SelectListItemGroupProps extends HTMLAttributes<HTMLDivElement>
   label?: ReactNode;
   /**
    * Shown in place of the items when the group has none — a caption-only
-   * EmptyState, e.g. "No contacts here yet" (Figma 23819-13139). Without it
+   * EmptyState, e.g. "No contacts" (Figma 23819-13139). Without it
    * an empty group renders just its header.
    */
   emptyCaption?: string;

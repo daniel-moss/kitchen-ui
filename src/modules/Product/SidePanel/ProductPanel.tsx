@@ -30,9 +30,8 @@ import LabelsSelectList from "../../shared/LabelsSelectList";
 import NotesModule from "../../shared/NotesModule";
 
 import { EMPTY_STOCK, StockFigures } from "../InventoryLevel/InventoryLevelCard";
-import ActiveInactiveList from "../NewProductForm/ActiveInactiveList";
 import { NewProductVendorCost } from "../NewProductForm/NewProductForm.types";
-import { vendorPickerOptions } from "../NewProductForm/VendorCostField";
+import VendorsSelectList from "../../shared/VendorsSelectList";
 
 import EditDetailsDialog from "./forms/EditDetailsDialog";
 import EditGeneralDialog from "./forms/EditGeneralDialog";
@@ -715,19 +714,12 @@ export default function ProductPanel({
         onSave={saveInventoryLevel}
         breakpoint={breakpoint}
       />
-      <ActiveInactiveList
-        open={pickingVendor}
-        onClose={() => setPickingVendor(false)}
+      <VendorsSelectList
+        presentation={{ kind: "dialog", open: pickingVendor, onClose: () => setPickingVendor(false) }}
         mobile={mobile}
-        title="Vendors"
-        searchPlaceholder="Vendor..."
-        noun="vendors"
-        {...vendorPickerOptions(
-          vendorList,
-          costRows.map((row) => row.vendorId),
-        )}
-        onPick={addCost}
-        emptySuffix=". Ask an admin to add a vendor."
+        vendors={vendorList}
+        excludeIds={costRows.map((row) => row.vendorId)}
+        onPick={(vendor) => addCost(vendor.id)}
       />
       <EditAccountingDialog
         open={editingAccounting}

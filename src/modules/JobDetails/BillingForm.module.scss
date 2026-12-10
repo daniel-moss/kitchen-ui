@@ -28,10 +28,3 @@
   margin-top: var(--size-2); // +8px → 16px total
 }
 
-// Active / Inactive group-label icons (color only — the Icon owns its sizing).
-.activeDot {
-  color: var(--jade-9);
-}
-.inactiveDot {
-  color: var(--gray-a9);
-}

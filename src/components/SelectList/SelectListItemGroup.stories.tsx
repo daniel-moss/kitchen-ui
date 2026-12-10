@@ -71,10 +71,10 @@ export const EmptyGroup: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
     <div style={frame}>
-      <SelectListItemGroup label={<GroupLabel label="Service client" />} emptyCaption="No contacts here yet">
+      <SelectListItemGroup label={<GroupLabel label="Service client" />} emptyCaption="No contacts">
         {[]}
       </SelectListItemGroup>
-      <SelectListItemGroup label={<GroupLabel label="Service location" />} emptyCaption="No contacts here yet" divider={false}>
+      <SelectListItemGroup label={<GroupLabel label="Service location" />} emptyCaption="No contacts" divider={false}>
         <SelectListItem variant="object" avatar={objectAvatar} label="123 Main Street, Suite 45, San Francisco, CA 98765" caption="Headquarters" onClick={noop} />
       </SelectListItemGroup>
     </div>

@@ -25,7 +25,6 @@ export default function NewJobFormDemo({
       <NewJobForm
         open={open}
         onClose={() => setOpen(false)}
-        onEditDraft={() => setOpen(true)}
         breakpoint={breakpoint}
         withJobWalk={withJobWalk}
         origin={origin}

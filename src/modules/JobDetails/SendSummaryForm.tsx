@@ -10,31 +10,26 @@ import Dialog from "../../components/Dialog/Dialog";
 import { Divider } from "../../components/Divider/Divider";
 import SelectField from "../../components/Fields/SelectField/SelectField";
 import TextArea from "../../components/Fields/TextArea/TextArea";
-import GroupLabel from "../../components/GroupLabel/GroupLabel";
 import { Icon } from "../../components/Icon/Icon";
 import IconButton from "../../components/IconButton/IconButton";
 import Input from "../../components/Input/Input";
 import ItemGroup from "../../components/ItemGroup/ItemGroup";
 import ListItem from "../../components/ListItem/ListItem";
 import ListItemSlotIcon from "../../components/ListItem/ListItemSlotIcon";
-import MenuItem from "../../components/Menu/MenuItem";
 import PopoverFooter from "../../components/Popover/PopoverFooter";
-import SelectListFooter from "../../components/SelectList/SelectListFooter";
-import SelectListItem from "../../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
 import { toast } from "../../components/Toast/Toaster";
 import HoverTooltip from "../../components/Tooltip/HoverTooltip";
-import { SelectPopover, SelectPopoverList, useSelectPopover } from "../shared/selectPopover";
+import ContactsSelectList, { ContactOptionGroup, contactPlaceholder } from "../shared/ContactsSelectList";
+import { SelectPopover, useSelectPopover } from "../shared/selectPopover";
 import {
   ContactChannel,
-  ContactGroup,
   JobContact,
   SERVICE_CLIENT_CONTACTS,
   SERVICE_LOCATION_CONTACTS,
   channelCaption,
   channelValue,
 } from "./contacts";
-import { copyText, noop, slot } from "./shared";
+import { copyText, noop } from "./shared";
 
 import styles from "./SendSummaryForm.module.scss";
 
@@ -55,9 +50,9 @@ const DEFAULT_MESSAGE = "Thank you for trusting us with your equipment.";
 // The contacts the summary can go to: the service client's and the service
 // location's. One list, shown twice — the reporter picker's "Billing client"
 // group does not belong here.
-const CONTACT_GROUPS: ContactGroup[] = [
-  { label: "Service client", addLabel: "Add contact", contacts: SERVICE_CLIENT_CONTACTS },
-  { label: "Service location", addLabel: "Add contact", contacts: SERVICE_LOCATION_CONTACTS },
+const CONTACT_GROUPS: ContactOptionGroup<JobContact>[] = [
+  { label: "Service client", contacts: SERVICE_CLIENT_CONTACTS },
+  { label: "Service location", contacts: SERVICE_LOCATION_CONTACTS },
 ];
 
 // Pool order, so ticking a contact never shuffles the rows already listed.
@@ -202,9 +197,11 @@ function ChannelCard({ channel, pop, checked, onCheckedChange, picks, onPicksCha
 }
 
 // ---- the contacts picker ---------------------------------------------------
-// One list for both channels (Figma 24577-161859 / 24577-162622) — only the
-// caption changes, showing the channel's own contact detail. A contact who
-// lacks it stays selectable; the picked row then carries the warning.
+// The shared ContactsSelectList (the New Job form's list), multi-select. One
+// list for both channels (Figma 24577-161859 / 24577-162622) — only the
+// caption changes, showing the channel's own contact detail (Daniel,
+// 2026-12-05). A contact who lacks it stays selectable; the picked row then
+// carries the warning.
 function ContactsList({
   channel,
   pop,
@@ -219,57 +216,20 @@ function ContactsList({
   mobile: boolean;
 }) {
   return (
-    <SelectPopoverList
-      pop={pop}
+    <ContactsSelectList
+      presentation={{ kind: "popover", pop }}
       mobile={mobile}
       title="Contacts"
+      groups={CONTACT_GROUPS}
       // Two groups, so the DS leaves them as they are — no "selected on top".
       multiSelect
-      searchable
+      isSelected={(c) => picks.includes(c.id)}
+      onPick={(c) => onToggle(c.id)}
+      // Only this channel's detail — the form sends to that one channel.
+      caption={(c) => channelValue(c, channel) ?? contactPlaceholder(channelCaption(c, channel))}
       searchPlaceholder={CHANNEL_COPY[channel].searchPlaceholder}
-      noResultsCaption="Try a different search or add a new contact"
-      footer={
-        <SelectListFooter>
-          <MenuItem label="Add contact" slotLeft={slot("plus")} onClick={noop} />
-        </SelectListFooter>
-      }
-    >
-      {CONTACT_GROUPS.map((g) => (
-        <SelectListItemGroup
-          key={g.label}
-          emptyCaption="No contacts here yet"
-          label={
-            <GroupLabel
-              variant="primary"
-              label={g.label}
-              slotRight={
-                <HoverTooltip text={g.addLabel}>
-                  <IconButton icon="plus" variant="ghost" size="md" aria-label={g.addLabel} onClick={noop} />
-                </HoverTooltip>
-              }
-            />
-          }
-        >
-          {g.contacts.map((c, i) => {
-            const value = channelValue(c, channel);
-            return (
-              <SelectListItem
-                key={c.id}
-                variant="object"
-                multiSelect
-                // The group's FIRST contact is its primary one — the crown.
-                avatar={<AvatarUser size="xl" imageSrc={c.avatar} isPrimary={i === 0} />}
-                label={c.name}
-                caption={value ?? <span className={styles.missingCaption}>{channelCaption(c, channel)}</span>}
-                searchText={`${c.name} ${value ?? ""}`}
-                selected={picks.includes(c.id)}
-                onClick={() => onToggle(c.id)}
-              />
-            );
-          })}
-        </SelectListItemGroup>
-      ))}
-    </SelectPopoverList>
+      searchText={(c) => `${c.name} ${channelValue(c, channel) ?? ""}`}
+    />
   );
 }
 

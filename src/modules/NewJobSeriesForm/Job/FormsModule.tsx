@@ -1,9 +1,10 @@
-import { MouseEvent, useEffect, useState } from "react";
+import { MouseEvent, useState } from "react";
 
 import Avatar from "../../../components/Avatar/Avatar";
 import Button from "../../../components/Button/Button";
 import Dialog from "../../../components/Dialog/Dialog";
 import DisplayModule from "../../../components/DisplayModule/DisplayModule";
+import EmptyState from "../../../components/EmptyState/EmptyState";
 import SelectField from "../../../components/Fields/SelectField/SelectField";
 import TextField from "../../../components/Fields/TextField/TextField";
 import FormModule from "../../../components/FormModule/FormModule";
@@ -16,30 +17,49 @@ import Menu from "../../../components/Menu/Menu";
 import MenuItem from "../../../components/Menu/MenuItem";
 import MenuItemGroup from "../../../components/Menu/MenuItemGroup";
 import PopoverFooter from "../../../components/Popover/PopoverFooter";
-import SelectListFooter from "../../../components/SelectList/SelectListFooter";
-import SelectListItem from "../../../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../../../components/SelectList/SelectListItemGroup";
 import { toast } from "../../../components/Toast/Toaster";
 import HoverTooltip from "../../../components/Tooltip/HoverTooltip";
 import { JOB_FORMS } from "../../../data/db";
 import { useAnchoredMenu } from "../../shared/anchoredMenu";
-import { SelectPopoverList, useSelectPopover } from "../../shared/selectPopover";
+import FormsSelectList from "../../shared/FormsSelectList";
+import { useSelectPopover } from "../../shared/selectPopover";
 
 import { FormPick, FormsModuleProps, FormVisibility } from "./FormsModule.types";
 import styles from "./FormsModule.module.scss";
 
 // The "Forms" module of the "New Job" form (Figma 23837-19027) — the Job
 // Details prototype's forms functionality (Daniel, 2026-09-08): the picks
-// live in Public / Private groups, rows drag-reorder within their group and
-// carry a ⋯ menu (Preview · Rename · Duplicate · Make public/private ·
-// Remove) plus a direct ×; required picks cannot be removed. The ADD list is
-// the staging pattern: counter rows + the actionBar's Add commits (new picks
-// land in Public). The row click / Preview would open the read-only form
-// preview — out of scope, so both are no-ops (flagged).
+// live in Public / Private groups (both always shown once a form is added),
+// rows carry a ⋯ menu (Preview · Rename · Duplicate · Make public/private ·
+// Remove) plus a direct ×. Required forms sit on top of their group —
+// "Required by service" first, then "Required by equipment", each A→Z — and
+// can be neither removed nor dragged. The rest drag-reorder; a new form lands
+// in its A→Z place among them, and the user's drag order is kept after that
+// (Daniel, 2026-12-05). The ADD list is the shared FormsSelectList (inline on
+// desktop, drawer on mobile); new forms land in Public. The row click /
+// Preview would open the read-only form preview — out of scope, so both are
+// no-ops (flagged).
 
 const formAvatar = <Avatar shape="square" content="icon" icon="clipboard-list-check" size="xl" />;
 
 const nameOf = (pick: FormPick) => pick.customName ?? JOB_FORMS.find((row) => row.id === pick.formId)?.name ?? pick.formId;
+
+const byName = (a: FormPick, b: FormPick) => nameOf(a).localeCompare(nameOf(b));
+
+/** A group in display order: required on top (service, then equipment, each
+ *  A→Z), then the movable forms in their stored (user) order. */
+const groupOrder = (picks: FormPick[]) => [
+  ...picks.filter((pick) => pick.requiredBy === "service").sort(byName),
+  ...picks.filter((pick) => pick.requiredFor != null && pick.requiredBy !== "service").sort(byName),
+  ...picks.filter((pick) => pick.requiredFor == null),
+];
+
+/** Puts one new pick into the movable list at its A→Z place — before the
+ *  first form whose name comes after it — so a list nobody dragged stays A→Z. */
+const insertByName = (movable: FormPick[], pick: FormPick) => {
+  const index = movable.findIndex((row) => nameOf(row).localeCompare(nameOf(pick)) > 0);
+  return index === -1 ? [...movable, pick] : [...movable.slice(0, index), pick, ...movable.slice(index)];
+};
 
 // ---- one row (wrapper over ListItem + its menu; must forward the drag
 // clone props — the FormRow lesson) ------------------------------------------
@@ -67,7 +87,9 @@ const FormRow = ({
 }) => {
   const menu = useAnchoredMenu(!mobile);
   const isPrivate = pick.visibility === "private";
-  const dragProps = draggable ? ({ isDraggable: true, isDragging } as const) : ({ isDraggable: false } as const);
+  // Required forms stay on top — never draggable.
+  const dragProps =
+    draggable && pick.requiredFor == null ? ({ isDraggable: true, isDragging } as const) : ({ isDraggable: false } as const);
 
   const item = (label: string, icon: string, onClick: () => void, caption?: string) => (
     <MenuItem
@@ -119,7 +141,7 @@ const FormRow = ({
   return (
     <>
       {pick.requiredFor != null ? (
-        <ListItem variant="titleCaption" title={nameOf(pick)} caption={`Required for "${pick.requiredFor}"`} {...shared} />
+        <ListItem variant="titleCaption" title={nameOf(pick)} caption={`Required by "${pick.requiredFor}"`} {...shared} />
       ) : (
         <ListItem variant="title" title={nameOf(pick)} {...shared} />
       )}
@@ -207,31 +229,20 @@ const RenameForm = ({
 
 export default function FormsModule({ value, onChange, mobile }: FormsModuleProps) {
   const pop = useSelectPopover(mobile);
-  const [staged, setStaged] = useState<Record<string, number>>({});
   const [renameTarget, setRenameTarget] = useState<FormPick | null>(null);
-  const stagedTotal = Object.values(staged).reduce((sum, count) => sum + count, 0);
 
-  useEffect(() => {
-    if (!pop.open) setStaged({});
-  }, [pop.open]);
+  const publicPicks = groupOrder(value.filter((pick) => pick.visibility === "public"));
+  const privatePicks = groupOrder(value.filter((pick) => pick.visibility === "private"));
 
-  const options = [...JOB_FORMS].sort((a, b) => a.name.localeCompare(b.name));
-  const publicPicks = value.filter((pick) => pick.visibility === "public");
-  const privatePicks = value.filter((pick) => pick.visibility === "private");
-
-  const stage = (formId: string) => setStaged((current) => ({ ...current, [formId]: (current[formId] ?? 0) + 1 }));
-  const unstage = (formId: string) =>
-    setStaged((current) => ({ ...current, [formId]: Math.max(0, (current[formId] ?? 0) - 1) }));
-  const commitAdd = () => {
-    const added: FormPick[] = Object.entries(staged).flatMap(([formId, count]) =>
-      Array.from({ length: count }, (_, index) => ({
-        key: `${formId}-${Date.now()}-${index}`,
-        formId,
-        visibility: "public" as const,
-      })),
-    );
-    onChange([...value, ...added]);
-    pop.close();
+  // New forms join Public, each at its A→Z place among the movable forms.
+  const addForms = (formIds: string[]) => {
+    const stamp = Date.now();
+    const required = publicPicks.filter((pick) => pick.requiredFor != null);
+    let movable = publicPicks.filter((pick) => pick.requiredFor == null);
+    formIds.forEach((formId, index) => {
+      movable = insertByName(movable, { key: `${formId}-${stamp}-${index}`, formId, visibility: "public" });
+    });
+    onChange([...required, ...movable, ...privatePicks]);
   };
 
   const duplicate = (pick: FormPick) => {
@@ -257,21 +268,23 @@ export default function FormsModule({ value, onChange, mobile }: FormsModuleProp
 
   const remove = (pick: FormPick) => onChange(value.filter((row) => row.key !== pick.key));
 
-  // Reorder within ONE visibility group, mapped back onto the full list.
+  // Reorder within ONE visibility group (indexes are the group's display
+  // order). Required forms stay on top: a drop above them lands right below.
   const reorderGroup = (visibility: FormVisibility) => (from: number, to: number) => {
-    const group = value.filter((row) => row.visibility === visibility);
+    const group = visibility === "public" ? publicPicks : privatePicks;
+    const fixed = group.filter((pick) => pick.requiredFor != null).length;
+    if (from < fixed) return;
     const moved = [...group];
     const [row] = moved.splice(from, 1);
-    moved.splice(to, 0, row);
-    let cursor = 0;
-    onChange(value.map((item) => (item.visibility === visibility ? moved[cursor++] : item)));
+    moved.splice(Math.max(fixed, to), 0, row);
+    onChange(visibility === "public" ? [...moved, ...privatePicks] : [...publicPicks, ...moved]);
   };
 
-  // Unlike Job Details, a group only shows when it HOLDS forms (Daniel,
-  // 2026-09-08 — a New-Job-only rule).
+  // Both groups always show once the module does — an empty one reads "No
+  // public forms" / "No private forms" (Daniel, 2026-12-05). Drag needs more
+  // than one MOVABLE form in the group.
   const group = (visibility: FormVisibility, picks: FormPick[], last: boolean) => {
-    if (picks.length === 0) return null;
-    const canDrag = picks.length > 1;
+    const canDrag = picks.filter((pick) => pick.requiredFor == null).length > 1;
     return (
       <ItemGroup
         divider={!last}
@@ -284,6 +297,9 @@ export default function FormsModule({ value, onChange, mobile }: FormsModuleProp
           />
         }
       >
+        {picks.length === 0 && (
+          <EmptyState caption={visibility === "public" ? "No public forms" : "No private forms"} />
+        )}
         {picks.map((pick) => (
           <FormRow
             key={pick.key}
@@ -323,7 +339,7 @@ export default function FormsModule({ value, onChange, mobile }: FormsModuleProp
               bodyPadded={false}
               content={
                 <div>
-                  {group("public", publicPicks, privatePicks.length === 0)}
+                  {group("public", publicPicks, false)}
                   {group("private", privatePicks, true)}
                 </div>
               }
@@ -332,44 +348,11 @@ export default function FormsModule({ value, onChange, mobile }: FormsModuleProp
         </div>
       </FormModule>
 
-      {/* The ADD list — the Job Details staging pattern: counter rows +
-          the actionBar Add; `multiSelect` only keeps the card open. */}
-      <SelectPopoverList
-        pop={pop}
+      <FormsSelectList
+        presentation={{ kind: "popover", pop }}
         mobile={mobile}
-        title="Forms"
-        multiSelect
-        searchable
-        searchPlaceholder="Form..."
-        noResultsCaption="Try a different search"
-        footer={
-          <SelectListFooter
-            variant="actionBar"
-            leadingButton={
-              <Button size="lg" variant="ghost" onClick={() => pop.close()}>
-                Cancel
-              </Button>
-            }
-          >
-            <Button size="lg" variant="solid" isDisabled={stagedTotal === 0} onClick={commitAdd}>
-              {stagedTotal === 0 ? "Add" : stagedTotal === 1 ? "Add 1 form" : `Add ${stagedTotal} forms`}
-            </Button>
-          </SelectListFooter>
-        }
-      >
-        <SelectListItemGroup>
-          {options.map((form) => (
-            <SelectListItem
-              key={form.id}
-              label={form.name}
-              select="counter"
-              count={staged[form.id] ?? 0}
-              onDecrement={() => unstage(form.id)}
-              onClick={() => stage(form.id)}
-            />
-          ))}
-        </SelectListItemGroup>
-      </SelectPopoverList>
+        onAdd={(forms) => addForms(forms.map((form) => form.id))}
+      />
 
       {renameTarget != null && (
         <RenameForm

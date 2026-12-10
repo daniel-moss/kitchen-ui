@@ -40,7 +40,7 @@ export const JOB_TYPE = "Repair";
 export const JOB_SERVICE = DB_JOB.serviceName ?? ""; // "Walk-in cooler repair"
 
 /** Full US address of a database location, with only the parts that exist. */
-const fullAddress = (l: DbLocation): string => {
+export const fullAddress = (l: DbLocation): string => {
   const region = [l.state, l.postalCode].filter((part) => part != null).join(" ");
   return [l.street, l.unit, l.city, region === "" ? null : region].filter((part) => part != null && part !== "").join(", ");
 };
@@ -52,9 +52,8 @@ export const JOB_LOCATION_ADDRESS = fullAddress(locationById(DB_JOB.locationId)!
 // ---- service locations ------------------------------------------------------
 
 // The location pool behind the Location module's select list — every location
-// belongs to a client, and the list groups them by client (Figma 24372-22116).
-// An inactive client renders as a dimmed group: "Inactive" caption, no add
-// button, items disabled.
+// belongs to a client. The list itself is the shared one
+// (modules/shared/LocationsSelectList), which reads each row's `record`.
 //
 // Numeric ids are POOL ids (the shell's state appends created locations); the
 // records themselves come from the database, client by client in its order —
@@ -63,9 +62,10 @@ export const JOB_LOCATION_ADDRESS = fullAddress(locationById(DB_JOB.locationId)!
 // address-less one an empty `address` (the database's deliberate gaps).
 export interface JobLocation {
   id: number;
+  /** The database record behind it (a created location gets one too). */
+  record: DbLocation;
   /** The owning client — the group label AND the Location module's title. */
   client: string;
-  clientActive: boolean;
   /** The location's own name — the list item's caption. */
   name: string;
   /** The street address — the list item's title. */
@@ -76,7 +76,7 @@ export const LOCATIONS: JobLocation[] = DB_CLIENTS.flatMap((client) =>
   locationsOf(client.id).map((location) => ({
     id: 0, // assigned below, pool order
     client: client.name,
-    clientActive: client.isActive,
+    record: location,
     name: location.name ?? "",
     address: fullAddress(location),
   })),
@@ -88,37 +88,6 @@ export const DEFAULT_LOCATION = LOCATIONS[0];
 /** The Location / Billing modules' caption for a location: "Downtown  ·  418
  *  Mission St…" — the parts that exist, joined by the shared TEXT_SEPARATOR. */
 export const locationCaption = (l: JobLocation) => joinWithSeparator(l.name || null, l.address || null);
-
-// The company's clients for the "Service clients" select list (Figma
-// 15550-43833) — opened from the Locations list's "Add location" so the user
-// picks whom the new location belongs to. The database's clients, in its
-// order; `caption` is the "Type  ·  Industry" line the list draws per client.
-export interface ServiceClient {
-  id: number;
-  name: string;
-  active: boolean;
-  caption: string;
-}
-
-export const SERVICE_CLIENTS: ServiceClient[] = DB_CLIENTS.map((client, index) => ({
-  id: index + 1,
-  name: client.name,
-  active: client.isActive,
-  caption: joinWithSeparator(client.clientType, client.industryType),
-}));
-
-/**
- * Group a location pool by client (pool order) for the Locations select list.
- * A function, not a const — the shell owns the locations as STATE now (the
- * New-location form appends to it).
- */
-export const groupLocations = (locations: JobLocation[]) =>
-  locations.reduce<{ client: string; active: boolean; locations: JobLocation[] }[]>((groups, l) => {
-    const group = groups.find((g) => g.client === l.client);
-    if (group != null) group.locations.push(l);
-    else groups.push({ client: l.client, active: l.clientActive, locations: [l] });
-    return groups;
-  }, []);
 
 // The "Reason for call" free text — long enough to exercise the Cancel form's
 // clamp + "Show more". It matches the database job's story (JOB-1201's own

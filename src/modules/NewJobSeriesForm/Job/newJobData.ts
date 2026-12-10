@@ -1,5 +1,5 @@
-import { CLIENTS, jobsOf, locationsOf, outstandingBalanceOf } from "../../../data/db";
-import { Client, Job, JobStatus, Location } from "../../../data/db/types";
+import { jobsOf, outstandingBalanceOf } from "../../../data/db";
+import { Client, Job, JobStatus } from "../../../data/db/types";
 import { User, users } from "../../../data/users";
 import { joinWithSeparator } from "../../../utils/textSeparator";
 
@@ -31,9 +31,6 @@ export const locationAddress = (parts: AddressParts): string => {
 /** The SelectField value: "Name  ·  address" — either half may be absent. */
 export const locationLine = (name: string | undefined, address: string): string =>
   joinWithSeparator(name, address || undefined);
-
-/** The list row sort key: the address, falling back to the name. */
-export const locationTitle = (location: Location): string => locationAddress(location) || location.name || "";
 
 /**
  * The client issues the Location (and later Billing) modules warn about —
@@ -107,10 +104,4 @@ export const jobCaption = (job: Job): string => {
   return job.scheduledFor ? `${verb} on ${shortDate(job.scheduledFor)} by ${who}` : `${verb} by ${who}`;
 };
 
-/** Active clients first, each half A→Z (the "Location" SelectList sorting rule). */
-export const clientsSorted = (): Client[] =>
-  [...CLIENTS].sort((a, b) => (a.isActive === b.isActive ? a.name.localeCompare(b.name) : a.isActive ? -1 : 1));
 
-/** A client's locations, A→Z by their display title. */
-export const locationsSorted = (clientId: string): Location[] =>
-  [...locationsOf(clientId)].sort((a, b) => locationTitle(a).localeCompare(locationTitle(b)));

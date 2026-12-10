@@ -1,5 +1,6 @@
 import type { JobOrigin } from "./TypeModule.types";
 import { DraftFormValues } from "./draftSeed";
+import { JobContact } from "../../../data/db/types";
 import { DialogBreakpoint } from "../../../components/Dialog/Dialog.types";
 
 export interface NewJobFormProps {
@@ -23,8 +24,11 @@ export interface NewJobFormProps {
    * it. Unset (default) = a new, empty job.
    */
   draft?: DraftFormValues | null;
-  /** The draft toast's "Edit" action — the caller reopens the form. */
-  onEditDraft?: () => void;
+  /**
+   * The draft toast's "Show" action (Figma 23826-21294: "Opens the job
+   * details page") — the caller opens the saved draft's page.
+   */
+  onShowDraft?: () => void;
   /** "auto" (default) follows the viewport; desktop/mobile force one. */
   breakpoint?: DialogBreakpoint;
   /**
@@ -49,4 +53,31 @@ export interface NewJobResult {
   durationMinutes: number | null;
   assigneeIds: number[];
   priority: 1 | 2 | 3 | 4 | null;
+  /**
+   * Everything else the form collected, in the database's shape — so the
+   * caller can store a NEW job (the demo app adds a new draft to its jobs).
+   */
+  details: NewJobDetails;
+}
+
+/** The form's values as database job fields (`src/data/db` `Job`). */
+export interface NewJobDetails {
+  locationId: string | null;
+  serviceId?: string;
+  serviceName?: string;
+  /** Unset when no Type was picked (a draft may skip it), and for "Job walk". */
+  type?: "new" | "recall";
+  recallToId?: string;
+  labelIds: string[];
+  equipmentIds: string[];
+  isEquipmentRequired: boolean;
+  branchId: string;
+  sourceId: string;
+  sourceRef?: string;
+  /** ISO local wall time (no "Z"), like every db date. */
+  receivedAt: string;
+  reporter?: JobContact;
+  pointOfContact?: JobContact;
+  reasonForCall: string;
+  techInstructions: string;
 }

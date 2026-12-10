@@ -8,20 +8,17 @@ import Button from "../../../components/Button/Button";
 import Card from "../../../components/Card/Card";
 import DisplayModule from "../../../components/DisplayModule/DisplayModule";
 import TextField from "../../../components/Fields/TextField/TextField";
-import { Icon } from "../../../components/Icon/Icon";
 import Input from "../../../components/Input/Input";
 import ItemTextBlock from "../../../components/ItemText/ItemText/ItemTextBlock";
 import Label from "../../../components/Label/Label";
 import LinkButton from "../../../components/LinkButton/LinkButton";
 import ListItem from "../../../components/ListItem/ListItem";
 import ListItemSlotIcon from "../../../components/ListItem/ListItemSlotIcon";
-import MenuItem from "../../../components/Menu/MenuItem";
 import PopoverFooter from "../../../components/Popover/PopoverFooter";
 import Prompt from "../../../components/Prompt/Prompt";
-import SelectListFooter from "../../../components/SelectList/SelectListFooter";
 import { Vendor } from "../../../data/db/types";
 
-import ActiveInactiveList from "./ActiveInactiveList";
+import VendorsSelectList from "../../shared/VendorsSelectList";
 import { decimalText, isBlank, isMoneyText, MAX_TEXT, money, NO_SUGGESTIONS, numberOf, overLimitError, padMoneyOnBlur } from "./productRules";
 import { NewProductVendorCost } from "./NewProductForm.types";
 
@@ -80,32 +77,6 @@ export interface VendorCostFieldProps {
   mobile: boolean;
 }
 
-/** "Main street 123, Suite 45, San Francisco, CA 98765" — the list row's caption. */
-const vendorAddress = (vendor: Vendor) => {
-  const cityLine = [vendor.billingState, vendor.billingPostalCode].filter(Boolean).join(" ");
-  const parts = [vendor.billingStreet, vendor.billingUnit, vendor.billingCity, cityLine].filter(Boolean);
-  return parts.length > 0 ? parts.join(", ") : undefined;
-};
-
-/**
- * The Vendors list's two halves: the ACTIVE vendors not yet on the product
- * (the pair is unique) and the inactive ones. Shared with the side panel's
- * "Vendor costs" tab, which opens the same list.
- */
-export const vendorPickerOptions = (vendors: Vendor[], takenIds: Iterable<string>) => {
-  const taken = new Set(takenIds);
-  const option = (vendor: Vendor) => ({
-    id: vendor.id,
-    label: vendor.name,
-    caption: vendorAddress(vendor),
-    avatar: <AvatarVendor size="xl" />,
-  });
-  return {
-    active: vendors.filter((vendor) => vendor.isActive && !taken.has(vendor.id)).map(option),
-    inactive: vendors.filter((vendor) => !vendor.isActive).map(option),
-  };
-};
-
 export default function VendorCostField({
   vendors,
   costs,
@@ -128,11 +99,6 @@ export default function VendorCostField({
 
   const nameOf = (vendorId: string) => vendors.find((vendor) => vendor.id === vendorId)?.name ?? vendorId;
 
-  // A vendor with a card is not offered again — the unique pair.
-  const { active, inactive } = vendorPickerOptions(
-    vendors,
-    costs.map((cost) => cost.vendorId),
-  );
 
   const openDraft = (vendorId: string) => {
     const existing = costs.find((cost) => cost.vendorId === vendorId);
@@ -294,30 +260,19 @@ export default function VendorCostField({
         )}
       </div>
 
-      <ActiveInactiveList
-        open={listOpen}
-        onClose={() => setListOpen(false)}
+      <VendorsSelectList
+        presentation={{ kind: "dialog", open: listOpen, onClose: () => setListOpen(false) }}
         mobile={mobile}
-        title="Vendors"
-        searchPlaceholder="Vendor..."
-        noun="vendors"
-        active={active}
-        inactive={inactive}
-        onPick={openDraft}
-        emptySuffix={canCreateVendor ? "" : ". Ask an admin to add a vendor."}
-        footer={
-          canCreateVendor ? (
-            <SelectListFooter>
-              <MenuItem
-                label="Add vendor"
-                slotLeft={<Icon icon="plus" />}
-                onClick={() => {
-                  setListOpen(false);
-                  onCreateVendor?.();
-                }}
-              />
-            </SelectListFooter>
-          ) : undefined
+        vendors={vendors}
+        excludeIds={costs.map((cost) => cost.vendorId)}
+        onPick={(vendor) => openDraft(vendor.id)}
+        onAdd={
+          canCreateVendor
+            ? () => {
+                setListOpen(false);
+                onCreateVendor?.();
+              }
+            : undefined
         }
       />
 

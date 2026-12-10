@@ -1,5 +1,5 @@
 import { ContactRecord, ContactReminders, clientById, clientContactsOf, locationById, locationContactsOf } from "../../data/db";
-import { joinWithSeparator } from "../../utils/textSeparator";
+import { sortContacts } from "../shared/ContactsSelectList";
 
 // The job's contact pool — what the "Job reporter" / "Site supervisor" select
 // lists offer (Figma 24485-40395 / 24485-40467, documented in the New Job form
@@ -36,6 +36,8 @@ export interface JobContact extends ContactReminders {
   /** Shown only in the "Contact" side panel (phone row + "General" module). */
   phoneExtension?: string;
   position?: string;
+  /** The group's primary contact — the crown in the contacts list. */
+  isPrimary?: boolean;
 }
 
 const toJobContact = (c: ContactRecord): JobContact => ({
@@ -52,26 +54,14 @@ const toJobContact = (c: ContactRecord): JobContact => ({
   invoiceRemindersSms: (c as ContactReminders).invoiceRemindersSms,
 });
 
-export interface ContactGroup {
-  /** The GroupLabel copy — a fixed label, not the client's name. */
-  label: string;
-  /** The plus button's tooltip / aria-label (the form it would open). */
-  addLabel: string;
-  contacts: JobContact[];
-}
-
 /**
- * The New Job form's documented sorting (annotation on node 17184-50566,
- * 2026-09-05): "The primary contact is on top within each group. The rest of
- * the contacts are sorted from A to Z." The database keeps insertion order,
- * so the rule is applied here, where the groups are built for the UI.
+ * The New Job form's documented sorting (annotation on node 17184-50566) —
+ * the shared `sortContacts`: primary on top, the rest A→Z, nameless last. The
+ * database keeps insertion order, so the rule is applied here, where the
+ * groups are built for the UI.
  */
-const groupOrder = (contacts: ContactRecord[], primaryId?: string): JobContact[] => [
-  ...contacts.filter((c) => c.id === primaryId),
-  ...contacts
-    .filter((c) => c.id !== primaryId)
-    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")),
-].map(toJobContact);
+const groupOrder = (contacts: ContactRecord[], primaryId?: string): JobContact[] =>
+  sortContacts(contacts, primaryId).map((c) => ({ ...toJobContact(c), isPrimary: c.id === primaryId }));
 
 /** Contacts of the client the job belongs to (Wildwood Kitchen). */
 export const SERVICE_CLIENT_CONTACTS: JobContact[] = groupOrder(
@@ -100,10 +90,6 @@ export const BILLING_CLIENT_CONTACTS: JobContact[] = groupOrder(
  */
 export const INITIAL_REPORTER = SERVICE_LOCATION_CONTACTS.find((c) => c.id === "lc-wildwood-downtown-1")!; // Ben Castillo
 export const INITIAL_SUPERVISOR = SERVICE_LOCATION_CONTACTS.find((c) => c.id === "lc-wildwood-downtown-2")!; // Rosa Klein
-
-/** The item caption: phone  ·  e-mail, joined by the shared TEXT_SEPARATOR.
- *  A contact missing one of them shows only the other. */
-export const contactCaption = (c: JobContact) => joinWithSeparator(c.phone, c.email);
 
 /** The channel a summary is delivered through — its own contact detail. */
 export type ContactChannel = "text" | "email";

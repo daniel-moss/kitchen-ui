@@ -6,28 +6,22 @@ import AvatarLocation from "../../../components/Avatar/AvatarLocation";
 import Card from "../../../components/Card/Card";
 import SelectField from "../../../components/Fields/SelectField/SelectField";
 import FormModule from "../../../components/FormModule/FormModule";
-import GroupLabel from "../../../components/GroupLabel/GroupLabel";
 import HintTrigger from "../../../components/Hint/HintTrigger";
-import { Icon } from "../../../components/Icon/Icon";
 import Input from "../../../components/Input/Input";
 import InputHelpText from "../../../components/InputHelpText/InputHelpText";
 import ListItem from "../../../components/ListItem/ListItem";
 import ListItemSlotIcon from "../../../components/ListItem/ListItemSlotIcon";
-import MenuItem from "../../../components/Menu/MenuItem";
-import { semanticIcons } from "../../../styles/semanticIcons";
 import RadioGroup from "../../../components/Radio/RadioGroup";
 import RadioItem from "../../../components/Radio/RadioItem";
-import SelectListFooter from "../../../components/SelectList/SelectListFooter";
-import SelectListItem from "../../../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../../../components/SelectList/SelectListItemGroup";
 import HoverTooltip from "../../../components/Tooltip/HoverTooltip";
 import { clientById } from "../../../data/db";
 import { BillingIntention, Client } from "../../../data/db/types";
 import { joinWithSeparator } from "../../../utils/textSeparator";
-import { SelectPopoverList, useSelectPopover } from "../../shared/selectPopover";
+import ClientsSelectList from "../../shared/ClientsSelectList";
+import { useSelectPopover } from "../../shared/selectPopover";
 
 import { BillingIntentionModuleProps } from "./BillingIntentionModule.types";
-import { clientIssues, clientsSorted } from "./newJobData";
+import { clientIssues } from "./newJobData";
 import styles from "./BillingIntentionModule.module.scss";
 
 // The "Billing Intention" module of the "New Job" form (Figma 17157-42112):
@@ -86,8 +80,6 @@ export default function BillingIntentionModule({
   const serviceClient = location.clientId ? clientById(location.clientId) : undefined;
   const billingClient = value.billingClientId ? clientById(value.billingClientId) : undefined;
   const billingIssues = billingClient ? clientIssues(billingClient) : [];
-  // The location's parent client is never on the billing list.
-  const candidates = clientsSorted().filter((client) => client.id !== location.clientId);
 
   const setIntention = (intention: BillingIntention) =>
     onChange({ intention, billingClientId: intention === "differentClient" ? value.billingClientId : null });
@@ -226,82 +218,18 @@ export default function BillingIntentionModule({
         </RadioGroup>
       </FormModule>
 
-      {/* The "Billing client" SelectList (Figma 23810-15294). "Add client"
-          waits for the New Client form (out of scope). */}
-      <SelectPopoverList
-        pop={pop}
+      {/* The "Billing client" list — the shared Clients list (Figma
+          XBFKW2ThcuVxPbQQHw1XY2 13031-15457) without the service client.
+          "Add client" waits for the New Client form (out of scope). */}
+      <ClientsSelectList
+        presentation={{ kind: "popover", pop }}
         mobile={mobile}
         title="Billing client"
-        searchable={candidates.length > 0}
-        searchPlaceholder="Client..."
-        noResultsCaption="Try a different search or add a new client"
-        state={candidates.length === 0 ? "empty" : "default"}
-        emptyState={{
-          icon: semanticIcons.clientGeneric,
-          title: "No clients here yet",
-          caption: "Add a client to see it here",
-          actionLabel: "Add client",
-          onAction: () => {},
-        }}
-        footer={
-          candidates.length > 0 ? (
-            <SelectListFooter>
-              <MenuItem label="Add client" slotLeft={<Icon icon="plus" pack="regular" size={14} container="square" />} onClick={() => {}} />
-            </SelectListFooter>
-          ) : undefined
-        }
-      >
-        <SelectListItemGroup
-          label={
-            <GroupLabel
-              variant="primary"
-              label="Active"
-              slotLeft={
-                <Icon icon="circle-minus" pack="solid" size={14} container="square" rotate={90} className={styles.activeIcon} />
-              }
-            />
-          }
-        >
-          {candidates
-            .filter((client) => client.isActive)
-            .map((client) => (
-              <SelectListItem
-                key={client.id}
-                variant="object"
-                label={client.name}
-                caption={joinWithSeparator(client.clientType, client.industryType)}
-                avatar={<AvatarClient size="xl" />}
-                searchText={client.name}
-                selected={value.billingClientId === client.id}
-                onClick={() => onChange({ intention: "differentClient", billingClientId: client.id })}
-              />
-            ))}
-        </SelectListItemGroup>
-        <SelectListItemGroup
-          label={
-            <GroupLabel
-              variant="primary"
-              label="Inactive"
-              slotLeft={<Icon icon="ban" pack="solid" size={14} container="square" className={styles.inactiveIcon} />}
-            />
-          }
-          divider={false}
-        >
-          {candidates
-            .filter((client) => !client.isActive)
-            .map((client) => (
-              <SelectListItem
-                key={client.id}
-                variant="object"
-                label={client.name}
-                caption={joinWithSeparator(client.clientType, client.industryType)}
-                avatar={<AvatarClient size="xl" />}
-                searchText={client.name}
-                disabled
-              />
-            ))}
-        </SelectListItemGroup>
-      </SelectPopoverList>
+        excludeIds={location.clientId ? [location.clientId] : []}
+        selectedId={value.billingClientId ?? undefined}
+        onPick={(client) => onChange({ intention: "differentClient", billingClientId: client.id })}
+        onAdd={() => {}}
+      />
     </>
   );
 }

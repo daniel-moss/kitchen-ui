@@ -174,6 +174,7 @@ export function SelectPopoverList({
   mobile,
   title,
   caption,
+  header,
   multiSelect,
   searchable,
   searchPlaceholder,
@@ -192,6 +193,8 @@ export function SelectPopoverList({
   mobile: boolean;
   title?: string;
   caption?: string;
+  /** A custom search header (SelectList's own prop) — for lists that own their query. */
+  header?: ReactNode;
   multiSelect?: boolean;
   searchable?: boolean;
   searchPlaceholder?: string;
@@ -218,6 +221,7 @@ export function SelectPopoverList({
       confirmOnDismiss={confirmOnDismiss}
       title={title}
       caption={caption}
+      header={header}
       multiSelect={multiSelect}
       searchable={searchable}
       searchPlaceholder={searchPlaceholder}

@@ -14,12 +14,13 @@ export interface LocationModuleProps {
   value: SelectedLocation | null;
   onChange: (value: SelectedLocation) => void;
   /**
-   * Filled dependent values a location change would clear — the names the
-   * "Change location?" Prompt lists ("Equipment", "Job reporter", …). Empty
-   * (default) = the change applies without asking, per the design.
+   * The fields a change to `next` would update or clear, in the Prompt's
+   * order ("Billing intention", "Job reporter", …). An empty list = the
+   * change applies without the "Change location?" Prompt (the design).
+   * Default: nothing is affected.
    */
-  wouldClear?: string[];
-  /** false → the "Choose Location" error under the field. Default true. */
+  updatedBy?: (next: SelectedLocation) => string[];
+  /** false → the "Choose Service location" error under the field. Default true. */
   isValid?: boolean;
   /** Mobile presentation (drawer lists). */
   mobile: boolean;

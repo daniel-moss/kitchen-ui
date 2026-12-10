@@ -72,41 +72,6 @@
   z-index: 1000;
 }
 
-// The change-location prompt's body (Figma 23809-16984). Prompt itself sets
-// body-400-spacious subtle; the copy adds a blank line before "Will be
-// cleared", and the bullet items step up to medium + strong.
-.clearPrompt {
-  p {
-    margin: 0;
-  }
-
-  p + p {
-    margin-top: 22px; // the blank line in the Figma copy (one 400-spacious line)
-  }
-
-  ul {
-    margin: 0;
-    padding-left: 21px; // Figma's list indent (1.5 × the 14px marker size)
-  }
-
-  li {
-    font: var(--font-body-500-spacious);
-    letter-spacing: var(--letter-spacing-body-500-spacious);
-    font-feature-settings: var(--feature-settings-body-500-spacious);
-    color: var(--text-strong);
-  }
-}
-
-// The Service-clients list's group icons (Figma 23810-12990): active =
-// jade-a9 circle-minus rotated 90° (a vertical bar disc), inactive = ban.
-.activeDot {
-  color: var(--jade-a9);
-}
-
-.inactiveDot {
-  color: var(--gray-a9);
-}
-
 // ---- Assignees module (Figma 24522-63729) ----------------------------------
 // The empty row and a zero total both read as placeholders.
 .placeholderText.placeholderText {

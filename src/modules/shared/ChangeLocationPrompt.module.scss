@@ -1,0 +1,25 @@
+// The "Change location?" Prompt body (Figma QtcqFYKY3rwgAS9QTxEHlU,
+// 23809-16985). Prompt itself sets body-400-spacious subtle; the copy has a
+// blank line before "Will be updated", and the bullets step up to medium +
+// strong.
+.body {
+  p {
+    margin: 0;
+  }
+
+  p + p {
+    margin-top: 22px; // the blank line in the Figma copy (one 400-spacious line)
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 21px; // Figma's list indent (1.5 × the 14px marker size)
+  }
+
+  li {
+    font: var(--font-body-500-spacious);
+    letter-spacing: var(--letter-spacing-body-500-spacious);
+    font-feature-settings: var(--feature-settings-body-500-spacious);
+    color: var(--text-strong);
+  }
+}

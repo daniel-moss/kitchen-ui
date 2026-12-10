@@ -218,7 +218,16 @@ const BY_JOB: Record<string, Narrative> = {
   },
 };
 
-const narrativeOf = (job: Job): Narrative => BY_JOB[job.id] ?? BY_SERVICE[job.serviceName ?? ""] ?? GENERIC;
+// The words a job created in this session was saved with (the New job form's
+// "Reason for call" and "Tech instructions") — see `putSessionJob`.
+const SESSION_WORDS = new Map<string, Narrative>();
+/** Stores a session job's own words; written by the app store only. */
+export const putSessionJobWords = (jobId: string, words: { reason: string; tech: string }) => {
+  SESSION_WORDS.set(jobId, words);
+};
+
+const narrativeOf = (job: Job): Narrative =>
+  SESSION_WORDS.get(job.id) ?? BY_JOB[job.id] ?? BY_SERVICE[job.serviceName ?? ""] ?? GENERIC;
 
 /** Why the client called, in the words of the office. */
 export const reasonForCall = (job: Job): string => narrativeOf(job).reason;

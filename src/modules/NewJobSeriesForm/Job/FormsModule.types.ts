@@ -5,8 +5,10 @@ export interface FormPick {
   key: string;
   formId: string;
   /** Set on auto-added required picks: the service/equipment name shown in
-   *  the `Required for "X"` caption. Required picks cannot be removed. */
+   *  the `Required by "X"` caption. Required picks cannot be removed. */
   requiredFor?: string;
+  /** What made the pick required — service ones sort above equipment ones. */
+  requiredBy?: "service" | "equipment";
   /** Public = visible to the client; new picks start public. */
   visibility: FormVisibility;
   /** A renamed copy keeps its own name. */

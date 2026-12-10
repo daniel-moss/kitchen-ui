@@ -1,10 +1,10 @@
 import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from "react";
 
-import { chargesOf, INVOICES, inventoryLevelsOf, jobById as seedJobById, LABOR_LABELS, PRODUCT_LABELS, StockStatus, TAX_RATE_LABELS } from "../../data/db";
-import type { InventoryLevel } from "../../data/db";
+import { chargesOf, INVOICES, inventoryLevelsOf, jobById as seedJobById, putSessionJob, putSessionJobWords, LABOR_LABELS, PRODUCT_LABELS, StockStatus, TAX_RATE_LABELS } from "../../data/db";
+import type { InventoryLevel, Job as DbJob } from "../../data/db";
 import type { Charge } from "../../data/db";
 import { users } from "../../data/users";
-import { Job, JOBS as SEED_JOBS } from "../jobsData";
+import { Job, jobRow, JOBS as SEED_JOBS } from "../jobsData";
 import { LABOR_ROWS as SEED_LABOR_RATES, LaborRow } from "../laborData";
 import { PRODUCT_ROWS as SEED_PRODUCTS, ProductRow } from "../productsData";
 import type { ModuleFile } from "../../modules/FilesModule/FilesModule.types";
@@ -189,6 +189,12 @@ interface AppStoreValue {
   updateJob: (id: string, patch: JobPatch) => void;
   /** Removes a job. Only a DRAFT can be deleted — the Job Details page enforces that. */
   deleteJob: (id: string) => void;
+  /**
+   * Adds a job made in this session — or replaces it, when it is saved again
+   * (the "New job" form's "Save as draft", 2026-12-05). `words` are its
+   * "Reason for call" and "Tech instructions".
+   */
+  putNewJob: (job: DbJob, words: { reason: string; tech: string }) => void;
 
   /** Every tax rate — the seed plus anything created in this session, edits applied. */
   taxRates: TaxRateRow[];
@@ -535,14 +541,35 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   // Deleted drafts ("Delete draft" on Job Details, Figma 30866-57849).
   const [deletedJobIds, setDeletedJobIds] = useState<string[]>([]);
 
+  // Jobs made in this session (newest first), as rows. Their full database
+  // record goes to the db's session map, so `jobById` finds them too.
+  const [newJobs, setNewJobs] = useState<Job[]>([]);
+
   const jobs = useMemo(() => {
     // Nothing edited yet: hand back the seed array itself, so the memoised
     // table sees the very same row objects it saw before.
-    if (Object.keys(patches).length === 0 && deletedJobIds.length === 0) return SEED_JOBS;
-    return SEED_JOBS.filter((job) => !deletedJobIds.includes(job.id)).map((job) =>
-      patches[job.id] == null ? job : { ...job, ...patches[job.id] },
+    if (Object.keys(patches).length === 0 && deletedJobIds.length === 0 && newJobs.length === 0) return SEED_JOBS;
+    return [...newJobs, ...SEED_JOBS]
+      .filter((job) => !deletedJobIds.includes(job.id))
+      .map((job) => (patches[job.id] == null ? job : { ...job, ...patches[job.id] }));
+  }, [patches, deletedJobIds, newJobs]);
+
+  const putNewJob = useCallback((job: DbJob, words: { reason: string; tech: string }) => {
+    putSessionJob(job);
+    putSessionJobWords(job.id, words);
+    const row = jobRow(job);
+    setNewJobs((current) =>
+      current.some((existing) => existing.id === job.id)
+        ? current.map((existing) => (existing.id === job.id ? row : existing))
+        : [row, ...current],
     );
-  }, [patches, deletedJobIds]);
+    // A re-save replaces the record, so drop the patches made on the old one.
+    setPatches((current) => {
+      if (current[job.id] == null) return current;
+      const { [job.id]: _dropped, ...rest } = current;
+      return rest;
+    });
+  }, []);
 
   const jobById = useMemo(() => new Map(jobs.map((job) => [job.id, job])), [jobs]);
 
@@ -720,6 +747,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       jobById,
       updateJob,
       deleteJob,
+      putNewJob,
       taxRates,
       taxRateById,
       updateTaxRate,
@@ -769,6 +797,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       jobById,
       updateJob,
       deleteJob,
+      putNewJob,
       taxRates,
       taxRateById,
       updateTaxRate,

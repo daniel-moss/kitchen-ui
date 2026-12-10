@@ -4,25 +4,20 @@ import AvatarClient from "../../components/Avatar/AvatarClient";
 import Button from "../../components/Button/Button";
 import Card from "../../components/Card/Card";
 import Dialog from "../../components/Dialog/Dialog";
-import GroupLabel from "../../components/GroupLabel/GroupLabel";
-import { Icon } from "../../components/Icon/Icon";
 import HintTrigger from "../../components/Hint/HintTrigger";
 import Input from "../../components/Input/Input";
 import ListItem from "../../components/ListItem/ListItem";
 import ListItemSlotIcon from "../../components/ListItem/ListItemSlotIcon";
-import MenuItem from "../../components/Menu/MenuItem";
 import PopoverFooter from "../../components/Popover/PopoverFooter";
 import RadioGroup from "../../components/Radio/RadioGroup";
 import RadioItem from "../../components/Radio/RadioItem";
 import SelectField from "../../components/Fields/SelectField/SelectField";
-import SelectListFooter from "../../components/SelectList/SelectListFooter";
-import SelectListItem from "../../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
 import { toast } from "../../components/Toast/Toaster";
 import HoverTooltip from "../../components/Tooltip/HoverTooltip";
 import { JobLocation, locationCaption } from "./jobData";
 import { noop } from "./shared";
-import { SelectPopoverList, useSelectPopover } from "../shared/selectPopover";
+import ClientsSelectList from "../shared/ClientsSelectList";
+import { useSelectPopover } from "../shared/selectPopover";
 
 import styles from "./BillingForm.module.scss";
 import { CLIENTS as DB_CLIENTS } from "../../data/db";
@@ -54,10 +49,6 @@ const CLIENTS: Client[] = DB_CLIENTS.map((client, index) => ({
   active: client.isActive,
 }));
 
-// The job's service CLIENT — "Bill to client" resolves to this (the database
-// job's client, Wildwood Kitchen).
-export const SERVICE_CLIENT = { name: CLIENTS[0].name, caption: CLIENTS[0].type };
-
 /** The radio labels — reused by the activity log so it reads like the form. */
 export const BILLING_INTENTION_LABELS: Record<BillingIntention, string> = {
   inheritLocation: "Inherit from location",
@@ -84,7 +75,7 @@ const HINTS: Record<Exclude<BillingIntention, "inheritLocation">, string> = {
  * The biller shown in the Details panel's Billing intention module. `kind`
  * decides the avatar (location vs client):
  *  - inherit / location → the job's service LOCATION (the Location module's pick)
- *  - client            → the service CLIENT item
+ *  - client            → the location's own client
  *  - differentClient   → the chosen client item
  */
 export function billingSummary(
@@ -96,7 +87,8 @@ export function billingSummary(
     if (c != null) return { kind: "client", name: c.name, caption: c.type };
   }
   if (b.intention === "client") {
-    return { kind: "client", ...SERVICE_CLIENT };
+    const client = CLIENTS.find((x) => x.name === location.client);
+    return { kind: "client", name: location.client, caption: client?.type ?? "" };
   }
   // inheritLocation / location (and an unfinished differentClient) → the location.
   return { kind: "location", name: location.client, caption: locationCaption(location) };
@@ -120,11 +112,13 @@ interface BillingFormProps {
   open: boolean;
   onClose: () => void;
   initial: Billing;
+  /** The job's service client — never on the "Billing client" list. */
+  serviceClientId: string;
   onSave: (next: Billing) => void;
   mobile?: boolean;
 }
 
-export default function BillingForm({ open, onClose, initial, onSave, mobile = false }: BillingFormProps) {
+export default function BillingForm({ open, onClose, initial, serviceClientId, onSave, mobile = false }: BillingFormProps) {
   const [intention, setIntention] = useState<BillingIntention>(initial.intention);
   const [clientId, setClientId] = useState<number | null>(initial.clientId);
   const [showError, setShowError] = useState(false);
@@ -158,9 +152,6 @@ export default function BillingForm({ open, onClose, initial, onSave, mobile = f
     toast({ type: "success", title: '"Billing intention" module updated' });
     onClose();
   };
-
-  const activeClients = CLIENTS.filter((c) => c.active);
-  const inactiveClients = CLIENTS.filter((c) => !c.active);
 
   // The "Bill to different client" expandable content: pick a client.
   const clientPicker = (
@@ -226,72 +217,20 @@ export default function BillingForm({ open, onClose, initial, onSave, mobile = f
         </RadioGroup>
       </div>
 
-      {/* Client picker list — Active + Inactive groups, searchable. */}
-      <SelectPopoverList
-        pop={clientPop}
+      {/* The "Billing client" list — the same build as the New job form's
+          (the shared Clients list), without the job's service client. */}
+      <ClientsSelectList
+        presentation={{ kind: "popover", pop: clientPop }}
         mobile={mobile}
         title="Billing client"
-        searchable
-        searchPlaceholder="Client..."
-        footer={
-          <SelectListFooter variant="menuItem">
-            <MenuItem
-              label="Add client"
-              slotLeft={<Icon icon="plus" pack="regular" size={14} container="square" />}
-              onClick={clientPop.close}
-            />
-          </SelectListFooter>
-        }
-      >
-        <SelectListItemGroup
-          label={
-            <GroupLabel
-              variant="primary"
-              label="Active"
-              // GroupLabel's slotLeft icon = 14px square (its standard sizing);
-              // active = circle-minus solid rotated 90° (a vertical bar disc).
-              slotLeft={<Icon icon="circle-minus" pack="solid" size={14} container="square" rotate={90} className={styles.activeDot} />}
-            />
-          }
-        >
-          {activeClients.map((c) => (
-            <SelectListItem
-              key={c.id}
-              variant="object"
-              avatar={<AvatarClient size="xl" type="business" />}
-              label={c.name}
-              caption={c.type}
-              selected={c.id === clientId}
-              onClick={() => {
-                setClientId(c.id);
-                setShowError(false);
-                clientPop.close();
-              }}
-            />
-          ))}
-        </SelectListItemGroup>
-        <SelectListItemGroup
-          label={
-            <GroupLabel
-              variant="primary"
-              label="Inactive"
-              slotLeft={<Icon icon="ban" pack="solid" size={14} container="square" className={styles.inactiveDot} />}
-            />
-          }
-        >
-          {inactiveClients.map((c) => (
-            <SelectListItem
-              key={c.id}
-              variant="object"
-              disabled
-              avatar={<AvatarClient size="xl" type="business" />}
-              label={c.name}
-              caption={c.type}
-              onClick={noop}
-            />
-          ))}
-        </SelectListItemGroup>
-      </SelectPopoverList>
+        excludeIds={[serviceClientId]}
+        selectedId={clientId != null ? DB_CLIENTS[clientId - 1]?.id : undefined}
+        onPick={(client) => {
+          setClientId(DB_CLIENTS.indexOf(client) + 1);
+          setShowError(false);
+        }}
+        onAdd={clientPop.close}
+      />
     </Dialog>
   );
 }

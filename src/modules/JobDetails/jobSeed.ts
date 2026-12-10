@@ -1,5 +1,5 @@
 import { BadgeJobStatusStatus } from "../../components/Badge/BadgeJobStatus";
-import { completedAt, historyOf, JOB_SERIES, jobById, JOBS, locationById, locationContactsOf, parentEstimateOf, startedAt } from "../../data/db";
+import { completedAt, historyOf, JOB_SERIES, jobById, JOBS, locationContactsOf, parentEstimateOf, startedAt } from "../../data/db";
 import { users, usersById } from "../../data/users";
 import { schedulingActionFields } from "./activityEvents";
 import type { ActivityEvent, JobStatusLog } from "./activityEvents";
@@ -127,13 +127,10 @@ export function seedScheduling(job: Job): Scheduling {
  * The job's service location, as the page's own location record.
  *
  * The page's pool (`LOCATIONS`) is the database's locations re-keyed with pool
- * ids, so the match is by address — the one field both carry unchanged.
+ * ids; each row keeps its database record, so the match is by that id.
  */
 export function seedLocation(job: Job): JobLocation {
-  const dbLocation = locationById(job.locationId);
-  if (dbLocation == null) return LOCATIONS[0];
-  const found = LOCATIONS.find((row) => row.name === (dbLocation.name ?? "") && row.address.startsWith(dbLocation.street));
-  return found ?? LOCATIONS.find((row) => row.address.startsWith(dbLocation.street)) ?? LOCATIONS[0];
+  return LOCATIONS.find((row) => row.record.id === job.locationId) ?? LOCATIONS[0];
 }
 
 /**

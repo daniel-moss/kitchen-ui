@@ -4,7 +4,6 @@ import Avatar from "../../components/Avatar/Avatar";
 import AvatarClient from "../../components/Avatar/AvatarClient";
 import AvatarInvoice from "../../components/Avatar/AvatarInvoice";
 import AvatarJob from "../../components/Avatar/AvatarJob";
-import AvatarSeries from "../../components/Avatar/AvatarSeries";
 import AvatarLocation from "../../components/Avatar/AvatarLocation";
 import AvatarPO from "../../components/Avatar/AvatarPO";
 import AvatarUser from "../../components/Avatar/AvatarUser";
@@ -26,13 +25,11 @@ import PopoverHeaderContent from "../../components/Popover/PopoverHeaderContent"
 import PopoverHeaderText from "../../components/Popover/PopoverHeaderText";
 import Prompt from "../../components/Prompt/Prompt";
 import SelectList from "../../components/SelectList/SelectList";
-import SelectListFooter from "../../components/SelectList/SelectListFooter";
-import SelectListItem from "../../components/SelectList/SelectListItem";
-import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
 import HoverTooltip from "../../components/Tooltip/HoverTooltip";
 import ValueDisplay from "../../components/ValueDisplay/ValueDisplay";
 import ValueDisplayGroup from "../../components/ValueDisplay/ValueDisplayGroup";
-import { COMPANY, JOB_LABELS, PURCHASE_ORDERS, clientContactById, jobById, jobLabelsOf, locationContactById, parentEstimateOf, recallOf } from "../../data/db";
+import { COMPANY, JOB_LABELS, PURCHASE_ORDERS, TODAY, clientContactById, jobById, jobLabelsOf, locationContactById, parentEstimateOf, recallOf } from "../../data/db";
+import { Client, Location } from "../../data/db/types";
 import { AvatarEstimateStatus } from "../../components/Avatar/AvatarEstimate.types";
 import type { AvatarInvoiceStatus } from "../../components/Avatar/AvatarInvoice.types";
 import AvatarEstimate from "../../components/Avatar/AvatarEstimate";
@@ -49,8 +46,6 @@ import { useCurrentJobId } from "./currentJob";
 import BillingForm, { Billing, billingSummary } from "./BillingForm";
 import {
   BILLING_CLIENT_CONTACTS,
-  ContactGroup,
-  contactCaption,
   INITIAL_REPORTER,
   INITIAL_SUPERVISOR,
   JobContact,
@@ -61,7 +56,7 @@ import ContactPanel, { ContactOwner, PanelContact } from "../ContactPanel/Contac
 import { contactPanelData, reminderFields } from "../ContactPanel/contactData";
 import NewLocationForm from "../NewLocationForm/NewLocationForm";
 import { NewLocation } from "../NewLocationForm/NewLocationForm.types";
-import { groupLocations, JobLocation, locationCaption, SERVICE_CLIENTS } from "./jobData";
+import { fullAddress, JobLocation, locationCaption } from "./jobData";
 import JobPropertiesForm, { JobProperties, JobSource, MODULE_DATE, sourceAvatar, sourceRequiresId } from "./JobPropertiesForm";
 import { displayStatus, formatStatusTimestamp, JobState, STATUS_TS } from "./jobState";
 import SchedulingForm, { durationLabel, Scheduling, scheduledForLabel } from "./SchedulingForm";
@@ -71,10 +66,13 @@ import ItemTextBlock from "../../components/ItemText/ItemText/ItemTextBlock";
 import { categoryIcon, formatHrMin } from "./TimesheetPanel";
 import StatusModule from "./StatusModule";
 import LabelsSelectList from "../shared/LabelsSelectList";
+import ChangeLocationPrompt from "../shared/ChangeLocationPrompt";
+import ClientsSelectList from "../shared/ClientsSelectList";
+import LocationsSelectList from "../shared/LocationsSelectList";
+import ContactsSelectList, { ContactOptionGroup } from "../shared/ContactsSelectList";
 import { copyText, noop, slot, useAnchoredMenu } from "./shared";
 
 import styles from "./DetailsPanel.module.scss";
-import { TEXT_SEPARATOR } from "../../utils/textSeparator";
 
 // The "Details" content of the Job Details prototype (Figma "Details" Tab,
 // node 23821-21309): 8 DisplayModules. Desktop: the right sidebar. Mobile:
@@ -499,10 +497,10 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
   // Every group's plus reads "Add contact" (Daniel, 2026-08-04) — the Figma
   // annotations name the FORM each one opens ("Add client contact" / "Add
   // location contact"), which is more than the tooltip needs to say.
-  const contactGroups: ContactGroup[] = [
-    { label: "Service client", addLabel: "Add contact", contacts: SERVICE_CLIENT_CONTACTS },
-    { label: "Service location", addLabel: "Add contact", contacts: SERVICE_LOCATION_CONTACTS },
-    ...(showBillingGroup ? [{ label: "Billing client", addLabel: "Add contact", contacts: BILLING_CLIENT_CONTACTS }] : []),
+  const contactGroups: ContactOptionGroup<JobContact>[] = [
+    { label: "Service client", contacts: SERVICE_CLIENT_CONTACTS },
+    { label: "Service location", contacts: SERVICE_LOCATION_CONTACTS },
+    ...(showBillingGroup ? [{ label: "Billing client", contacts: BILLING_CLIENT_CONTACTS }] : []),
   ];
 
   // Nothing is editable in a cancelled job or in the public view.
@@ -528,7 +526,7 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
   const [clientsOpen, setClientsOpen] = useState(false);
   // The New-location form — open while a target client is set. Entered from a
   // Locations-list group plus (client known) or a Service-clients pick.
-  const [newLocationClient, setNewLocationClient] = useState<string | null>(null);
+  const [newLocationClient, setNewLocationClient] = useState<Client | null>(null);
   // A different location was picked and data would be cleared — awaiting the
   // prompt's confirmation.
   const [pendingLocation, setPendingLocation] = useState<JobLocation | null>(null);
@@ -580,7 +578,6 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
   const [jobPropertiesOpen, setJobPropertiesOpen] = useState(false);
   const receivedByUser = users.find((u) => u.id === jobProperties.receivedBy);
 
-  // What a location change would clear — the prompt lists only what exists.
   // What a location change touches, in the log's order (Figma 24374-22698).
   // Billing intention is reset, not cleared — hence "Will be updated".
   const clearing = [
@@ -611,13 +608,25 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
   // A location created by the form joins the pool and becomes the job's
   // location through the SAME clearing rules as picking an existing one.
   const handleLocationCreated = (created: NewLocation) => {
+    if (newLocationClient == null) return;
+    const id = Math.max(...locations.map((l) => l.id)) + 1;
+    const record: Location = {
+      id: `new-location-${id}`,
+      clientId: newLocationClient.id,
+      name: created.name || undefined,
+      street: created.street,
+      unit: created.suite || undefined,
+      city: created.city,
+      state: created.state,
+      postalCode: created.postal,
+      createdAt: TODAY.toISOString(),
+    };
     const jobLoc: JobLocation = {
-      id: Math.max(...locations.map((l) => l.id)) + 1,
-      client: newLocationClient ?? "",
-      clientActive: true,
-      // The location's own name is optional — fall back to its city.
-      name: created.name !== "" ? created.name : created.city,
-      address: `${created.street}${created.suite !== "" ? `, ${created.suite}` : ""}, ${created.city}, ${created.state} ${created.postal}`,
+      id,
+      record,
+      client: newLocationClient.name,
+      name: created.name,
+      address: fullAddress(record),
     };
     onAddLocation(jobLoc);
     pickLocation(jobLoc);
@@ -797,6 +806,7 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
         open={billingOpen}
         onClose={() => setBillingOpen(false)}
         initial={billing}
+        serviceClientId={location.record.clientId}
         onSave={onBillingChange}
         mobile={mobile}
       />
@@ -977,64 +987,17 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
       )}
   
       {/* The contact select list, opened by "Change …" in a contact's menu and
-          by the empty row's "Add" button. ONE list for both roles (Figma
-          24485-40395 / 24485-40467 are identical apart from the title):
-          desktop dialog / mobile drawer, searchable, single-select.
-          Every "Add … contact" action is DISPLAY-ONLY — the New-contact forms
-          live in their own Figma file and are not built yet. */}
-      <SelectList
-        variant="dialog"
-        breakpoint={mobile ? "mobile" : "desktop"}
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
+          by the empty row's "Add" button: the shared ContactsSelectList (the
+          New Job form's list) as a dialog on desktop / drawer on mobile,
+          single-select, titled by the role. */}
+      <ContactsSelectList
+        presentation={{ kind: "dialog", open: pickerOpen, onClose: () => setPickerOpen(false) }}
+        mobile={mobile}
         title={pickerLabel}
-        searchable
-        searchPlaceholder="Contact..."
-        noResultsCaption="Try a different search or add a new contact"
-        emptyState={{
-          icon: "user",
-          title: "No contacts here yet",
-          caption: "Add a contact to see it here",
-          actionLabel: "Add contact",
-        }}
-        footer={
-          <SelectListFooter variant="menuItem">
-            <MenuItem label="Add job contact" slotLeft={slot("plus")} onClick={noop} />
-          </SelectListFooter>
-        }
-      >
-        {contactGroups.map((g) => (
-          <SelectListItemGroup
-            key={g.label}
-            emptyCaption="No contacts here yet"
-            label={
-              <GroupLabel
-                variant="primary"
-                label={g.label}
-                slotRight={
-                  <HoverTooltip text={g.addLabel}>
-                    <IconButton icon="plus" variant="ghost" size="md" aria-label={g.addLabel} onClick={noop} />
-                  </HoverTooltip>
-                }
-              />
-            }
-          >
-            {g.contacts.map((c, i) => (
-              <SelectListItem
-                key={c.id}
-                variant="object"
-                // The group's FIRST contact is its primary one — the crown.
-                avatar={<AvatarUser size="xl" imageSrc={c.avatar} isPrimary={i === 0} />}
-                label={c.name}
-                caption={contactCaption(c)}
-                searchText={`${c.name} ${c.phone ?? ""} ${c.email ?? ""}`}
-                selected={pickedContact?.id === c.id}
-                onClick={() => pickContact(c)}
-              />
-            ))}
-          </SelectListItemGroup>
-        ))}
-      </SelectList>
+        groups={contactGroups}
+        isSelected={(c) => pickedContact?.id === c.id}
+        onPick={pickContact}
+      />
     </>
   );
 
@@ -1267,7 +1230,7 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
               variant="titleCaption"
               title={location.client}
               caption={locationCaption(location)}
-              avatar={<AvatarLocation size="xl" />}
+              avatar={<AvatarClient size="xl" />}
               slotRight={<ListItemSlotIcon icon="angle-right" />}
               isClickable
               onClick={noop}
@@ -1290,180 +1253,58 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
         }
       />
 
-      {/* The locations select list — desktop dialog / mobile drawer, locations
-          grouped by client (Figma 24372-22116). The "Add location" actions are
-          display-only (the Service-clients dialog is a separate design). */}
-      <SelectList
-        variant="dialog"
-        breakpoint={mobile ? "mobile" : "desktop"}
-        open={locationOpen}
-        onClose={() => setLocationOpen(false)}
+      {/* The shared "Locations" and "Service clients" lists, the New location
+          form and the change prompt — the same builds and the same flow as the
+          New job form's Location module. Here the list opens from the pencil:
+          a dialog on desktop, a drawer on mobile. */}
+      <LocationsSelectList
+        presentation={{ kind: "dialog", open: locationOpen, onClose: () => setLocationOpen(false) }}
+        mobile={mobile}
         title="Service location"
-        searchable
-        searchPlaceholder="Location or client..."
-        noResultsCaption="Try a different search or add a new location"
-        footer={
-          <SelectListFooter variant="menuItem">
-            {/* Adding a location needs a client first — swap to the Service
-                clients list (the per-client plus buttons stay display-only:
-                their client is known, the New-location form is not built). */}
-            <MenuItem
-              label="Add service location"
-              slotLeft={slot("plus")}
-              onClick={() => {
-                setLocationOpen(false);
-                setClientsOpen(true);
-              }}
-            />
-          </SelectListFooter>
-        }
-      >
-        {groupLocations(locations).map((g) => (
-          <SelectListItemGroup
-            key={g.client}
-            label={
-              <GroupLabel
-                variant="primary"
-                label={g.client}
-                slotLeft={<AvatarClient size="sm" type="business" content="image" />}
-                // An inactive client: "Inactive" caption, no add button, items disabled.
-                caption={g.active ? undefined : "Inactive"}
-                slotRight={
-                  g.active ? (
-                    <HoverTooltip text="Add location">
-                      <IconButton
-                        icon="plus"
-                        variant="ghost"
-                        size="md"
-                        aria-label="Add location"
-                        // The client is known here — skip the Service-clients step.
-                        onClick={() => {
-                          setLocationOpen(false);
-                          setNewLocationClient(g.client);
-                        }}
-                      />
-                    </HoverTooltip>
-                  ) : undefined
-                }
-              />
-            }
-          >
-            {g.locations.map((l) => (
-              <SelectListItem
-                key={l.id}
-                variant="object"
-                avatar={<AvatarLocation size="xl" />}
-                label={l.address}
-                caption={l.name || <span className={styles.placeholderText}>No Location name</span>}
-                searchText={`${l.address} ${l.name} ${l.client}`}
-                selected={l.id === location.id}
-                disabled={!g.active}
-                onClick={() => pickLocation(l)}
-              />
-            ))}
-          </SelectListItemGroup>
-        ))}
-      </SelectList>
+        locations={locations.map((l) => l.record)}
+        selectedId={location.record.id}
+        onPick={(record) => {
+          const next = locations.find((l) => l.record.id === record.id);
+          if (next != null) pickLocation(next);
+        }}
+        // The client is known here — skip the Service-clients step.
+        onAddForClient={(client) => {
+          setLocationOpen(false);
+          setNewLocationClient(client);
+        }}
+        onAddLocation={() => {
+          setLocationOpen(false);
+          setClientsOpen(true);
+        }}
+      />
 
-      {/* The "Service clients" select list (Figma 15550-43833): who owns the
-          new location. The onward forms (New location / New client) are not
-          built — picking an active client or "Add service client" just closes. */}
-      <SelectList
-        variant="dialog"
-        breakpoint={mobile ? "mobile" : "desktop"}
-        open={clientsOpen}
-        onClose={() => setClientsOpen(false)}
+      {/* "Add service client" opens the New client form, which is not built. */}
+      <ClientsSelectList
+        presentation={{ kind: "dialog", open: clientsOpen, onClose: () => setClientsOpen(false) }}
+        mobile={mobile}
         title="Service clients"
-        caption="Select a client for the new location"
-        searchable
-        searchPlaceholder="Search by client name..."
-        noResultsCaption="Try a different search or add a new service client"
-        footer={
-          <SelectListFooter variant="menuItem">
-            <MenuItem label="Add service client" slotLeft={slot("plus")} onClick={() => setClientsOpen(false)} />
-          </SelectListFooter>
-        }
-      >
-        <SelectListItemGroup
-          label={
-            <GroupLabel
-              variant="primary"
-              label="Active"
-              slotLeft={
-                <Icon icon="circle-minus" pack="solid" size={14} container="square" rotate={90} className={styles.activeDot} />
-              }
-            />
-          }
-        >
-          {SERVICE_CLIENTS.filter((c) => c.active).map((c) => (
-            <SelectListItem
-              key={c.id}
-              variant="object"
-              avatar={<AvatarClient size="xl" type="business" />}
-              label={c.name}
-              caption={c.caption}
-              onClick={() => {
-                setClientsOpen(false);
-                setNewLocationClient(c.name);
-              }}
-            />
-          ))}
-        </SelectListItemGroup>
-        <SelectListItemGroup
-          label={
-            <GroupLabel
-              variant="primary"
-              label="Inactive"
-              slotLeft={<Icon icon="ban" pack="solid" size={14} container="square" className={styles.inactiveDot} />}
-            />
-          }
-        >
-          {SERVICE_CLIENTS.filter((c) => !c.active).map((c) => (
-            <SelectListItem
-              key={c.id}
-              variant="object"
-              disabled
-              avatar={<AvatarClient size="xl" type="business" />}
-              label={c.name}
-              caption={c.caption}
-              onClick={noop}
-            />
-          ))}
-        </SelectListItemGroup>
-      </SelectList>
+        caption="Select client for a new service location"
+        addLabel="Add service client"
+        onAdd={noop}
+        onPick={setNewLocationClient}
+      />
 
-      {/* The reusable New-location form (src/modules). Creating appends to the
-          pool and selects the location via the same clearing rules. */}
       <NewLocationForm
         open={newLocationClient != null}
         onClose={() => setNewLocationClient(null)}
-        client={newLocationClient ?? ""}
+        client={newLocationClient?.name ?? ""}
         onCreated={handleLocationCreated}
         breakpoint={mobile ? "mobile" : "desktop"}
       />
 
-      {/* The change-location confirmation (Figma 23809-16984). Lists only the
-          data that actually exists; skipped entirely when nothing would clear. */}
-      <Prompt
+      <ChangeLocationPrompt
         open={pendingLocation != null}
-        title="Change location?"
-        body={
-          <div className={styles.clearPrompt}>
-            <p>Changing the location will clear data that belongs to the current location.</p>
-            <p>Will be updated</p>
-            <ul>
-              {clearing.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-        }
+        mobile={mobile}
+        fields={clearing}
         onCancel={() => setPendingLocation(null)}
-        actionLabel="Change location"
-        onAction={() => {
+        onConfirm={() => {
           if (pendingLocation != null) applyLocation(pendingLocation);
         }}
-        breakpoint={mobile ? "mobile" : "desktop"}
       />
 
       {/* Status — content depends on the job's lifecycle state. */}
