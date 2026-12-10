@@ -33,12 +33,12 @@ export default function ServiceDetailsModule({
   value,
   onChange,
   locationId,
-  showSimilarJobs = true,
+  inheritedFrom,
   showErrors = false,
   mobile,
 }: ServiceDetailsModuleProps) {
   const service = serviceOf(value.serviceId);
-  const matches = showSimilarJobs && service && locationId ? similarJobs(locationId, service.name) : [];
+  const matches = inheritedFrom == null && service && locationId ? similarJobs(locationId, service.name) : [];
 
   return (
     <FormModule title="Details">
@@ -50,6 +50,7 @@ export default function ServiceDetailsModule({
         <ServiceInput
           value={value.serviceId}
           onPick={(row) => onChange({ ...value, serviceId: row.id, priority: row.defaultPriority, priorityAdjusted: false })}
+          inheritedFrom={inheritedFrom}
           mobile={mobile}
           showErrors={showErrors}
         />

@@ -25,6 +25,7 @@ import {
   SOURCE_REF_MAX_LENGTH,
   sourceRequiresId,
 } from "./jobProperties";
+import { inheritedHelpText } from "./inheritedFrom";
 import { addJobSource, jobSourceAvatar, jobSourceById, jobSourceSearchText, useJobSourceGroups } from "./jobSources";
 import NewSourceForm from "./NewSourceForm";
 import { SelectPopoverList, useSelectPopover } from "./selectPopover";
@@ -41,13 +42,13 @@ import styles from "./JobPropertiesFields.module.scss";
 //   and read-only. A job created from an estimate takes the estimate's branch,
 //   locked — or hides the field when the estimate has none (Figma 24213-36772).
 // - Source ID: only when the picked source requires one; it then shares the
-//   row with Source.
+//   row with Source. A recall created from a job takes both from that job,
+//   locked; Source ID then shows only if the recalled job has it (Figma
+//   24662-31817).
 // - The three lists show a search only with more than 8 options.
 
 const DATE_HINT = "When did you first hear from the customer about this request?";
 const SEARCH_FROM = 9;
-/** The help text of a field locked to the parent estimate's value. */
-export const INHERITED_FROM_ESTIMATE = "Inherited from the estimate";
 
 const branchAddress = (branch: Branch) => `${branch.street}, ${branch.city}, ${branch.state} ${branch.postalCode}`;
 
@@ -58,10 +59,19 @@ interface JobPropertiesFieldsProps {
   showErrors: boolean;
   /** Default "editable". The other two belong to a job created from an estimate. */
   branchMode?: BranchMode;
+  /** A recall created from a job: Source and Source ID are that job's, read-only. Default false. */
+  isSourceInherited?: boolean;
   mobile: boolean;
 }
 
-export default function JobPropertiesFields({ value, onChange, showErrors, branchMode = "editable", mobile }: JobPropertiesFieldsProps) {
+export default function JobPropertiesFields({
+  value,
+  onChange,
+  showErrors,
+  branchMode = "editable",
+  isSourceInherited = false,
+  mobile,
+}: JobPropertiesFieldsProps) {
   const branchPop = useSelectPopover(mobile);
   const sourcePop = useSelectPopover(mobile);
   const receivedPop = useSelectPopover(mobile);
@@ -76,7 +86,8 @@ export default function JobPropertiesFields({ value, onChange, showErrors, branc
   const receivedBy = users.find((user) => user.id === value.receivedById);
   const staff = usersSorted();
 
-  const needsSourceRef = sourceRequiresId(value.sourceId);
+  const needsSourceRef = isSourceInherited ? value.sourceRef !== "" : sourceRequiresId(value.sourceId);
+  const sourceHelpText = isSourceInherited ? inheritedHelpText("recalledJob") : undefined;
   const branchLocked = BRANCHES.length === 1 || branchMode === "inherited";
   const jobIdDuplicate = (jobIdChecked || showErrors) && isJobIdDuplicate(value.jobId, value.ownJobId);
 
@@ -111,7 +122,7 @@ export default function JobPropertiesFields({ value, onChange, showErrors, branc
         {BRANCHES.length > 0 && branchMode !== "hidden" && (
           <Input
             label="Branch"
-            helpText={branchMode === "inherited" ? INHERITED_FROM_ESTIMATE : undefined}
+            helpText={branchMode === "inherited" ? inheritedHelpText("estimate") : undefined}
           >
             <SelectField
               value={branch?.name}
@@ -124,18 +135,20 @@ export default function JobPropertiesFields({ value, onChange, showErrors, branc
         )}
 
         <div className={row}>
-          <Input label="Source">
+          <Input label="Source" helpText={sourceHelpText}>
             <SelectField
               value={source?.name}
               slotLeft={jobSourceAvatar(value.sourceId)}
               open={sourcePop.open}
-              onClick={(event: MouseEvent<HTMLDivElement>) => sourcePop.toggle(event.currentTarget)}
+              readOnly={isSourceInherited || undefined}
+              onClick={isSourceInherited ? undefined : (event: MouseEvent<HTMLDivElement>) => sourcePop.toggle(event.currentTarget)}
             />
           </Input>
           {needsSourceRef && (
-            <Input label="Source ID">
+            <Input label="Source ID" helpText={sourceHelpText}>
               <TextField
                 value={value.sourceRef}
+                readOnly={isSourceInherited || undefined}
                 onChange={(event) => set({ sourceRef: event.target.value })}
                 maxLength={SOURCE_REF_MAX_LENGTH}
                 isValid={!(showErrors && value.sourceRef.trim() === "")}

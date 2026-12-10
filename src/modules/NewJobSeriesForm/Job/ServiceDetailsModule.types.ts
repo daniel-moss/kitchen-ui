@@ -1,3 +1,5 @@
+import { InheritedFrom } from "../../shared/inheritedFrom";
+
 /** The Service-step details the module owns (the reason itself is lifted). */
 export interface ServiceDetails {
   serviceId: string | null;
@@ -20,10 +22,11 @@ export interface ServiceDetailsModuleProps {
   /** The picked location's db id — feeds the Similar-jobs match. */
   locationId?: string;
   /**
-   * False = the "Similar jobs" module never shows: a job created from an
-   * estimate (Figma 24647-16547). Default true.
+   * The job is created from an estimate or from another job: the service is
+   * the parent's, read-only, and "Similar jobs" never shows (Figma
+   * 24647-16547, 24662-31917). Default: a normal new job.
    */
-  showSimilarJobs?: boolean;
+  inheritedFrom?: InheritedFrom;
   /** Show the missing-value errors. Default false — flipped by step validation. */
   showErrors?: boolean;
   /** Mobile presentation (drawer lists). */

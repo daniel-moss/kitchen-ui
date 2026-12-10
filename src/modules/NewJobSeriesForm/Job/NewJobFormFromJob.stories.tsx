@@ -4,8 +4,9 @@ import { PhoneViewport } from "../../../stories/helpers";
 import NewJobFormDemo from "./NewJobFormDemo";
 import type { JobOrigin } from "./TypeModule.types";
 
-// A job created through "Create recall" on a job. Only Type is prefilled; the
-// rest of the form starts empty until the recall flow is designed.
+// A job created through "Create recall" on a job (Figma page "Job (Recall)",
+// 24213-35852): the form opens with the recalled job's values. JOB-1214 is
+// finalized, has a source ID and contacts, and has no recall yet.
 const meta: Meta = {
   title: 'Modules/Job/"New Job" Form/Default/Parent Job',
   id: "modules-new-job-form-from-job",

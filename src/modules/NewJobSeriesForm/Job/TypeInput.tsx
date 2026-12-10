@@ -73,6 +73,12 @@ export interface TypeInputProps {
   /** The parent the job was created out of — picks + locks the type. */
   origin?: JobOrigin;
   /**
+   * The New job form: a recall's job has its card on the Details step, so here
+   * only the help text names it (Figma 24662-31917). Job Details keeps the
+   * read-only "Recall to" card. Default false.
+   */
+  hidesOriginCard?: boolean;
+  /**
    * A warning help text under the label (Job Details: products tracked in
    * inventory, Figma 30901-56160). Only shown while the type can change — a
    * job with a parent shows the parent's help text instead.
@@ -100,6 +106,7 @@ export default function TypeInput({
   showErrors = false,
   withJobWalk = false,
   origin,
+  hidesOriginCard = false,
   warning,
   label,
   child,
@@ -116,6 +123,8 @@ export default function TypeInput({
           ? (value.type ?? null)
           : null;
   const isLocked = (option: JobType) => lockedTo != null && option !== lockedTo;
+  // The fixed type itself is read-only, not disabled (Figma 24647-16547).
+  const isFixed = (option: JobType) => option === lockedTo;
   const recallJob = value.recallJobId ? JOBS.find((job) => job.id === value.recallJobId) : undefined;
 
   const pick = (job: Job) => {
@@ -143,7 +152,9 @@ export default function TypeInput({
   // Copy: Figma 30901-56160 (estimate / invoice), 30924-56950 (a recall = "job").
   const childHelp =
     child?.id == null ? undefined : `The job has the child ${child.kind === "recall" ? "job" : child.kind} ${child.id}`;
-  const parentHelp = originHelpText(origin) ?? childHelp;
+  const parentHelp =
+    (hidesOriginCard && origin?.kind === "recall" ? `The job is a recall to the job ${origin.jobId}` : originHelpText(origin)) ??
+    childHelp;
 
   return (
     <>
@@ -176,6 +187,7 @@ export default function TypeInput({
                 key="new"
                 value="new"
                 disabled={isLocked("new")}
+                readOnly={isFixed("new")}
                 icon="screwdriver-wrench"
                 iconPack="regular"
                 label="Service"
@@ -184,17 +196,19 @@ export default function TypeInput({
                 key="jobWalk"
                 value="jobWalk"
                 disabled={isLocked("jobWalk")}
+                readOnly={isFixed("jobWalk")}
                 icon="person-walking"
                 iconPack="regular"
                 label="Job walk"
               />,
             ]
           ) : (
-            <RadioItem value="new" disabled={isLocked("new")} icon="sparkle" iconPack="regular" label="New" />
+            <RadioItem value="new" disabled={isLocked("new")} readOnly={isFixed("new")} icon="sparkle" iconPack="regular" label="New" />
           )}
           <RadioItem
             value="recall"
             disabled={isLocked("recall")}
+            readOnly={isFixed("recall")}
             icon="clock-rotate-left"
             iconPack="regular"
             label="Recall"
@@ -205,7 +219,7 @@ export default function TypeInput({
       {/* "Recall" reveals the "Recall to" input BELOW the radios, 24px under
           them; a picked job shows its Card 8px under the field (the node's
           "Recall" + "Selected" states). Required: "Choose Recall to". */}
-      {value.type === "recall" && (
+      {value.type === "recall" && !(hidesOriginCard && origin?.kind === "recall") && (
         <div className={styles.recallContent}>
           {origin?.kind === "recall" ? null : (
             <Input label="Recall to">

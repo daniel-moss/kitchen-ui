@@ -15,7 +15,7 @@ import { NewLocation } from "../../NewLocationForm/NewLocationForm.types";
 import ChangeLocationPrompt from "../../shared/ChangeLocationPrompt";
 import ClientsSelectList from "../../shared/ClientsSelectList";
 import LocationsSelectList from "../../shared/LocationsSelectList";
-import { INHERITED_FROM_ESTIMATE } from "../../shared/JobPropertiesFields";
+import { inheritedHelpText } from "../../shared/inheritedFrom";
 import { useSelectPopover } from "../../shared/selectPopover";
 
 import { LocationModuleProps, SelectedLocation } from "./LocationModule.types";
@@ -45,7 +45,7 @@ const TIP = "Pick the location where the work happens. You can add who called an
 // is right for user-testing sessions.
 let tipDismissedForever = false;
 
-export default function LocationModule({ value, onChange, updatedBy, isValid = true, isInherited = false, mobile }: LocationModuleProps) {
+export default function LocationModule({ value, onChange, updatedBy, isValid = true, inheritedFrom, mobile }: LocationModuleProps) {
   const [tipDismissed, setTipDismissed] = useState(tipDismissedForever);
   const pop = useSelectPopover(mobile);
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
@@ -110,10 +110,10 @@ export default function LocationModule({ value, onChange, updatedBy, isValid = t
     <>
       <FormModule
         title="Service location"
-        titleHintContent={tipDismissed || isInherited ? TIP : undefined}
+        titleHintContent={tipDismissed || inheritedFrom != null ? TIP : undefined}
         banner={
           !tipDismissed &&
-          !isInherited && (
+          inheritedFrom == null && (
             <AlertBanner
               type="card"
               orientation="vertical"
@@ -129,8 +129,8 @@ export default function LocationModule({ value, onChange, updatedBy, isValid = t
         }
       >
         <div className={styles.stack}>
-          {isInherited ? (
-            <Input helpText={INHERITED_FROM_ESTIMATE}>
+          {inheritedFrom != null ? (
+            <Input helpText={inheritedHelpText(inheritedFrom)}>
               <SelectField value={value ? locationLine(value.name, value.address) : undefined} readOnly />
             </Input>
           ) : (

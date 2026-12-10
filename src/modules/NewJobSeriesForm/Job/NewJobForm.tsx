@@ -11,7 +11,7 @@ import { toast } from "../../../components/Toast/Toaster";
 import useIsDesktop from "../../../hooks/useIsDesktop";
 import { semanticIcons } from "../../../styles/semanticIcons";
 
-import { BRANCHES, COMPANY, equipmentById, estimateById, JOB_FORMS, JOB_LABELS } from "../../../data/db";
+import { BRANCHES, COMPANY, equipmentById, estimateById, jobById, JOB_FORMS, JOB_LABELS } from "../../../data/db";
 import { JobContact } from "../../../data/db/types";
 
 import { defaultBillingOf, isBillingValid } from "../../shared/billing";
@@ -28,9 +28,12 @@ import FormsModule from "./FormsModule";
 import { FormPick } from "./FormsModule.types";
 import JobContactsModule from "./JobContactsModule";
 import { JobContactsSelection, SelectedContact } from "./JobContactsModule.types";
+import { InheritedFrom } from "../../shared/inheritedFrom";
 import { BranchMode, isJobPropertiesValid, JobProperties } from "../../shared/jobProperties";
 import JobPropertiesModule from "./JobPropertiesModule";
 import LabelsModule from "./LabelsModule";
+import RecalledJobCard from "./RecalledJobCard";
+import { recallFormValues } from "./recallSeed";
 import ScheduleDetailsModule, { isScheduleValid } from "./ScheduleDetailsModule";
 import { ScheduleSelection } from "./ScheduleDetailsModule.types";
 import ServiceDetailsModule, { serviceNameOf, serviceOf } from "./ServiceDetailsModule";
@@ -60,7 +63,12 @@ import { NewJobDetails, NewJobFormProps, NewJobResult } from "./NewJobForm.types
 // - Dismissing warns (Prompt) only while the form holds unsaved changes.
 // - Created from an ESTIMATE (`origin`, Figma page 24587-37913): the form opens
 //   with the estimate's values, the "From estimate" card shows on Details, the
-//   location and the branch are locked, and "Similar jobs" never shows.
+//   location, the branch and the service are locked, and "Similar jobs" never
+//   shows.
+// - Created from a JOB ("Create recall", `origin`, Figma page 24213-35852): the
+//   same, with the recalled job's values and its "Recall to" card. The
+//   location, the source with its ID and the service are locked; the branch
+//   stays editable.
 
 const STEPS = ["Details", "Service", "Schedule"] as const;
 
@@ -127,11 +135,20 @@ export default function NewJobForm({
   origin,
 }: NewJobFormProps) {
   const [step, setStep] = useState(0);
-  // The estimate this job is created from, and the values the form opens with:
-  // a draft's, or the estimate's.
+  // The estimate or the job this job is created from, and the values the form
+  // opens with: a draft's, or the parent's.
   const estimate = origin?.kind === "estimate" ? estimateById(origin.estimateId) : undefined;
-  const seed = useMemo(() => draft ?? (estimate == null ? null : estimateFormValues(estimate)), [draft, estimate]);
+  const recalledJob = origin?.kind === "recall" ? jobById(origin.jobId) : undefined;
+  const inheritedFrom: InheritedFrom | undefined =
+    estimate != null ? "estimate" : recalledJob != null ? "recalledJob" : undefined;
+  const seed = useMemo(
+    () =>
+      draft ??
+      (estimate != null ? estimateFormValues(estimate) : recalledJob != null ? recallFormValues(recalledJob) : null),
+    [draft, estimate, recalledJob],
+  );
   const branchMode: BranchMode = estimate == null ? "editable" : estimate.branchId == null ? "hidden" : "inherited";
+  const isSourceInherited = recalledJob != null;
   const isDesktop = useIsDesktop(breakpoint);
   // The Service step's "Reason for call" — lifted here because the action
   // bar's Save-as-draft gate reads it.
@@ -156,7 +173,7 @@ export default function NewJobForm({
   const [showScheduleErrors, setShowScheduleErrors] = useState(false);
   // Flipped by a blocked "Next"; the fields then show their errors live.
   const [showDetailsErrors, setShowDetailsErrors] = useState(false);
-  // A resumed draft (or an estimate's values): what the form opened with, so
+  // A resumed draft (or a parent's values): what the form opened with, so
   // dismissing an UNCHANGED form does not ask "Discard changes?" (there is nothing to lose).
   const [draftSnapshot, setDraftSnapshot] = useState<string | null>(null);
   // Seeding the service must not let the service's default duration overwrite
@@ -167,7 +184,7 @@ export default function NewJobForm({
   // Anything filled = dismissing warns (a seeded form: anything CHANGED).
   const isDirty = seed != null && draftSnapshot != null ? snapshot() !== draftSnapshot : location != null;
 
-  const detailsValid = location != null && isBillingValid(billing, location.clientId) && isJobPropertiesValid(jobProps, branchMode);
+  const detailsValid = location != null && isBillingValid(billing, location.clientId) && isJobPropertiesValid(jobProps, branchMode, isSourceInherited);
 
   // Picking a location auto-populates the billing intention: the location's
   // default wins, then the client's, then "Bill to this location". Changing
@@ -212,7 +229,7 @@ export default function NewJobForm({
 
   // "Resume draft": an opening form takes the draft's values and starts on the
   // first step, Details, like a new job (Daniel, 2026-12-03). A job created from
-  // an estimate opens with the estimate's values the same way.
+  // an estimate or a job opens with the parent's values the same way.
   useEffect(() => {
     if (!open || seed == null) return;
     keepDraftDuration.current = true;
@@ -452,8 +469,14 @@ export default function NewJobForm({
       open={open}
       onClose={onClose}
       title="New job"
-      caption={estimate == null ? undefined : `From estimate ${estimate.id}`}
-      captionLeftSlot={estimate == null ? undefined : <Icon icon={semanticIcons.estimate} pack="regular" size={14} />}
+      caption={
+        estimate != null ? `From estimate ${estimate.id}` : recalledJob != null ? `Recall to job ${recalledJob.id}` : undefined
+      }
+      captionLeftSlot={
+        inheritedFrom == null ? undefined : (
+          <Icon icon={estimate != null ? semanticIcons.estimate : semanticIcons.job} pack="regular" size={14} />
+        )
+      }
       breakpoint={breakpoint}
       stepGroup={stepGroup}
       currentStep={step}
@@ -474,12 +497,18 @@ export default function NewJobForm({
                 <Divider />
               </>
             )}
+            {recalledJob && (
+              <>
+                <RecalledJobCard job={recalledJob} />
+                <Divider />
+              </>
+            )}
             <LocationModule
               value={location}
               onChange={applyLocation}
               updatedBy={updatedByLocation}
               isValid={!(showDetailsErrors && location == null)}
-              isInherited={estimate != null}
+              inheritedFrom={inheritedFrom}
               mobile={!isDesktop}
             />
             {/* The rest of the Details modules show up only once a location
@@ -500,6 +529,7 @@ export default function NewJobForm({
                   onChange={setJobProps}
                   showErrors={showDetailsErrors}
                   branchMode={branchMode}
+                  isSourceInherited={isSourceInherited}
                   mobile={!isDesktop}
                 />
                 <Divider />
@@ -515,7 +545,7 @@ export default function NewJobForm({
               value={serviceDetails}
               onChange={setServiceDetails}
               locationId={location?.id}
-              showSimilarJobs={estimate == null}
+              inheritedFrom={inheritedFrom}
               showErrors={showServiceErrors}
               mobile={!isDesktop}
             />

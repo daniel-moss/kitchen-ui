@@ -81,6 +81,7 @@ export default function TypeModule({
           showErrors={showErrors}
           withJobWalk={withJobWalk}
           origin={origin}
+          hidesOriginCard
         />
 
         {/* "Possible recalls" sits UNDER the type input — only shown when

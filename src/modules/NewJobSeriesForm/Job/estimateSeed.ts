@@ -9,8 +9,8 @@ import { CURRENT_USER } from "./newJobData";
 // The values a job created FROM AN ESTIMATE opens with (Figma page "Estimate",
 // 24587-37913; rules agreed with Daniel, 2026-12-10).
 //
-// - From the estimate: the location and the branch (both locked), the labels
-//   jobs also have, the reason for call, the service and the equipment.
+// - From the estimate: the location, the branch and the service (all locked),
+//   the labels jobs also have, the reason for call and the equipment.
 // - From the service: the priority and the est. duration.
 // - As in any new job: Direct source, today, the current user, no contacts, no
 //   assignees. The billing intention is the location's default, because the

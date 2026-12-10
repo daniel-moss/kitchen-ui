@@ -61,8 +61,8 @@ export interface TypeModuleProps {
   withJobWalk?: boolean;
   /**
    * The job is created out of an estimate or another job: a neutral help text
-   * names it, the picked option stays, the others are disabled, and "Possible
-   * recalls" hides. A recall shows its job as a read-only "Recall to" card.
+   * names it, the picked option is read-only, the others are disabled, and
+   * "Possible recalls" hides.
    */
   origin?: JobOrigin;
 }

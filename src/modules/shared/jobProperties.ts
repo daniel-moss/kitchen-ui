@@ -42,10 +42,17 @@ export const isJobIdDuplicate = (jobId: string, ownJobId?: string): boolean => {
  */
 export type BranchMode = "editable" | "inherited" | "hidden";
 
-/** Whether "Next" / "Save" may go on. */
-export const isJobPropertiesValid = (value: JobProperties, branchMode: BranchMode = "editable"): boolean =>
+/**
+ * Whether "Next" / "Save" may go on. A recall's source is locked to the
+ * recalled job's, so a missing Source ID cannot block it.
+ */
+export const isJobPropertiesValid = (
+  value: JobProperties,
+  branchMode: BranchMode = "editable",
+  isSourceInherited = false,
+): boolean =>
   (!showsJobId() || (value.jobId.trim() !== "" && !isJobIdDuplicate(value.jobId, value.ownJobId))) &&
   (BRANCHES.length === 0 || branchMode === "hidden" || value.branchId != null) &&
-  (!sourceRequiresId(value.sourceId) || value.sourceRef.trim() !== "") &&
+  (isSourceInherited || !sourceRequiresId(value.sourceId) || value.sourceRef.trim() !== "") &&
   value.dateReceived != null &&
   value.receivedById != null;

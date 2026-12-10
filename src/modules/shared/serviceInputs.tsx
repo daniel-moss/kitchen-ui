@@ -12,6 +12,7 @@ import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup
 import { SERVICES } from "../../data/db";
 import { Service } from "../../data/db/types";
 import NewServiceForm from "../NewServiceForm/NewServiceForm";
+import { InheritedFrom, inheritedHelpText } from "./inheritedFrom";
 import { PRIORITY_OPTIONS, priorityOf } from "./priority";
 import { SelectPopoverList, useSelectPopover } from "./selectPopover";
 
@@ -97,6 +98,7 @@ export function TechInstructionsInput({ value, onChange }: { value: string; onCh
 export function ServiceInput({
   value,
   onPick,
+  inheritedFrom,
   mobile,
   showErrors = false,
 }: {
@@ -104,6 +106,8 @@ export function ServiceInput({
   value: string | null;
   /** A service was picked from the list, or created with "Add service". */
   onPick: (service: Service) => void;
+  /** The service is the parent estimate's or the recalled job's: read-only, with a help text. */
+  inheritedFrom?: InheritedFrom;
   mobile: boolean;
   showErrors?: boolean;
 }) {
@@ -116,6 +120,14 @@ export function ServiceInput({
     pop.close();
     setNewServiceOpen(true);
   };
+
+  if (inheritedFrom != null) {
+    return (
+      <Input label="Service" helpText={inheritedHelpText(inheritedFrom)}>
+        <SelectField value={service?.name} readOnly />
+      </Input>
+    );
+  }
 
   return (
     <>

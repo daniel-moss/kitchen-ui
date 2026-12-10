@@ -38,9 +38,10 @@ export interface NewJobFormProps {
    */
   withJobWalk?: boolean;
   /**
-   * The estimate or job this job is created out of — sets and locks Type. An
-   * ESTIMATE also fills the form with its values and locks the location and
-   * the branch (Figma page 24587-37913). A parent job sets only Type so far.
+   * The estimate or job this job is created out of: fills the form with its
+   * values and locks Type, the location and the service. An estimate also
+   * locks the branch (Figma page 24587-37913), a recalled job the source
+   * (24213-35852).
    */
   origin?: JobOrigin;
 }

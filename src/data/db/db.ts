@@ -1177,7 +1177,12 @@ const JOBS_AT_ANCHOR: Job[] = [
     labelIds: ["refrigeration"],
     type: "new",
     branchId: "san-francisco",
-    sourceId: "direct",
+    // The source, its ID and the contacts: the recall stories create a job
+    // from this one, and the form inherits them (2026-12-10).
+    sourceId: "service-channel",
+    sourceRef: "SC-6142",
+    reporter: { name: "Ben Castillo", phone: "(415) 555-0121", email: "ben@wildwoodkitchen.com", isEphemeral: false },
+    pointOfContact: { name: "Rosa Klein", phone: "(415) 555-0175", isEphemeral: false },
     receivedAt: "2026-08-15T10:00:00",
     statusChangedAt: "2026-08-22T09:00:00",
     statusChangedById: 3,

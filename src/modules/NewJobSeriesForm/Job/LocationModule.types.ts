@@ -1,3 +1,5 @@
+import { InheritedFrom } from "../../shared/inheritedFrom";
+
 /** The job's picked service location — a db row or one created in the flow. */
 export interface SelectedLocation {
   /** db Location id; absent for a location created inside the flow. */
@@ -23,11 +25,11 @@ export interface LocationModuleProps {
   /** false → the "Choose Service location" error under the field. Default true. */
   isValid?: boolean;
   /**
-   * The job is created from an estimate: the location is the estimate's —
-   * read-only, with a help text, and the tip sits in the title's hint
-   * (Figma 24647-14292). Default false.
+   * The job is created from an estimate or from another job: the location is
+   * the parent's — read-only, with a help text, and the tip sits in the
+   * title's hint (Figma 24647-14292, 24662-31817). Default: a normal new job.
    */
-  isInherited?: boolean;
+  inheritedFrom?: InheritedFrom;
   /** Mobile presentation (drawer lists). */
   mobile: boolean;
 }
