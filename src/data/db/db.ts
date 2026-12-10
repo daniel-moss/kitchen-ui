@@ -1443,7 +1443,7 @@ const ESTIMATES_AT_ANCHOR: Estimate[] = [
   { id: "EST-2253", locationId: "wildwood-downtown", serviceId: "hood-cleaning", serviceName: "Grill hood cleaning", status: "lost", labelIds: ["labor-only"], total: 6750, issuedAt: "2026-07-31T11:30:00", dueAt: "2026-08-30T17:00:00", downPayment: "unpaid", statusChangedAt: "2026-08-08T15:00:00", createdAt: "2026-07-31T10:56:00", lastModifiedAt: "2026-08-15T16:00:00", lastViewedAt: "2026-08-19T21:30:00" },
   { id: "EST-2239", locationId: "ferry-main", serviceId: "prep-fridge", serviceName: "Prep fridge compressor service", status: "awaitingApproval", labelIds: [], total: 11350, issuedAt: "2026-08-07T17:00:00", dueAt: "2026-09-06T17:00:00", downPayment: "notRequired", statusChangedAt: "2026-08-16T13:00:00", createdAt: "2026-08-07T16:14:00", lastModifiedAt: "2026-08-29T09:00:00" },
   { id: "EST-2229", locationId: "northpoint-banquet", serviceId: "combi-oven", serviceName: "Combi oven quarterly maintenance", status: "draft", labelIds: ["contract-renewal", "preventive-plan"], total: 11710, issuedAt: "2026-08-24T09:15:00", dueAt: "2026-09-07T17:00:00", downPayment: "unpaid", statusChangedAt: null, createdAt: "2026-08-24T08:38:00", lastModifiedAt: "2026-09-02T08:00:00" },
-  { id: "EST-2248", locationId: "harbour-marina", serviceId: "ice-machine", serviceName: "Ice machine descale", status: "unconverted", labelIds: ["contract-renewal"], total: 2259, issuedAt: "2026-08-17T16:15:00", dueAt: "2026-09-07T17:00:00", downPayment: "paid", statusChangedAt: "2026-08-31T08:00:00", createdAt: "2026-08-17T15:53:00", lastModifiedAt: "2026-09-04T10:00:00", lastViewedAt: "2026-08-27T08:30:00" },
+  { id: "EST-2248", locationId: "harbour-marina", equipmentIds: ["eq-hm-ice"], branchId: "san-francisco", serviceId: "ice-machine", serviceName: "Ice machine descale", status: "unconverted", labelIds: ["contract-renewal", "compliance"], total: 2259, issuedAt: "2026-08-17T16:15:00", dueAt: "2026-09-07T17:00:00", downPayment: "paid", statusChangedAt: "2026-08-31T08:00:00", createdAt: "2026-08-17T15:53:00", lastModifiedAt: "2026-09-04T10:00:00", lastViewedAt: "2026-08-27T08:30:00" },
   { id: "EST-2212", locationId: "sunset-judah", serviceId: "espresso", serviceName: "Espresso machine descale", status: "unsent", labelIds: ["replacement"], total: 2764, issuedAt: "2026-08-27T08:30:00", dueAt: "2026-09-10T17:00:00", downPayment: "notRequired", statusChangedAt: null, createdAt: "2026-08-27T08:19:00", lastModifiedAt: "2026-09-03T17:00:00" },
   { id: "EST-2214", locationId: "wildwood-airport", serviceId: "fryer-service", serviceName: "Fryer service and calibration", status: "draft", labelIds: ["repair"], total: 9257, issuedAt: "2026-08-24T11:15:00", dueAt: "2026-09-14T17:00:00", downPayment: "notRequired", statusChangedAt: null, createdAt: "2026-08-24T10:42:00", lastModifiedAt: "2026-09-02T08:00:00" },
   { id: "EST-2226", locationId: "harbour-pier", serviceId: "hood-cleaning", serviceName: "Grill hood cleaning", status: "awaitingApproval", labelIds: ["budgetary"], total: 550, issuedAt: "2026-07-31T16:30:00", dueAt: "2026-09-14T17:00:00", downPayment: "notRequired", statusChangedAt: "2026-08-02T14:00:00", createdAt: "2026-07-31T15:09:00", lastModifiedAt: "2026-08-28T09:00:00" },
@@ -2507,6 +2507,9 @@ export const ESTIMATE_LABELS: EstimateLabel[] = [
   { id: "labor-only", name: "Labor only" },
   { id: "warranty-claim", name: "Warranty claim" },
   { id: "budgetary", name: "Budgetary" },
+  // Also a JOB label: a job created from an estimate takes only the labels jobs
+  // have too (matched by name).
+  { id: "compliance", name: "Compliance" },
 ];
 
 /**

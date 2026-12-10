@@ -33,11 +33,12 @@ export default function ServiceDetailsModule({
   value,
   onChange,
   locationId,
+  showSimilarJobs = true,
   showErrors = false,
   mobile,
 }: ServiceDetailsModuleProps) {
   const service = serviceOf(value.serviceId);
-  const matches = service && locationId ? similarJobs(locationId, service.name) : [];
+  const matches = showSimilarJobs && service && locationId ? similarJobs(locationId, service.name) : [];
 
   return (
     <FormModule title="Details">

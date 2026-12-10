@@ -1,4 +1,4 @@
-import { Job } from "./types";
+import { Estimate, Job } from "./types";
 
 // THE WORDS AND THE TIMELINE OF A JOB — the two things the Job Details page
 // needs that the job tables do not carry.
@@ -231,6 +231,12 @@ const narrativeOf = (job: Job): Narrative =>
 
 /** Why the client called, in the words of the office. */
 export const reasonForCall = (job: Job): string => narrativeOf(job).reason;
+
+/**
+ * An estimate's reason for call. Keyed by its service, like a job's, so a job
+ * created from the estimate opens with the same words.
+ */
+export const estimateReasonForCall = (estimate: Estimate): string => (BY_SERVICE[estimate.serviceName] ?? GENERIC).reason;
 
 /** What the tech should know before arriving. */
 export const techInstructions = (job: Job): string => narrativeOf(job).tech;

@@ -1028,7 +1028,7 @@ const preview = {
               '"New Job" Form',
               [
                 "Default",
-                ["Desktop", "Mobile"],
+                ["No Parent", ["Desktop", "Mobile"], "Parent Estimate", ["Desktop", "Mobile"], "Parent Job", ["Desktop", "Mobile"]],
                 // TEMPORARY job walk version (Daniel, 2026-12-04).
                 "Job Walk",
                 ["No Parent", ["Desktop", "Mobile"], "Parent Estimate", ["Desktop", "Mobile"], "Parent Job", ["Desktop", "Mobile"]],

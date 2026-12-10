@@ -1,21 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import Button from "../../../components/Button/Button";
 import Dialog from "../../../components/Dialog/Dialog";
 import { Divider } from "../../../components/Divider/Divider";
 import HoverHint from "../../../components/Hint/HoverHint";
+import { Icon } from "../../../components/Icon/Icon";
 import StepItem from "../../../components/StepItemGroup/StepItem";
 import StepItemGroup from "../../../components/StepItemGroup/StepItemGroup";
 import { toast } from "../../../components/Toast/Toaster";
 import useIsDesktop from "../../../hooks/useIsDesktop";
+import { semanticIcons } from "../../../styles/semanticIcons";
 
-import { BRANCHES, COMPANY, equipmentById, JOB_FORMS, JOB_LABELS } from "../../../data/db";
+import { BRANCHES, COMPANY, equipmentById, estimateById, JOB_FORMS, JOB_LABELS } from "../../../data/db";
 import { JobContact } from "../../../data/db/types";
 
 import { defaultBillingOf, isBillingValid } from "../../shared/billing";
 import AssigneesModule from "./AssigneesModule";
 import BillingIntentionModule from "./BillingIntentionModule";
 import { BillingSelection } from "./BillingIntentionModule.types";
+import EstimateCard from "./EstimateCard";
+import { estimateFormValues } from "./estimateSeed";
 import EquipmentModule, { equipmentRowOf } from "./EquipmentModule";
 import { ManagedFile } from "../../AddFilesForm/files";
 
@@ -24,7 +28,7 @@ import FormsModule from "./FormsModule";
 import { FormPick } from "./FormsModule.types";
 import JobContactsModule from "./JobContactsModule";
 import { JobContactsSelection, SelectedContact } from "./JobContactsModule.types";
-import { isJobPropertiesValid, JobProperties } from "../../shared/jobProperties";
+import { BranchMode, isJobPropertiesValid, JobProperties } from "../../shared/jobProperties";
 import JobPropertiesModule from "./JobPropertiesModule";
 import LabelsModule from "./LabelsModule";
 import ScheduleDetailsModule, { isScheduleValid } from "./ScheduleDetailsModule";
@@ -54,6 +58,9 @@ import { NewJobDetails, NewJobFormProps, NewJobResult } from "./NewJobForm.types
 //   has no default; a missing one reads "Choose Type", the RadioGroup default — Daniel, 2026-12-03, copy 2026-12-04).
 //   "Save as draft" needs only the reason, so a draft may lack the others.
 // - Dismissing warns (Prompt) only while the form holds unsaved changes.
+// - Created from an ESTIMATE (`origin`, Figma page 24587-37913): the form opens
+//   with the estimate's values, the "From estimate" card shows on Details, the
+//   location and the branch are locked, and "Similar jobs" never shows.
 
 const STEPS = ["Details", "Service", "Schedule"] as const;
 
@@ -120,6 +127,11 @@ export default function NewJobForm({
   origin,
 }: NewJobFormProps) {
   const [step, setStep] = useState(0);
+  // The estimate this job is created from, and the values the form opens with:
+  // a draft's, or the estimate's.
+  const estimate = origin?.kind === "estimate" ? estimateById(origin.estimateId) : undefined;
+  const seed = useMemo(() => draft ?? (estimate == null ? null : estimateFormValues(estimate)), [draft, estimate]);
+  const branchMode: BranchMode = estimate == null ? "editable" : estimate.branchId == null ? "hidden" : "inherited";
   const isDesktop = useIsDesktop(breakpoint);
   // The Service step's "Reason for call" — lifted here because the action
   // bar's Save-as-draft gate reads it.
@@ -144,18 +156,18 @@ export default function NewJobForm({
   const [showScheduleErrors, setShowScheduleErrors] = useState(false);
   // Flipped by a blocked "Next"; the fields then show their errors live.
   const [showDetailsErrors, setShowDetailsErrors] = useState(false);
-  // A resumed draft: what it opened with, so dismissing an UNCHANGED draft
-  // does not ask "Discard changes?" (there is nothing to lose).
+  // A resumed draft (or an estimate's values): what the form opened with, so
+  // dismissing an UNCHANGED form does not ask "Discard changes?" (there is nothing to lose).
   const [draftSnapshot, setDraftSnapshot] = useState<string | null>(null);
-  // Restoring the draft's service must not let the service's default duration
-  // overwrite the draft's own (the pre-fill effect below fires on that change).
+  // Seeding the service must not let the service's default duration overwrite
+  // the seeded one (the pre-fill effect below fires on that change).
   const keepDraftDuration = useRef(false);
   const snapshot = () =>
     JSON.stringify([location?.id, billing, jobProps, labels, equipmentIds, isEquipmentRequired, jobType, contacts, files.length, schedule, assignees, reasonForCall, serviceDetails]);
-  // Anything filled = dismissing warns (a resumed draft: anything CHANGED).
-  const isDirty = draft != null && draftSnapshot != null ? snapshot() !== draftSnapshot : location != null;
+  // Anything filled = dismissing warns (a seeded form: anything CHANGED).
+  const isDirty = seed != null && draftSnapshot != null ? snapshot() !== draftSnapshot : location != null;
 
-  const detailsValid = location != null && isBillingValid(billing, location.clientId) && isJobPropertiesValid(jobProps);
+  const detailsValid = location != null && isBillingValid(billing, location.clientId) && isJobPropertiesValid(jobProps, branchMode);
 
   // Picking a location auto-populates the billing intention: the location's
   // default wins, then the client's, then "Bill to this location". Changing
@@ -199,30 +211,31 @@ export default function NewJobForm({
   };
 
   // "Resume draft": an opening form takes the draft's values and starts on the
-  // first step, Details, like a new job (Daniel, 2026-12-03).
+  // first step, Details, like a new job (Daniel, 2026-12-03). A job created from
+  // an estimate opens with the estimate's values the same way.
   useEffect(() => {
-    if (!open || draft == null) return;
+    if (!open || seed == null) return;
     keepDraftDuration.current = true;
-    setLocation(draft.location);
-    setBilling(draft.billing);
-    setJobProps(draft.jobProps);
-    setLabels(draft.labels);
-    setEquipmentIds(draft.equipmentIds);
-    setIsEquipmentRequired(draft.isEquipmentRequired);
-    setJobType(draft.jobType);
-    setContacts(draft.contacts);
-    setReasonForCall(draft.reasonForCall);
-    setServiceDetails(draft.serviceDetails);
-    setSchedule(draft.schedule);
-    setAssignees(draft.assignees);
+    setLocation(seed.location);
+    setBilling(seed.billing);
+    setJobProps(seed.jobProps);
+    setLabels(seed.labels);
+    setEquipmentIds(seed.equipmentIds);
+    setIsEquipmentRequired(seed.isEquipmentRequired);
+    setJobType(seed.jobType);
+    setContacts(seed.contacts);
+    setReasonForCall(seed.reasonForCall);
+    setServiceDetails(seed.serviceDetails);
+    setSchedule(seed.schedule);
+    setAssignees(seed.assignees);
     setStep(0);
     setDraftSnapshot(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, draft]);
+  }, [open, seed]);
   // The snapshot is taken once the seeded values (and the required forms they
   // pull in) have settled — one render after the seed.
   useEffect(() => {
-    if (open && draft != null && draftSnapshot == null && location != null) setDraftSnapshot(snapshot());
+    if (open && seed != null && draftSnapshot == null && location != null) setDraftSnapshot(snapshot());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
@@ -439,6 +452,8 @@ export default function NewJobForm({
       open={open}
       onClose={onClose}
       title="New job"
+      caption={estimate == null ? undefined : `From estimate ${estimate.id}`}
+      captionLeftSlot={estimate == null ? undefined : <Icon icon={semanticIcons.estimate} pack="regular" size={14} />}
       breakpoint={breakpoint}
       stepGroup={stepGroup}
       currentStep={step}
@@ -453,11 +468,18 @@ export default function NewJobForm({
       <div className={styles.column}>
         {step === 0 ? (
           <>
+            {estimate && (
+              <>
+                <EstimateCard estimate={estimate} />
+                <Divider />
+              </>
+            )}
             <LocationModule
               value={location}
               onChange={applyLocation}
               updatedBy={updatedByLocation}
               isValid={!(showDetailsErrors && location == null)}
+              isInherited={estimate != null}
               mobile={!isDesktop}
             />
             {/* The rest of the Details modules show up only once a location
@@ -477,6 +499,7 @@ export default function NewJobForm({
                   value={jobProps}
                   onChange={setJobProps}
                   showErrors={showDetailsErrors}
+                  branchMode={branchMode}
                   mobile={!isDesktop}
                 />
                 <Divider />
@@ -492,6 +515,7 @@ export default function NewJobForm({
               value={serviceDetails}
               onChange={setServiceDetails}
               locationId={location?.id}
+              showSimilarJobs={estimate == null}
               showErrors={showServiceErrors}
               mobile={!isDesktop}
             />

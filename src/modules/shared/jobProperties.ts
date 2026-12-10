@@ -36,10 +36,16 @@ export const isJobIdDuplicate = (jobId: string, ownJobId?: string): boolean => {
   return typed !== "" && typed !== ownJobId?.toLowerCase() && JOBS.some((job) => job.id.toLowerCase() === typed);
 };
 
+/**
+ * How the Branch field behaves: "editable" (default); "inherited" = locked to
+ * the parent estimate's branch; "hidden" = the parent estimate has no branch.
+ */
+export type BranchMode = "editable" | "inherited" | "hidden";
+
 /** Whether "Next" / "Save" may go on. */
-export const isJobPropertiesValid = (value: JobProperties): boolean =>
+export const isJobPropertiesValid = (value: JobProperties, branchMode: BranchMode = "editable"): boolean =>
   (!showsJobId() || (value.jobId.trim() !== "" && !isJobIdDuplicate(value.jobId, value.ownJobId))) &&
-  (BRANCHES.length === 0 || value.branchId != null) &&
+  (BRANCHES.length === 0 || branchMode === "hidden" || value.branchId != null) &&
   (!sourceRequiresId(value.sourceId) || value.sourceRef.trim() !== "") &&
   value.dateReceived != null &&
   value.receivedById != null;

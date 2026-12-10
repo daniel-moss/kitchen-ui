@@ -697,6 +697,12 @@ export interface Estimate {
   dueAt: string;
   downPayment: EstimateDownPayment;
   /**
+   * The estimate's branch (a BRANCHES id), added 2026-12-10 for the "New Job"
+   * form: a job created from the estimate takes it, locked. OPTIONAL — most
+   * rows carry none, and the form then hides the Branch field.
+   */
+  branchId?: string;
+  /**
    * ISO. Production `last_status_transition_time` — null until the status
    * really changes, the same rule the jobs carry: a draft and an unsent
    * estimate are both sitting in their FIRST status, so neither has one.

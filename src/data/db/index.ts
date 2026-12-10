@@ -137,6 +137,20 @@ export const subStatusOf = (job: Job): JobSubStatusRecord | undefined =>
  */
 export const recallOf = (jobId: string): Job | undefined => JOBS.find((job) => job.recallToId === jobId);
 
+export const estimateById = (id: string): Estimate | undefined => ESTIMATES.find((estimate) => estimate.id === id);
+
+/**
+ * An estimate's requested down payment and what came in. The database stores
+ * only the outcome, so the demo derives the amounts: 30% of the total is
+ * requested, and "partially paid" means half of it. null = not requested.
+ */
+export const downPaymentAmountsOf = (estimate: Estimate): { requested: number; paid: number } | null => {
+  if (estimate.downPayment === "notRequired") return null;
+  const requested = Math.round(estimate.total * 30) / 100;
+  const paid = { unpaid: 0, partiallyPaid: Math.round(requested * 50) / 100, paid: requested }[estimate.downPayment];
+  return { requested, paid };
+};
+
 /**
  * The estimate a job was CREATED FROM — production `Job.estimate`. An
  * estimate's `jobId` means either end ("turned into, or written for, a job"),
@@ -232,7 +246,7 @@ export function shippingOf(po: PurchaseOrder): string | null {
 }
 
 // The Job Details page's per-job prose and timeline (added 2026-09-26).
-export { reasonForCall, techInstructions, workSummary, draftSummary, startedAt, completedAt, putSessionJobWords } from "./jobNarrative";
+export { estimateReasonForCall, reasonForCall, techInstructions, workSummary, draftSummary, startedAt, completedAt, putSessionJobWords } from "./jobNarrative";
 
 // How each job got to its status, and the time tracked on it (2026-09-26).
 export { historyOf, JOB_HISTORY, trackedSecondsByUser } from "./jobHistory";

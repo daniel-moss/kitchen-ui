@@ -4,6 +4,7 @@ import AlertBanner from "../../../components/AlertBanner/AlertBanner";
 import AvatarClient from "../../../components/Avatar/AvatarClient";
 import Card from "../../../components/Card/Card";
 import SelectField from "../../../components/Fields/SelectField/SelectField";
+import Input from "../../../components/Input/Input";
 import FormModule from "../../../components/FormModule/FormModule";
 import ListItem from "../../../components/ListItem/ListItem";
 import ListItemSlotIcon from "../../../components/ListItem/ListItemSlotIcon";
@@ -14,6 +15,7 @@ import { NewLocation } from "../../NewLocationForm/NewLocationForm.types";
 import ChangeLocationPrompt from "../../shared/ChangeLocationPrompt";
 import ClientsSelectList from "../../shared/ClientsSelectList";
 import LocationsSelectList from "../../shared/LocationsSelectList";
+import { INHERITED_FROM_ESTIMATE } from "../../shared/JobPropertiesFields";
 import { useSelectPopover } from "../../shared/selectPopover";
 
 import { LocationModuleProps, SelectedLocation } from "./LocationModule.types";
@@ -43,7 +45,7 @@ const TIP = "Pick the location where the work happens. You can add who called an
 // is right for user-testing sessions.
 let tipDismissedForever = false;
 
-export default function LocationModule({ value, onChange, updatedBy, isValid = true, mobile }: LocationModuleProps) {
+export default function LocationModule({ value, onChange, updatedBy, isValid = true, isInherited = false, mobile }: LocationModuleProps) {
   const [tipDismissed, setTipDismissed] = useState(tipDismissedForever);
   const pop = useSelectPopover(mobile);
   const [clientPickerOpen, setClientPickerOpen] = useState(false);
@@ -108,9 +110,10 @@ export default function LocationModule({ value, onChange, updatedBy, isValid = t
     <>
       <FormModule
         title="Service location"
-        titleHintContent={tipDismissed ? TIP : undefined}
+        titleHintContent={tipDismissed || isInherited ? TIP : undefined}
         banner={
-          !tipDismissed && (
+          !tipDismissed &&
+          !isInherited && (
             <AlertBanner
               type="card"
               orientation="vertical"
@@ -126,13 +129,19 @@ export default function LocationModule({ value, onChange, updatedBy, isValid = t
         }
       >
         <div className={styles.stack}>
-          <SelectField
-            value={value ? locationLine(value.name, value.address) : undefined}
-            open={pop.open}
-            isValid={isValid}
-            errorMessage="Choose Service location"
-            onClick={(event: MouseEvent<HTMLDivElement>) => pop.toggle(event.currentTarget)}
-          />
+          {isInherited ? (
+            <Input helpText={INHERITED_FROM_ESTIMATE}>
+              <SelectField value={value ? locationLine(value.name, value.address) : undefined} readOnly />
+            </Input>
+          ) : (
+            <SelectField
+              value={value ? locationLine(value.name, value.address) : undefined}
+              open={pop.open}
+              isValid={isValid}
+              errorMessage="Choose Service location"
+              onClick={(event: MouseEvent<HTMLDivElement>) => pop.toggle(event.currentTarget)}
+            />
+          )}
           {selectedCard}
         </div>
       </FormModule>

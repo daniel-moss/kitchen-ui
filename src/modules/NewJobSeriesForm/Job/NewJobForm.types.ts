@@ -37,7 +37,11 @@ export interface NewJobFormProps {
    * "Job walk" stories turn it on; the Demo never does. Remove with job walk.
    */
   withJobWalk?: boolean;
-  /** The estimate or job this job is created out of — sets and locks Type. */
+  /**
+   * The estimate or job this job is created out of — sets and locks Type. An
+   * ESTIMATE also fills the form with its values and locks the location and
+   * the branch (Figma page 24587-37913). A parent job sets only Type so far.
+   */
   origin?: JobOrigin;
 }
 

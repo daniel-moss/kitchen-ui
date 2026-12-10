@@ -48,6 +48,20 @@ const contactOf = (contact: JobContact | undefined): SelectedContact | null =>
     ? null
     : { name: contact.name, phone: contact.phone, email: contact.email };
 
+/** A database location → the form's picked location. */
+export const selectedLocationOf = (locationId: string): SelectedLocation | null => {
+  const row = locationById(locationId);
+  if (row == null) return null;
+  const client = clientById(row.clientId);
+  return {
+    id: row.id,
+    name: row.name,
+    address: locationAddress(row),
+    clientId: client?.id,
+    clientName: client?.name ?? "",
+  };
+};
+
 /**
  * A draft's form values. `draft` is the database job; the store's copy of the
  * job (`current`) wins for the fields the demo can change in a session
@@ -57,18 +71,7 @@ export function draftFormValues(
   draft: Job,
   current?: Partial<Pick<Job, "priority" | "durationMinutes" | "assigneeIds">> & { scheduledFor?: string | null },
 ): DraftFormValues {
-  const dbLocation = locationById(draft.locationId);
-  const client = dbLocation == null ? undefined : clientById(dbLocation.clientId);
-  const location: SelectedLocation | null =
-    dbLocation == null
-      ? null
-      : {
-          id: dbLocation.id,
-          name: dbLocation.name,
-          address: locationAddress(dbLocation),
-          clientId: client?.id,
-          clientName: client?.name ?? "",
-        };
+  const location = selectedLocationOf(draft.locationId);
 
   const priority = current?.priority !== undefined ? current.priority : draft.priority;
   const scheduledFor = current?.scheduledFor !== undefined ? current.scheduledFor : draft.scheduledFor;
@@ -78,7 +81,7 @@ export function draftFormValues(
   return {
     location,
     // The same default the form applies when a location is picked.
-    billing: defaultBillingOf(draft.locationId, client?.id),
+    billing: defaultBillingOf(draft.locationId, location?.clientId),
     jobProps: {
       jobId: draft.id,
       ownJobId: draft.id,

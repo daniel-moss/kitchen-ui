@@ -16,6 +16,7 @@ import { Branch } from "../../data/db/types";
 import { users } from "../../data/users";
 
 import {
+  BranchMode,
   DATE_RECEIVED_FORMAT,
   isJobIdDuplicate,
   JOB_ID_MAX_LENGTH,
@@ -37,13 +38,16 @@ import styles from "./JobPropertiesFields.module.scss";
 // - Job ID: only when the company types its own job IDs. The duplicate check
 //   runs when the field loses the focus (and on Next / Save).
 // - Branch: only when the company has branches; a single one is pre-selected
-//   and read-only.
+//   and read-only. A job created from an estimate takes the estimate's branch,
+//   locked — or hides the field when the estimate has none (Figma 24213-36772).
 // - Source ID: only when the picked source requires one; it then shares the
 //   row with Source.
 // - The three lists show a search only with more than 8 options.
 
 const DATE_HINT = "When did you first hear from the customer about this request?";
 const SEARCH_FROM = 9;
+/** The help text of a field locked to the parent estimate's value. */
+export const INHERITED_FROM_ESTIMATE = "Inherited from the estimate";
 
 const branchAddress = (branch: Branch) => `${branch.street}, ${branch.city}, ${branch.state} ${branch.postalCode}`;
 
@@ -52,10 +56,12 @@ interface JobPropertiesFieldsProps {
   onChange: (value: JobProperties) => void;
   /** Show the errors. Flipped by a blocked Next / Save. */
   showErrors: boolean;
+  /** Default "editable". The other two belong to a job created from an estimate. */
+  branchMode?: BranchMode;
   mobile: boolean;
 }
 
-export default function JobPropertiesFields({ value, onChange, showErrors, mobile }: JobPropertiesFieldsProps) {
+export default function JobPropertiesFields({ value, onChange, showErrors, branchMode = "editable", mobile }: JobPropertiesFieldsProps) {
   const branchPop = useSelectPopover(mobile);
   const sourcePop = useSelectPopover(mobile);
   const receivedPop = useSelectPopover(mobile);
@@ -71,7 +77,7 @@ export default function JobPropertiesFields({ value, onChange, showErrors, mobil
   const staff = usersSorted();
 
   const needsSourceRef = sourceRequiresId(value.sourceId);
-  const singleBranch = BRANCHES.length === 1;
+  const branchLocked = BRANCHES.length === 1 || branchMode === "inherited";
   const jobIdDuplicate = (jobIdChecked || showErrors) && isJobIdDuplicate(value.jobId, value.ownJobId);
 
   const set = (patch: Partial<JobProperties>) => onChange({ ...value, ...patch });
@@ -102,14 +108,17 @@ export default function JobPropertiesFields({ value, onChange, showErrors, mobil
           </Input>
         )}
 
-        {BRANCHES.length > 0 && (
-          <Input label="Branch" labelCondition={singleBranch ? "readOnly" : undefined}>
+        {BRANCHES.length > 0 && branchMode !== "hidden" && (
+          <Input
+            label="Branch"
+            helpText={branchMode === "inherited" ? INHERITED_FROM_ESTIMATE : undefined}
+          >
             <SelectField
               value={branch?.name}
               open={branchPop.open}
-              readOnly={singleBranch || undefined}
+              readOnly={branchLocked || undefined}
               isValid={!(showErrors && value.branchId == null)}
-              onClick={singleBranch ? undefined : (event: MouseEvent<HTMLDivElement>) => branchPop.toggle(event.currentTarget)}
+              onClick={branchLocked ? undefined : (event: MouseEvent<HTMLDivElement>) => branchPop.toggle(event.currentTarget)}
             />
           </Input>
         )}

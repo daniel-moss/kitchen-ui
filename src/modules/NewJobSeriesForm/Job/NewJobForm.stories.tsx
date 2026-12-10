@@ -5,14 +5,15 @@ import NewJobFormDemo from "./NewJobFormDemo";
 
 // The "New Job" form, "Default" folder (Daniel, 2026-12-04; renamed from
 // «"Create" Form/Job» the same day, before that "New Job ∕ Series",
-// 2026-10-26). "Parent Estimate" and "Parent Job" folders come with those flows.
+// 2026-10-26). Split by parent on 2026-12-10, like "Job Walk": "Parent
+// Estimate" and "Parent Job" live in the story files next to this one.
 const meta: Meta = {
-  title: 'Modules/Job/"New Job" Form/Default',
+  title: 'Modules/Job/"New Job" Form/Default/No Parent',
   // Explicit ASCII id: the auto id inherits the title's "∕" (U+2215), and
   // messengers/keyboards silently turn it into "/" when the story URL is
   // shared — the link then 404s (Daniel hit this, 2026-09-08).
   //
-  // LEFT ALONE by the 2026-09-29 and 2026-12-04 folder renames, on purpose: a
+  // LEFT ALONE by the 2026-09-29, 2026-12-04 and 2026-12-10 folder renames, on purpose: a
   // pinned id does not follow the title, so the link already shared keeps
   // working.
   id: "modules-new-job-series-form-job",

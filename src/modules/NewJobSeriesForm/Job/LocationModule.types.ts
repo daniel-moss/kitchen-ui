@@ -22,6 +22,12 @@ export interface LocationModuleProps {
   updatedBy?: (next: SelectedLocation) => string[];
   /** false → the "Choose Service location" error under the field. Default true. */
   isValid?: boolean;
+  /**
+   * The job is created from an estimate: the location is the estimate's —
+   * read-only, with a help text, and the tip sits in the title's hint
+   * (Figma 24647-14292). Default false.
+   */
+  isInherited?: boolean;
   /** Mobile presentation (drawer lists). */
   mobile: boolean;
 }
