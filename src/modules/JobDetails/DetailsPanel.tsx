@@ -56,7 +56,7 @@ import { NewLocation } from "../NewLocationForm/NewLocationForm.types";
 import { fullAddress, JobLocation, locationCaption } from "./jobData";
 import JobPropertiesForm from "./JobPropertiesForm";
 import { DATE_RECEIVED_FORMAT, JobProperties, sourceRequiresId } from "../shared/jobProperties";
-import { jobSourceAvatar, jobSourceLabelById } from "../shared/jobSources";
+import { jobSourceAvatar, jobSourceNameById } from "../shared/jobSources";
 import { displayStatus, formatStatusTimestamp, JobState, STATUS_TS } from "./jobState";
 import SchedulingForm, { durationLabel, Scheduling, scheduledForLabel } from "./SchedulingForm";
 import AssigneesForm from "./AssigneesForm";
@@ -834,7 +834,7 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
             />
             <ValueDisplay
               label="Source"
-              value={jobSourceLabelById(jobProperties.sourceId)}
+              value={jobSourceNameById(jobProperties.sourceId)}
               // Integrations carry a logo; "Direct" and created sources do not.
               slotLeft={jobSourceAvatar(jobProperties.sourceId)}
             />

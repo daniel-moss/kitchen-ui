@@ -24,7 +24,7 @@ import {
   SOURCE_REF_MAX_LENGTH,
   sourceRequiresId,
 } from "./jobProperties";
-import { addJobSource, jobSourceAvatar, jobSourceById, jobSourceLabel, useJobSourceGroups } from "./jobSources";
+import { addJobSource, jobSourceAvatar, jobSourceById, jobSourceSearchText, useJobSourceGroups } from "./jobSources";
 import NewSourceForm from "./NewSourceForm";
 import { SelectPopoverList, useSelectPopover } from "./selectPopover";
 import { staffSelectLabel, usersSorted } from "./staff";
@@ -117,7 +117,7 @@ export default function JobPropertiesFields({ value, onChange, showErrors, mobil
         <div className={row}>
           <Input label="Source">
             <SelectField
-              value={source && jobSourceLabel(source)}
+              value={source?.name}
               slotLeft={jobSourceAvatar(value.sourceId)}
               open={sourcePop.open}
               onClick={(event: MouseEvent<HTMLDivElement>) => sourcePop.toggle(event.currentTarget)}
@@ -213,7 +213,8 @@ export default function JobPropertiesFields({ value, onChange, showErrors, mobil
               <SelectListItem
                 key={option.id}
                 variant="default"
-                label={jobSourceLabel(option)}
+                label={option.name}
+                searchText={jobSourceSearchText(option)}
                 slotLeft={jobSourceAvatar(option.id, false)}
                 selected={value.sourceId === option.id}
                 onClick={() => {

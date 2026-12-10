@@ -4,7 +4,7 @@ import { User, users } from "../../data/users";
 import { BILLING_INTENTION_LABELS } from "../shared/BillingIntentionFields";
 import { Billing, billingClientName } from "./BillingForm";
 import { DATE_RECEIVED_FORMAT, JobProperties } from "../shared/jobProperties";
-import { jobSourceLabelById } from "../shared/jobSources";
+import { jobSourceNameById } from "../shared/jobSources";
 import { durationLabel, Scheduling, scheduledForLabel } from "./SchedulingForm";
 import { jobTypeIcon, jobTypeLabel } from "./jobWalk";
 import { PRIORITIES, ServiceValues } from "./ServiceForm";
@@ -295,7 +295,7 @@ const SERVICE_FIELDS: {
 const JOB_PROPERTY_FIELDS: { key: keyof JobProperties; label: string; format?: (value: JobProperties[keyof JobProperties]) => string }[] = [
   { key: "jobId", label: "Job ID" },
   { key: "branchId", label: "Branch", format: (v) => BRANCHES.find((branch) => branch.id === v)?.name ?? "" },
-  { key: "sourceId", label: "Source", format: (v) => jobSourceLabelById(String(v)) },
+  { key: "sourceId", label: "Source", format: (v) => jobSourceNameById(String(v)) },
   { key: "sourceRef", label: "Source ID" },
   { key: "dateReceived", label: "Date received", format: (v) => (v instanceof Date ? DATE_RECEIVED_FORMAT.format(v) : "") },
   { key: "receivedById", label: "Received by", format: (v) => users.find((u) => u.id === v)?.name ?? "" },

@@ -208,7 +208,7 @@ interface CompleteJobFormProps {
    */
   jobFacts: {
     jobId: string;
-    /** The job's source name ("Direct", "Service Channel (SC)"…) — always shown. */
+    /** The job's source name ("Direct", "Service Channel"…) — always shown. */
     source: string;
     sourceId?: string;
     isRecall: boolean;

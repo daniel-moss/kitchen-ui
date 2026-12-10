@@ -41,14 +41,15 @@ export const isSourceNameTaken = (name: string): boolean => {
   return typed !== "" && allJobSources().some((source) => source.name.toLowerCase() === typed);
 };
 
-/** "Service Channel (SC)" — the abbreviation only when the source has one. */
-export const jobSourceLabel = (source: JobSource): string => (source.prefix ? `${source.name} (${source.prefix})` : source.name);
+/**
+ * What a source list search matches. The abbreviation is searchable but never
+ * shown next to the name (Daniel, 2026-12-10): it stands in for a name that is
+ * not there (PDF, accounting), so beside the name it only repeats it.
+ */
+export const jobSourceSearchText = (source: JobSource): string => [source.name, source.prefix].filter(Boolean).join(" ");
 
-/** The same label by id, "" for an unknown source. */
-export const jobSourceLabelById = (id: string): string => {
-  const source = jobSourceById(id);
-  return source == null ? "" : jobSourceLabel(source);
-};
+/** The name by id, "" for an unknown source. */
+export const jobSourceNameById = (id: string): string => jobSourceById(id)?.name ?? "";
 
 const byName = (a: JobSource, b: JobSource) => a.name.localeCompare(b.name);
 

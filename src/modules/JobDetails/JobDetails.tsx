@@ -84,7 +84,7 @@ import { Equipment, equipmentSentenceName } from "./equipment";
 import { EquipmentFormValues } from "./EquipmentForm";
 import { defaultJobProperties } from "./JobPropertiesForm";
 import { JobProperties, sourceRequiresId } from "../shared/jobProperties";
-import { jobSourceLabelById } from "../shared/jobSources";
+import { jobSourceNameById } from "../shared/jobSources";
 import { NewEquipment } from "../NewEquipmentForm/NewEquipmentForm.types";
 import type { LineEquipment } from "./Charges/lineEquipment";
 import type { ChargesTestSetup } from "./Charges/ChargesSegment";
@@ -3255,7 +3255,7 @@ const JobForms = ({
       // the source provides one).
       jobFacts={{
         jobId: s.jobProperties.jobId,
-        source: jobSourceLabelById(s.jobProperties.sourceId),
+        source: jobSourceNameById(s.jobProperties.sourceId),
         sourceId: sourceRequiresId(s.jobProperties.sourceId) ? s.jobProperties.sourceRef : undefined,
         isRecall: s.serviceValues.type === "recall",
         recallTo: s.serviceValues.recallTo,
