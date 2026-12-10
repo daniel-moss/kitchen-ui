@@ -1,13 +1,12 @@
-import { jobsOf, outstandingBalanceOf } from "../../../data/db";
-import { Client, Job, JobStatus } from "../../../data/db/types";
+import { jobsOf } from "../../../data/db";
+import { Job, JobStatus } from "../../../data/db/types";
 import { User, users } from "../../../data/users";
 import { joinWithSeparator } from "../../../utils/textSeparator";
 
 /** Lorne Riddle plays "you" in the demo (Daniel, 2026-09-07). */
 export const CURRENT_USER = users[0];
 
-/** The techs pool A→Z — the "Received by" (and later "Assignees") list order. */
-export const usersSorted = () => [...users].sort((a, b) => a.name.localeCompare(b.name));
+export { usersSorted } from "../../shared/staff";
 
 /** The address parts an on-the-fly created location carries. */
 export interface AddressParts {
@@ -32,22 +31,9 @@ export const locationAddress = (parts: AddressParts): string => {
 export const locationLine = (name: string | undefined, address: string): string =>
   joinWithSeparator(name, address || undefined);
 
-/**
- * The client issues the Location (and later Billing) modules warn about —
- * client-level ONLY (Daniel, 2026-09-07): the credit limit is reached, or
- * the billing address is missing. In the demo db: Bayside Catering exceeds
- * its limit, Mission Taqueria has no billing address.
- */
-export const clientIssues = (client: Client): string[] => {
-  const issues: string[] = [];
-  if (client.creditLimit != null && outstandingBalanceOf(client.id) >= client.creditLimit) {
-    issues.push("Credit limit exceeded");
-  }
-  if (!client.billingStreet && !client.billingCity) {
-    issues.push("Billing address is missing");
-  }
-  return issues;
-};
+// ---- client issues — the shared tier (modules/shared/billing) ------------
+
+export { clientIssues } from "../../shared/billing";
 
 // ---- priority — moved to the shared tier (modules/shared/priority) -------
 

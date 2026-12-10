@@ -87,7 +87,7 @@ export const Tooltip: Story = {
 export const InAField: Story = {
   render: () => (
     <div style={columnRows}>
-      <ValueDisplay label="Source" value="ServiceChannel" slotLeft={<SourceAvatar source="service-channel" size="xs" />} />
+      <ValueDisplay label="Source" value="Service Channel" slotLeft={<SourceAvatar source="service-channel" size="xs" />} />
       <ValueDisplay label="Source" value="Corrigo" slotLeft={<SourceAvatar source="corrigo" size="xs" />} />
     </div>
   ),

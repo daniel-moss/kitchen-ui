@@ -1,12 +1,10 @@
 import { BillingIntention } from "../../../data/db/types";
+import { JobBilling } from "../../shared/billing";
 
 import { SelectedLocation } from "./LocationModule.types";
 
-/** The job's billing choice. `billingClientId` only holds for "differentClient". */
-export interface BillingSelection {
-  intention: BillingIntention | null;
-  billingClientId: string | null;
-}
+/** The job's billing choice; null = none picked yet. */
+export type BillingSelection = JobBilling<BillingIntention | null>;
 
 export interface BillingIntentionModuleProps {
   value: BillingSelection;

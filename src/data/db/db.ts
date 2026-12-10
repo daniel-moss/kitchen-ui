@@ -2529,8 +2529,8 @@ export const JOB_SOURCES: JobSource[] = [
   // 2026-09-07 — this replaced an earlier invented set). `prefix` doubles as
   // the "(ABBR)" list suffix and the demo Source ID prefix; integrations
   // require an ID, Direct does not.
-  { id: "direct", name: "Direct (Phone, email, etc.)", prefix: null, requiresId: false },
-  { id: "service-channel", name: "ServiceChannel", prefix: "SC", requiresId: true },
+  { id: "direct", name: "Direct (Phone / Email / etc.)", prefix: null, requiresId: false },
+  { id: "service-channel", name: "Service Channel", prefix: "SC", requiresId: true },
   { id: "corrigo", name: "Corrigo", prefix: "COR", requiresId: true },
   { id: "ecotrak", name: "Ecotrak", prefix: "ECO", requiresId: true },
 ];

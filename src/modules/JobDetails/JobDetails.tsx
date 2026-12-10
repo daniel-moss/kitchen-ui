@@ -82,7 +82,9 @@ import { useJobWalk } from "./jobWalk";
 import ServicePanel from "./ServicePanel";
 import { Equipment, equipmentSentenceName } from "./equipment";
 import { EquipmentFormValues } from "./EquipmentForm";
-import { defaultJobProperties, JobProperties, JOB_SOURCES, JobSource, sourceRequiresId } from "./JobPropertiesForm";
+import { defaultJobProperties } from "./JobPropertiesForm";
+import { JobProperties, sourceRequiresId } from "../shared/jobProperties";
+import { jobSourceLabelById } from "../shared/jobSources";
 import { NewEquipment } from "../NewEquipmentForm/NewEquipmentForm.types";
 import type { LineEquipment } from "./Charges/lineEquipment";
 import type { ChargesTestSetup } from "./Charges/ChargesSegment";
@@ -1631,14 +1633,9 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
   // The Job-properties module's values (Job ID, Branch, Source, Source ID,
   // Date received, Received by) — edited by JobPropertiesForm.
   const [jobProperties, setJobProperties] = useState<JobProperties>(() => defaultJobProperties(record));
-  // The workspace's job sources — state like the location/equipment pools, so a
-  // source created in the form stays known to the MODULE (it decides whether
-  // the Source ID row shows and whether the source has a logo).
-  const [jobSources, setJobSources] = useState<JobSource[]>(JOB_SOURCES);
-  const createJobSource = (source: JobSource) => setJobSources((prev) => [...prev, source]);
   // Billing intention — lifted out of DetailsPanel so its edits reach the
   // activity log (and "Last modified") like every other module's.
-  const [billing, setBilling] = useState<Billing>({ intention: "inheritLocation", clientId: null });
+  const [billing, setBilling] = useState<Billing>({ intention: "inheritLocation", billingClientId: null });
   // The pool is state too — the New-equipment form appends to it (like the
   // locations pool), so a created piece exists everywhere the job reads it.
   const [equipmentPool, setEquipmentPool] = useState<Equipment[]>(() => seedEquipmentPool(record));
@@ -1665,7 +1662,7 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
       const e = equipmentPool.find((row) => row.id === id);
       return e == null ? [] : [e];
     });
-    const resetBilling: Billing = { intention: "inheritLocation", clientId: null };
+    const resetBilling: Billing = { intention: "inheritLocation", billingClientId: null };
     setLocation(next);
     setEquipmentIds([]);
     setBilling(resetBilling);
@@ -3044,8 +3041,6 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
     lineEquipment,
     jobProperties,
     changeJobProperties,
-    jobSources,
-    createJobSource,
     billing,
     changeBilling,
     lastModified,
@@ -3260,8 +3255,8 @@ const JobForms = ({
       // the source provides one).
       jobFacts={{
         jobId: s.jobProperties.jobId,
-        source: s.jobProperties.source,
-        sourceId: sourceRequiresId(s.jobSources, s.jobProperties.source) ? s.jobProperties.sourceId : undefined,
+        source: jobSourceLabelById(s.jobProperties.sourceId),
+        sourceId: sourceRequiresId(s.jobProperties.sourceId) ? s.jobProperties.sourceRef : undefined,
         isRecall: s.serviceValues.type === "recall",
         recallTo: s.serviceValues.recallTo,
         service: s.serviceValues.service,
@@ -3592,7 +3587,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
             <DetailsPanel isPublicView={isPublicView} companyHasLogo={companyHasLogo} scheduling={s.scheduling} onSchedulingChange={s.confirmSchedule} onReschedule={() => s.setRescheduleOpen(true)}
           assignees={s.assignees}
           onAssigneesChange={s.changeAssignees}
-          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
+          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
           </ScrollArea>
         </div>
       {/* The actions overflow menu card — it leads with Download PDF on every
@@ -3823,7 +3818,7 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
           <DetailsPanel mobile isPublicView={isPublicView} companyHasLogo={companyHasLogo} scheduling={s.scheduling} onSchedulingChange={s.confirmSchedule} onReschedule={() => s.setRescheduleOpen(true)}
           assignees={s.assignees}
           onAssigneesChange={s.changeAssignees}
-          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} jobSources={s.jobSources} onCreateJobSource={s.createJobSource} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
+          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
             ) : t === "service" ? (
               <ServicePanel mobile isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} hasInventoryProducts={inventoryProductsOf(s.charges).length > 0} typeLockChild={s.convertedInto[0] ?? (s.hasRecall ? { kind: "recall", id: recallOf(s.jobId)?.id } : undefined)} />
             ) : t === "timesheet" ? (

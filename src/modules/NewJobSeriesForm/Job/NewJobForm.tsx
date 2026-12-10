@@ -8,13 +8,13 @@ import StepItem from "../../../components/StepItemGroup/StepItem";
 import StepItemGroup from "../../../components/StepItemGroup/StepItemGroup";
 import { toast } from "../../../components/Toast/Toaster";
 import useIsDesktop from "../../../hooks/useIsDesktop";
-import { clientById, locationById } from "../../../data/db";
 
 import { BRANCHES, COMPANY, equipmentById, JOB_FORMS, JOB_LABELS } from "../../../data/db";
 import { JobContact } from "../../../data/db/types";
 
+import { defaultBillingOf, isBillingValid } from "../../shared/billing";
 import AssigneesModule from "./AssigneesModule";
-import BillingIntentionModule, { isBillingValid } from "./BillingIntentionModule";
+import BillingIntentionModule from "./BillingIntentionModule";
 import { BillingSelection } from "./BillingIntentionModule.types";
 import EquipmentModule, { equipmentRowOf } from "./EquipmentModule";
 import { ManagedFile } from "../../AddFilesForm/files";
@@ -24,8 +24,8 @@ import FormsModule from "./FormsModule";
 import { FormPick } from "./FormsModule.types";
 import JobContactsModule from "./JobContactsModule";
 import { JobContactsSelection, SelectedContact } from "./JobContactsModule.types";
-import JobPropertiesModule, { isJobPropertiesValid } from "./JobPropertiesModule";
-import { JobProperties } from "./JobPropertiesModule.types";
+import { isJobPropertiesValid, JobProperties } from "../../shared/jobProperties";
+import JobPropertiesModule from "./JobPropertiesModule";
 import LabelsModule from "./LabelsModule";
 import ScheduleDetailsModule, { isScheduleValid } from "./ScheduleDetailsModule";
 import { ScheduleSelection } from "./ScheduleDetailsModule.types";
@@ -155,7 +155,7 @@ export default function NewJobForm({
   // Anything filled = dismissing warns (a resumed draft: anything CHANGED).
   const isDirty = draft != null && draftSnapshot != null ? snapshot() !== draftSnapshot : location != null;
 
-  const detailsValid = location != null && isBillingValid(billing) && isJobPropertiesValid(jobProps);
+  const detailsValid = location != null && isBillingValid(billing, location.clientId) && isJobPropertiesValid(jobProps);
 
   // Picking a location auto-populates the billing intention: the location's
   // default wins, then the client's, then "Bill to this location". Changing
@@ -179,15 +179,7 @@ export default function NewJobForm({
 
   // The billing a location pre-selects: the location's default wins, then the
   // client's, then "Bill to this location".
-  const billingFor = (next: SelectedLocation): BillingSelection => {
-    const dbLocation = next.id ? locationById(next.id) : undefined;
-    const dbClient = next.clientId ? clientById(next.clientId) : undefined;
-    const intention = dbLocation?.defaultBillingIntention ?? dbClient?.defaultBillingIntention ?? "location";
-    return {
-      intention,
-      billingClientId: intention === "differentClient" ? (dbLocation?.defaultBillingClientId ?? null) : null,
-    };
-  };
+  const billingFor = (next: SelectedLocation): BillingSelection => defaultBillingOf(next.id, next.clientId);
 
   // What a location change would update — the "Change location?" Prompt list,
   // in the Figma order (23809-16984). Billing intention is UPDATED (re-picked

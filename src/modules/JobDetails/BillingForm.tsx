@@ -1,186 +1,93 @@
-import { MouseEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import AvatarClient from "../../components/Avatar/AvatarClient";
 import Button from "../../components/Button/Button";
-import Card from "../../components/Card/Card";
 import Dialog from "../../components/Dialog/Dialog";
-import HintTrigger from "../../components/Hint/HintTrigger";
-import Input from "../../components/Input/Input";
-import ListItem from "../../components/ListItem/ListItem";
-import ListItemSlotIcon from "../../components/ListItem/ListItemSlotIcon";
 import PopoverFooter from "../../components/Popover/PopoverFooter";
-import RadioGroup from "../../components/Radio/RadioGroup";
-import RadioItem from "../../components/Radio/RadioItem";
-import SelectField from "../../components/Fields/SelectField/SelectField";
 import { toast } from "../../components/Toast/Toaster";
-import HoverTooltip from "../../components/Tooltip/HoverTooltip";
+import { clientById } from "../../data/db";
+import { BillingIntention as DbBillingIntention } from "../../data/db/types";
+import { joinWithSeparator } from "../../utils/textSeparator";
+import { defaultBillingOf, isBillingValid, JobBilling } from "../shared/billing";
+import BillingIntentionFields from "../shared/BillingIntentionFields";
 import { JobLocation, locationCaption } from "./jobData";
-import { noop } from "./shared";
-import ClientsSelectList from "../shared/ClientsSelectList";
-import { useSelectPopover } from "../shared/selectPopover";
 
-import styles from "./BillingForm.module.scss";
-import { CLIENTS as DB_CLIENTS } from "../../data/db";
-import { joinWithSeparator, TEXT_SEPARATOR } from "../../utils/textSeparator";
+// The "Billing intention" edit form of Job Details. Its options, warnings and
+// errors are the New job form's (the shared BillingIntentionFields — Daniel,
+// 2026-12-10: "inherited by Job details"). Two differences: the extra
+// "Inherit from location" option ("Keep it for now"), and no caption or tip —
+// the Dialog already has the title.
 
-// ---- data model -------------------------------------------------------------
-
-export type BillingIntention = "inheritLocation" | "location" | "client" | "differentClient";
-
-export interface Billing {
-  intention: BillingIntention;
-  /** The chosen client for "differentClient" (else null). */
-  clientId: number | null;
-}
-
-interface Client {
-  id: number;
-  name: string;
-  type: string;
-  active: boolean;
-}
-
-// The client pool (Active + Inactive) — the DATABASE's clients since the
-// 2026-09-04 migration, with the "Type  ·  Industry" caption built per client.
-const CLIENTS: Client[] = DB_CLIENTS.map((client, index) => ({
-  id: index + 1,
-  name: client.name,
-  type: joinWithSeparator(client.clientType, client.industryType),
-  active: client.isActive,
-}));
-
-/** The radio labels — reused by the activity log so it reads like the form. */
-export const BILLING_INTENTION_LABELS: Record<BillingIntention, string> = {
-  inheritLocation: "Inherit from location",
-  location: "Bill to location",
-  client: "Bill to client",
-  differentClient: "Bill to different client",
-};
+export type BillingIntention = DbBillingIntention | "inheritLocation";
+export type Billing = JobBilling<BillingIntention>;
 
 /** The picked client's name ("Bill to different client" only). */
-export const billingClientName = (clientId: number | null) =>
-  clientId == null ? "" : (CLIENTS.find((c) => c.id === clientId)?.name ?? "");
+export const billingClientName = (clientId: string | null) => (clientId == null ? "" : (clientById(clientId)?.name ?? ""));
 
-// What the "Inherit from location" option resolves to (the location's own
-// billing setting). Fixed for the demo.
-const INHERIT_RESOLVED = "Bill to location";
+/** What "Inherit from location" stands for: the location's default, then its client's. */
+const inheritedBilling = (location: JobLocation) => defaultBillingOf(location.record.id, location.record.clientId);
 
-const HINTS: Record<Exclude<BillingIntention, "inheritLocation">, string> = {
-  location: "The service location will be responsible for payment",
-  client: "The service client will be responsible for payment",
-  differentClient: "A different client, not the service recipient, will handle payment",
+/** The "Inherit from location" caption (Figma Job Details 23862-11368). */
+const inheritCaptionOf = (location: JobLocation): string => {
+  const { intention, billingClientId } = inheritedBilling(location);
+  if (intention === "differentClient") return `Bill to ${billingClientName(billingClientId) || "different client"}`;
+  return intention === "client" ? "Bill to client" : "Bill to location";
 };
 
 /**
  * The biller shown in the Details panel's Billing intention module. `kind`
  * decides the avatar (location vs client):
- *  - inherit / location → the job's service LOCATION (the Location module's pick)
- *  - client            → the location's own client
- *  - differentClient   → the chosen client item
+ *  - location        → the job's service LOCATION (the Location module's pick)
+ *  - client          → the location's own client
+ *  - differentClient → the chosen client
+ *  - inheritLocation → whichever of those the location's default resolves to
  */
 export function billingSummary(
-  b: Billing,
+  billing: Billing,
   location: JobLocation,
 ): { kind: "location" | "client"; name: string; caption: string } {
-  if (b.intention === "differentClient" && b.clientId != null) {
-    const c = CLIENTS.find((x) => x.id === b.clientId);
-    if (c != null) return { kind: "client", name: c.name, caption: c.type };
+  const { intention, billingClientId } = billing.intention === "inheritLocation" ? inheritedBilling(location) : billing;
+  const clientId =
+    intention === "client" ? location.record.clientId : intention === "differentClient" ? billingClientId : null;
+  const client = clientId == null ? undefined : clientById(clientId);
+  if (client != null) {
+    return { kind: "client", name: client.name, caption: joinWithSeparator(client.clientType, client.industryType) };
   }
-  if (b.intention === "client") {
-    const client = CLIENTS.find((x) => x.name === location.client);
-    return { kind: "client", name: location.client, caption: client?.type ?? "" };
-  }
-  // inheritLocation / location (and an unfinished differentClient) → the location.
   return { kind: "location", name: location.client, caption: locationCaption(location) };
 }
-
-// A radio label with a trailing info-hint tooltip.
-function HintLabel({ text, hint }: { text: string; hint: string }) {
-  return (
-    <span className={styles.hintLabel}>
-      {text}
-      <HoverTooltip text={hint} textAlign="left" tapToShow>
-        <HintTrigger />
-      </HoverTooltip>
-    </span>
-  );
-}
-
-// ---- the form ---------------------------------------------------------------
 
 interface BillingFormProps {
   open: boolean;
   onClose: () => void;
   initial: Billing;
-  /** The job's service client — never on the "Billing client" list. */
-  serviceClientId: string;
+  /** The job's service location. */
+  location: JobLocation;
   onSave: (next: Billing) => void;
   mobile?: boolean;
 }
 
-export default function BillingForm({ open, onClose, initial, serviceClientId, onSave, mobile = false }: BillingFormProps) {
-  const [intention, setIntention] = useState<BillingIntention>(initial.intention);
-  const [clientId, setClientId] = useState<number | null>(initial.clientId);
-  const [showError, setShowError] = useState(false);
+export default function BillingForm({ open, onClose, initial, location, onSave, mobile = false }: BillingFormProps) {
+  const [value, setValue] = useState<Billing>(initial);
+  // Flipped by a blocked Save; the fields then show their errors live.
+  const [showErrors, setShowErrors] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setIntention(initial.intention);
-    setClientId(initial.clientId);
-    setShowError(false);
+    setValue(initial);
+    setShowErrors(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const clientPop = useSelectPopover(mobile);
-  // Force the client popover shut when the form closes (see SchedulingForm).
-  useEffect(() => {
-    if (!open) clientPop.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-  const selectedClient = clientId != null ? CLIENTS.find((c) => c.id === clientId) : undefined;
-  // "different client" needs a client — flagged only after a Save attempt.
-  const clientError = showError && intention === "differentClient" && clientId == null;
-
-  const dirty = intention !== initial.intention || clientId !== initial.clientId;
+  const dirty = value.intention !== initial.intention || value.billingClientId !== initial.billingClientId;
 
   const save = () => {
-    if (intention === "differentClient" && clientId == null) {
-      setShowError(true);
+    if (!isBillingValid(value, location.record.clientId)) {
+      setShowErrors(true);
       return;
     }
-    onSave({ intention, clientId: intention === "differentClient" ? clientId : null });
+    onSave(value);
     toast({ type: "success", title: '"Billing intention" module updated' });
     onClose();
   };
-
-  // The "Bill to different client" expandable content: pick a client.
-  const clientPicker = (
-    // preventDefault keeps clicks inside the picker from re-toggling the radio
-    // (the whole RadioItem is a <label>).
-    <div className={styles.clientPicker} onClick={(e) => e.preventDefault()}>
-      <Input label="Billing client">
-        <SelectField
-          value={selectedClient?.name}
-          isValid={!clientError}
-          open={clientPop.open}
-          onClick={(e: MouseEvent<HTMLDivElement>) => clientPop.toggle(e.currentTarget)}
-        />
-      </Input>
-      {selectedClient != null && (
-        <div className={styles.clientCard}>
-          <Card padding={4} onClick={noop}>
-            <ListItem
-              variant="titleCaption"
-              title={selectedClient.name}
-              caption={selectedClient.type}
-              avatar={<AvatarClient size="xl" type="business" />}
-              slotRight={<ListItemSlotIcon icon="angle-right" />}
-            />
-          </Card>
-        </div>
-      )}
-    </div>
-  );
 
   return (
     <Dialog
@@ -203,33 +110,14 @@ export default function BillingForm({ open, onClose, initial, serviceClientId, o
         </PopoverFooter>
       }
     >
-      <div className={styles.form}>
-        <RadioGroup value={intention} onChange={(v) => setIntention(v as BillingIntention)}>
-          <RadioItem value="inheritLocation" label="Inherit from location" caption={INHERIT_RESOLVED} />
-          <RadioItem value="location" label={<HintLabel text="Bill to location" hint={HINTS.location} />} />
-          <RadioItem value="client" label={<HintLabel text="Bill to client" hint={HINTS.client} />} />
-          <RadioItem
-            value="differentClient"
-            label={<HintLabel text="Bill to different client" hint={HINTS.differentClient} />}
-            error={clientError}
-            content={clientPicker}
-          />
-        </RadioGroup>
-      </div>
-
-      {/* The "Billing client" list — the same build as the New job form's
-          (the shared Clients list), without the job's service client. */}
-      <ClientsSelectList
-        presentation={{ kind: "popover", pop: clientPop }}
+      <BillingIntentionFields
+        value={value}
+        onChange={setValue}
+        location={{ address: location.address, name: location.name, clientId: location.record.clientId }}
+        inheritCaption={inheritCaptionOf(location)}
+        showErrors={showErrors}
+        isActive={open}
         mobile={mobile}
-        title="Billing client"
-        excludeIds={[serviceClientId]}
-        selectedId={clientId != null ? DB_CLIENTS[clientId - 1]?.id : undefined}
-        onPick={(client) => {
-          setClientId(DB_CLIENTS.indexOf(client) + 1);
-          setShowError(false);
-        }}
-        onAdd={clientPop.close}
       />
     </Dialog>
   );

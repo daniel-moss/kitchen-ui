@@ -1,0 +1,48 @@
+// The "Billing intention" radio group shared by the New job form and the Job
+// Details edit form.
+
+// The options + the group's error text, 6px apart (Figma RadioGroup,
+// isValid=false).
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-1_5);
+  width: 100%;
+}
+
+// Label + info icon — the DS Label's own layout: 4px, then a 20×20 box.
+.labelRow {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--size-1);
+}
+
+.hintBox {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+// The "different client" content: field + billing-client Card.
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-3); // 12px
+}
+
+// The location/client row sits 4px from every content-slot side.
+.rowPad {
+  padding: var(--size-1);
+}
+
+// Missing-value placeholder in rows (the ListItem Template doc).
+.placeholderText {
+  color: var(--text-placeholder);
+}
+
+.warningText {
+  color: var(--text-warning);
+}

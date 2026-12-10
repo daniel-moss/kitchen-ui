@@ -1,25 +1,30 @@
 import { ChangeEvent, useEffect, useState } from "react";
 
-import Button from "../../../components/Button/Button";
-import CheckboxItem from "../../../components/Checkbox/CheckboxItem";
-import Dialog from "../../../components/Dialog/Dialog";
-import TextField from "../../../components/Fields/TextField/TextField";
-import Input from "../../../components/Input/Input";
-import PopoverFooter from "../../../components/Popover/PopoverFooter";
-import { toast } from "../../../components/Toast/Toaster";
-import { JobSource } from "../../../data/db/types";
-import useIsDesktop from "../../../hooks/useIsDesktop";
+import Button from "../../components/Button/Button";
+import CheckboxItem from "../../components/Checkbox/CheckboxItem";
+import Dialog from "../../components/Dialog/Dialog";
+import TextField from "../../components/Fields/TextField/TextField";
+import Input from "../../components/Input/Input";
+import PopoverFooter from "../../components/Popover/PopoverFooter";
+import { toast } from "../../components/Toast/Toaster";
+import { JobSource } from "../../data/db/types";
+import useIsDesktop from "../../hooks/useIsDesktop";
+
+import { isSourceNameTaken } from "./jobSources";
 
 import styles from "./NewSourceForm.module.scss";
 
-// The "New source" form (Figma 17181-58583), opened from the Source list's
+// The "New source" form (Figma 24611-41325), opened from the Source list's
 // "Add source". A created source joins the list and is selected by the
 // caller. The abbreviation only accepts letters, auto-uppercases, and stops
-// at 5 characters (the dev notes).
+// at 5 characters (the dev notes). The name stops at 25 characters and must be
+// unique — checked when the field loses the focus and on Create.
+
+const NAME_MAX_LENGTH = 25;
 
 const ABBR_HINT =
   "The abbreviation is used in the PDF and accounting integration where space is limited. " +
-  'For example, the source name "ServiceChannel" could be abbreviated to "SC".';
+  'For example, the source name "Service Channel" could be abbreviated to "SC".';
 
 export interface NewSourceFormProps {
   open: boolean;
@@ -36,6 +41,8 @@ export default function NewSourceForm({ open, onClose, onCreated, breakpoint = "
   const [abbreviation, setAbbreviation] = useState("");
   const [requiresId, setRequiresId] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  const [nameChecked, setNameChecked] = useState(false);
+  const nameTaken = (nameChecked || showErrors) && isSourceNameTaken(name);
 
   useEffect(() => {
     if (!open) {
@@ -43,6 +50,7 @@ export default function NewSourceForm({ open, onClose, onCreated, breakpoint = "
       setAbbreviation("");
       setRequiresId(false);
       setShowErrors(false);
+      setNameChecked(false);
     }
   }, [open]);
 
@@ -52,7 +60,7 @@ export default function NewSourceForm({ open, onClose, onCreated, breakpoint = "
   };
 
   const create = () => {
-    if (name.trim() === "") {
+    if (name.trim() === "" || isSourceNameTaken(name)) {
       setShowErrors(true);
       return;
     }
@@ -101,8 +109,14 @@ export default function NewSourceForm({ open, onClose, onCreated, breakpoint = "
           <Input label="Name" helpText="The origin of the job" className={styles.name}>
             <TextField
               value={name}
-              onChange={(event) => setName(event.target.value)}
-              isValid={!(showErrors && name.trim() === "")}
+              onChange={(event) => {
+                setNameChecked(false);
+                setName(event.target.value);
+              }}
+              onBlur={() => setNameChecked(true)}
+              maxLength={NAME_MAX_LENGTH}
+              isValid={!nameTaken && !(showErrors && name.trim() === "")}
+              errorMessage={nameTaken ? "Source with this name already exists" : undefined}
             />
           </Input>
           <Input

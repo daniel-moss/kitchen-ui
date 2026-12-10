@@ -432,7 +432,7 @@ export const CaseTextField: Story = {
 };
 
 const sourceChanges = [
-  { label: "Source", oldValue: "Direct {Phone, email, etc.}", newValue: "ServiceChannel (SC)" },
+  { label: "Source", oldValue: "Direct (Phone / Email / etc.)", newValue: "Service Channel (SC)" },
   { label: "Source ID", oldValue: "3454876", newValue: "298734" },
   { label: "Branch", oldValue: "Headquarters", newValue: "San Francisco" },
   { label: "Received by", oldValue: "Lorne Riddle", newValue: "Ava Chen" },

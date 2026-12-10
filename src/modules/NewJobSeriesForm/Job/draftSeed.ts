@@ -1,9 +1,11 @@
 import { clientById, historyOf, JOB_LABELS, locationById, reasonForCall, techInstructions } from "../../../data/db";
 import { Job, JobContact } from "../../../data/db/types";
 
+import { defaultBillingOf } from "../../shared/billing";
+import { JobProperties } from "../../shared/jobProperties";
+
 import { BillingSelection } from "./BillingIntentionModule.types";
 import { JobContactsSelection, SelectedContact } from "./JobContactsModule.types";
-import { JobProperties } from "./JobPropertiesModule.types";
 import { SelectedLocation } from "./LocationModule.types";
 import { ScheduleSelection } from "./ScheduleDetailsModule.types";
 import { ServiceDetails } from "./ServiceDetailsModule.types";
@@ -67,9 +69,6 @@ export function draftFormValues(
           clientId: client?.id,
           clientName: client?.name ?? "",
         };
-  // The same default the form applies when a location is picked: the
-  // location's own intention, then its client's, then "Bill to this location".
-  const intention = dbLocation?.defaultBillingIntention ?? client?.defaultBillingIntention ?? "location";
 
   const priority = current?.priority !== undefined ? current.priority : draft.priority;
   const scheduledFor = current?.scheduledFor !== undefined ? current.scheduledFor : draft.scheduledFor;
@@ -78,10 +77,8 @@ export function draftFormValues(
 
   return {
     location,
-    billing: {
-      intention,
-      billingClientId: intention === "differentClient" ? (dbLocation?.defaultBillingClientId ?? null) : null,
-    },
+    // The same default the form applies when a location is picked.
+    billing: defaultBillingOf(draft.locationId, client?.id),
     jobProps: {
       jobId: draft.id,
       ownJobId: draft.id,

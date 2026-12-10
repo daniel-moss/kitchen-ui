@@ -11,7 +11,6 @@ import Badge from "../../components/Badge/Badge";
 import Button from "../../components/Button/Button";
 import DisplayModule from "../../components/DisplayModule/DisplayModule";
 import EmptyState from "../../components/EmptyState/EmptyState";
-import GroupLabel from "../../components/GroupLabel/GroupLabel";
 import { Icon } from "../../components/Icon/Icon";
 import IconButton from "../../components/IconButton/IconButton";
 import ListItem from "../../components/ListItem/ListItem";
@@ -23,12 +22,10 @@ import MenuItemGroup from "../../components/Menu/MenuItemGroup";
 import DrawerHeader from "../../components/Popover/DrawerHeader";
 import PopoverHeaderContent from "../../components/Popover/PopoverHeaderContent";
 import PopoverHeaderText from "../../components/Popover/PopoverHeaderText";
-import Prompt from "../../components/Prompt/Prompt";
-import SelectList from "../../components/SelectList/SelectList";
 import HoverTooltip from "../../components/Tooltip/HoverTooltip";
 import ValueDisplay from "../../components/ValueDisplay/ValueDisplay";
 import ValueDisplayGroup from "../../components/ValueDisplay/ValueDisplayGroup";
-import { COMPANY, JOB_LABELS, PURCHASE_ORDERS, TODAY, clientContactById, jobById, jobLabelsOf, locationContactById, parentEstimateOf, recallOf } from "../../data/db";
+import { BRANCHES, COMPANY, JOB_LABELS, PURCHASE_ORDERS, TODAY, clientContactById, jobById, jobLabelsOf, locationContactById, parentEstimateOf, recallOf } from "../../data/db";
 import { Client, Location } from "../../data/db/types";
 import { AvatarEstimateStatus } from "../../components/Avatar/AvatarEstimate.types";
 import type { AvatarInvoiceStatus } from "../../components/Avatar/AvatarInvoice.types";
@@ -57,7 +54,9 @@ import { contactPanelData, reminderFields } from "../ContactPanel/contactData";
 import NewLocationForm from "../NewLocationForm/NewLocationForm";
 import { NewLocation } from "../NewLocationForm/NewLocationForm.types";
 import { fullAddress, JobLocation, locationCaption } from "./jobData";
-import JobPropertiesForm, { JobProperties, JobSource, MODULE_DATE, sourceAvatar, sourceRequiresId } from "./JobPropertiesForm";
+import JobPropertiesForm from "./JobPropertiesForm";
+import { DATE_RECEIVED_FORMAT, JobProperties, sourceRequiresId } from "../shared/jobProperties";
+import { jobSourceAvatar, jobSourceLabelById } from "../shared/jobSources";
 import { displayStatus, formatStatusTimestamp, JobState, STATUS_TS } from "./jobState";
 import SchedulingForm, { durationLabel, Scheduling, scheduledForLabel } from "./SchedulingForm";
 import AssigneesForm from "./AssigneesForm";
@@ -144,9 +143,6 @@ interface DetailsPanelProps {
   /** The Job-properties values (shell state — the edit form writes them). */
   jobProperties: JobProperties;
   onJobPropertiesChange: (next: JobProperties) => void;
-  /** The workspace's job sources (shell state — the New-source form appends). */
-  jobSources: JobSource[];
-  onCreateJobSource: (source: JobSource) => void;
   /** When the job last changed — the module's "Last modified" row. */
   lastModified: Date;
   /** Stamps "Last modified" for edits this panel owns (contacts). */
@@ -164,10 +160,6 @@ interface DetailsPanelProps {
   billing: Billing;
   onBillingChange: (next: Billing) => void;
 }
-
-/** Job IDs already in the demo workspace — typing one shows the Job-properties
- *  form's "Job with this ID already exists" error (node 23810-16779). */
-const TAKEN_JOB_IDS = ["JOB-1209", "JOB-1195", "JOB-1187", "JOB-1176", "JOB-1164"];
 
 /** The header pencil — an ordinary right-slot IconButton. Without `onClick`
  *  the module has no form yet and the button is display-only. */
@@ -415,7 +407,7 @@ const LABEL_POOL: string[] = JOB_LABELS.map((label) => label.name);
 
 // ---- the panel ---------------------------------------------------------------
 
-export default function DetailsPanel({ mobile = false, scheduling, onSchedulingChange, onReschedule, assignees, onAssigneesChange, assigneeStats, job, locked = false, isPublicView = false, companyHasLogo = true, recallTo = null, location, onLocationChange, hasLocationForms = false, locations, onAddLocation, equipmentCount, jobProperties, onJobPropertiesChange, jobSources, onCreateJobSource, lastModified, onJobChange, onContactChange, onLabelsChange, billing, onBillingChange, onOpenJob, convertedInto = [], initialContacts }: DetailsPanelProps) {
+export default function DetailsPanel({ mobile = false, scheduling, onSchedulingChange, onReschedule, assignees, onAssigneesChange, assigneeStats, job, locked = false, isPublicView = false, companyHasLogo = true, recallTo = null, location, onLocationChange, hasLocationForms = false, locations, onAddLocation, equipmentCount, jobProperties, onJobPropertiesChange, lastModified, onJobChange, onContactChange, onLabelsChange, billing, onBillingChange, onOpenJob, convertedInto = [], initialContacts }: DetailsPanelProps) {
   // ---- job contacts ----
   const [reporter, setReporter] = useState<JobContact | null>(initialContacts?.reporter ?? (initialContacts ? null : INITIAL_REPORTER));
   const [supervisor, setSupervisor] = useState<JobContact | null>(initialContacts?.supervisor ?? (initialContacts ? null : INITIAL_SUPERVISOR));
@@ -493,7 +485,7 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
   // billing client is a DIFFERENT client than the service client (Figma
   // behavior note on node 24485-40395).
   const showBillingGroup =
-    pickerRole === "reporter" && billing.intention === "differentClient" && billing.clientId != null;
+    pickerRole === "reporter" && billing.intention === "differentClient" && billing.billingClientId != null;
   // Every group's plus reads "Add contact" (Daniel, 2026-08-04) — the Figma
   // annotations name the FORM each one opens ("Add client contact" / "Add
   // location contact"), which is more than the tooltip needs to say.
@@ -576,7 +568,8 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
 
   // The Job-properties edit form (Figma 21136-58187).
   const [jobPropertiesOpen, setJobPropertiesOpen] = useState(false);
-  const receivedByUser = users.find((u) => u.id === jobProperties.receivedBy);
+  const branch = BRANCHES.find((row) => row.id === jobProperties.branchId);
+  const receivedByUser = users.find((u) => u.id === jobProperties.receivedById);
 
   // What a location change touches, in the log's order (Figma 24374-22698).
   // Billing intention is reset, not cleared — hence "Will be updated".
@@ -806,7 +799,7 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
         open={billingOpen}
         onClose={() => setBillingOpen(false)}
         initial={billing}
-        serviceClientId={location.record.clientId}
+        location={location}
         onSave={onBillingChange}
         mobile={mobile}
       />
@@ -841,14 +834,14 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
             />
             <ValueDisplay
               label="Source"
-              value={jobProperties.source}
+              value={jobSourceLabelById(jobProperties.sourceId)}
               // Integrations carry a logo; "Direct" and created sources do not.
-              slotLeft={sourceAvatar(jobSources, jobProperties.source)}
+              slotLeft={jobSourceAvatar(jobProperties.sourceId)}
             />
-            {sourceRequiresId(jobSources, jobProperties.source) && (
+            {sourceRequiresId(jobProperties.sourceId) && (
               <ValueDisplay
                 label="Source ID"
-                value={jobProperties.sourceId}
+                value={jobProperties.sourceRef}
                 slotRight={
                   <HoverTooltip text="Copy">
                     <IconButton
@@ -856,17 +849,17 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
                       variant="muted"
                       size="lg"
                       aria-label="Copy Source ID"
-                      onClick={() => void copyText(jobProperties.sourceId, "Source ID")}
+                      onClick={() => void copyText(jobProperties.sourceRef, "Source ID")}
                     />
                   </HoverTooltip>
                 }
               />
             )}
             {/* Public view: "Branch" moves to the Service company module. */}
-            {!isPublicView && <ValueDisplay label="Branch" value={jobProperties.branch} />}
+            {!isPublicView && branch != null && <ValueDisplay label="Branch" value={branch.name} />}
             <ValueDisplay
               label="Date received"
-              value={jobProperties.dateReceived != null ? MODULE_DATE.format(jobProperties.dateReceived) : undefined}
+              value={jobProperties.dateReceived != null ? DATE_RECEIVED_FORMAT.format(jobProperties.dateReceived) : undefined}
             />
             {/* Public view: no staff names and no system stamps — "Received by"
                 is dropped too, though the node still draws it (Daniel,
@@ -901,9 +894,6 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
         onClose={() => setJobPropertiesOpen(false)}
         initial={jobProperties}
         onSave={onJobPropertiesChange}
-        sources={jobSources}
-        onCreateSource={onCreateJobSource}
-        takenJobIds={TAKEN_JOB_IDS}
         mobile={mobile}
       />
     </>
@@ -1161,9 +1151,9 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
               <Avatar size="xl" shape="square" content="letters" characters={COMPANY.name.slice(0, 1)} />
             )}
             <ItemText
-              variant={jobProperties.branch !== "" ? "titleCaption" : "title"}
+              variant={branch != null ? "titleCaption" : "title"}
               title={COMPANY.name}
-              caption={jobProperties.branch !== "" ? jobProperties.branch : undefined}
+              caption={branch?.name}
             />
           </div>
           <ValueDisplayGroup>

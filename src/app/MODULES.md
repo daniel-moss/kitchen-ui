@@ -278,7 +278,7 @@ The page seeds the job's own reason too, so a paused job opens naming why.
 ## Job properties (2026-09-28)
 
 Every value in the module used to be a constant — branch "Headquarters",
-source "ServiceChannel", source ID "123456789", received 1 January 2026 by
+source "Service Channel", source ID "123456789", received 1 January 2026 by
 Amy Lowery — on all 78 jobs, contradicting the source and received date the
 row actually carried. `defaultJobProperties(job)` now reads the job:
 

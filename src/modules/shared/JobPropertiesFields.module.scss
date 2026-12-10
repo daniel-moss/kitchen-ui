@@ -1,4 +1,4 @@
-// "Job Properties" module — the field stack.
+// The shared "Job properties" fields — the field stack.
 
 .fields {
   display: flex;
@@ -6,7 +6,7 @@
   gap: var(--size-6); // 24px between fields
 }
 
-// Date received + Received by side by side on desktop (256 + 16 + 256).
+// A field pair on desktop; a field without its partner fills the row.
 .row {
   display: flex;
   gap: var(--size-4); // 16px

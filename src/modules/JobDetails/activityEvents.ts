@@ -1,8 +1,10 @@
 import { IconPack } from "../../components/Icon/Icon.types";
-import { CLIENTS as DB_CLIENTS } from "../../data/db";
+import { BRANCHES, CLIENTS as DB_CLIENTS } from "../../data/db";
 import { User, users } from "../../data/users";
-import { Billing, BILLING_INTENTION_LABELS, billingClientName } from "./BillingForm";
-import { JobProperties, MODULE_DATE } from "./JobPropertiesForm";
+import { BILLING_INTENTION_LABELS } from "../shared/BillingIntentionFields";
+import { Billing, billingClientName } from "./BillingForm";
+import { DATE_RECEIVED_FORMAT, JobProperties } from "../shared/jobProperties";
+import { jobSourceLabelById } from "../shared/jobSources";
 import { durationLabel, Scheduling, scheduledForLabel } from "./SchedulingForm";
 import { jobTypeIcon, jobTypeLabel } from "./jobWalk";
 import { PRIORITIES, ServiceValues } from "./ServiceForm";
@@ -292,12 +294,11 @@ const SERVICE_FIELDS: {
 // module, and `ValueIcon` is icon-only, so the log writes their names plainly.
 const JOB_PROPERTY_FIELDS: { key: keyof JobProperties; label: string; format?: (value: JobProperties[keyof JobProperties]) => string }[] = [
   { key: "jobId", label: "Job ID" },
-  { key: "branch", label: "Branch" },
-  { key: "source", label: "Source" },
-  { key: "sourceId", label: "Source ID" },
-  // The module's date format ("January 1, 2026"), not the field's weekday one.
-  { key: "dateReceived", label: "Date received", format: (v) => (v instanceof Date ? MODULE_DATE.format(v) : "") },
-  { key: "receivedBy", label: "Received by", format: (v) => users.find((u) => u.id === v)?.name ?? "" },
+  { key: "branchId", label: "Branch", format: (v) => BRANCHES.find((branch) => branch.id === v)?.name ?? "" },
+  { key: "sourceId", label: "Source", format: (v) => jobSourceLabelById(String(v)) },
+  { key: "sourceRef", label: "Source ID" },
+  { key: "dateReceived", label: "Date received", format: (v) => (v instanceof Date ? DATE_RECEIVED_FORMAT.format(v) : "") },
+  { key: "receivedById", label: "Received by", format: (v) => users.find((u) => u.id === v)?.name ?? "" },
 ];
 
 /** The Job-properties fields that changed, in form order. Empty when nothing changed. */
@@ -390,8 +391,8 @@ export function diffBilling(before: Billing, after: Billing): FieldChange[] {
     });
   }
 
-  const fromClient = before.intention === "differentClient" ? billingClientName(before.clientId) : "";
-  const toClient = after.intention === "differentClient" ? billingClientName(after.clientId) : "";
+  const fromClient = before.intention === "differentClient" ? billingClientName(before.billingClientId) : "";
+  const toClient = after.intention === "differentClient" ? billingClientName(after.billingClientId) : "";
   if (fromClient !== toClient) {
     // A client value carries the client avatar (Daniel, 2026-11-29).
     changes.push({ label: "Billing client", oldValue: fromClient, newValue: toClient, oldPeople: clientValue(fromClient), newPeople: clientValue(toClient) });

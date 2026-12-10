@@ -39,7 +39,7 @@ export interface SourceLogo {
 /** Keyed by the job source's id, as the database stores it. */
 export const SOURCE_LOGOS: Record<string, SourceLogo> = {
   roopairs: { name: "Roopairs", light: roopairsLight, dark: roopairsDark },
-  "service-channel": { name: "ServiceChannel", light: serviceChannelLight, dark: serviceChannelDark },
+  "service-channel": { name: "Service Channel", light: serviceChannelLight, dark: serviceChannelDark },
   corrigo: { name: "Corrigo", light: corrigo },
   // Ecotrak's tile inverts between themes — dark tile on light, light on dark.
   ecotrak: { name: "Ecotrak", light: ecotrakLight, dark: ecotrakDark },

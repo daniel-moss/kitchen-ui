@@ -20,17 +20,9 @@ export const JOB_ID = "JOB-1201";
 
 const DB_JOB = jobById(JOB_ID)!;
 
-// The tech we are signed in as in this prototype — Lorne Riddle (user 1), the
-// database job's assignee.
-export const VIEWER_ID = 1;
+// The signed-in user and the staff-list label live in the shared staff file.
+export { staffSelectLabel, VIEWER_ID } from "../shared/staff";
 
-/**
- * A person's name for a STAFF select list: the viewer is marked "(You)", so it
- * is obvious who we are (Daniel, 2026-08-05). Only for lists of OUR people —
- * client contacts are their own records (the database's), never marked.
- */
-export const staffSelectLabel = (user: { id: number; name: string }) => (user.id === VIEWER_ID ? `${user.name} (You)` : user.name);
-export const JOB_SOURCE_ID = "123456789";
 // The job this one recalls to — shown as the Service module's "Recall to" link
 // AND the "Recall to" row in the Details panel's Related module (same object).
 // JOB-1209 is the database's FINALIZED job at the same location, which is what
