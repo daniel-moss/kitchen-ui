@@ -26,14 +26,15 @@ import { slot } from "../shared/helpers";
 import InfoModule from "../shared/InfoModule";
 import LabelsModule from "../shared/LabelsModule";
 import LabelsSelectList from "../shared/LabelsSelectList";
+import useModifiers from "../shared/Modifiers/useModifiers";
 import NotesModule from "../shared/NotesModule";
 
 import EditGeneralDialog from "./forms/EditGeneralDialog";
-import EditPricingDialog from "./forms/EditPricingDialog";
+import EditBasePriceDialog from "./forms/EditBasePriceDialog";
 import GeneralModule from "./modules/GeneralModule";
-import PricingModule from "./modules/PricingModule";
+import BasePriceModule from "./modules/BasePriceModule";
 import { accountingOf, createdByOf, laborRateHistoryRows, laborRateStatusOf, missingRequiredOf } from "./laborRateData";
-import { LaborRateGeneral, LaborRatePanelProps, LaborRatePanelTab, LaborRatePricing } from "./LaborRatePanel.types";
+import { LaborRateGeneral, LaborRatePanelProps, LaborRatePanelTab, LaborRateBasePrice } from "./LaborRatePanel.types";
 
 import styles from "./LaborRatePanel.module.scss";
 
@@ -43,8 +44,9 @@ import styles from "./LaborRatePanel.module.scss";
 // "Shared Behavior" and "Shared Modules" pages). ONE module for every labor
 // rate; the record is a prop, so nothing here is specific to one rate.
 //
-// THREE TABS (2026-10-21):
-//   Details     General · Pricing · Labels · Description · Internal notes.
+// FOUR TABS (2026-10-21, "Pricing" 2026-12-18):
+//   Details     General · Labels · Description · Internal notes · Info.
+//   Pricing     "Base price" and the SHARED "Modifiers" (shared/Modifiers).
 //   Accounting  the "Accounting" module — only for QuickBooks Desktop with the
 //               "Detailed Split" setup, like the module itself.
 //   History     the Equipment panel's History module, jobs and invoices only.
@@ -91,7 +93,8 @@ export default function LaborRatePanel({
   permissions = {},
   onBack,
   onSaveGeneral,
-  onSavePricing,
+  onSaveBasePrice,
+  onSaveModifiers,
   onSaveAccounting,
   onSaveLabels,
   onSaveDescription,
@@ -111,7 +114,7 @@ export default function LaborRatePanel({
   const mobile = !useIsDesktop(breakpoint);
 
   const [editingGeneral, setEditingGeneral] = useState(false);
-  const [editingPricing, setEditingPricing] = useState(false);
+  const [editingBasePrice, setEditingBasePrice] = useState(false);
   const [editingAccounting, setEditingAccounting] = useState(false);
   const [pickingLabels, setPickingLabels] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
@@ -142,7 +145,7 @@ export default function LaborRatePanel({
     if (open) return;
     menu.close();
     setEditingGeneral(false);
-    setEditingPricing(false);
+    setEditingBasePrice(false);
     setEditingAccounting(false);
     setPickingLabels(false);
     setEditingDescription(false);
@@ -178,10 +181,28 @@ export default function LaborRatePanel({
     setRecord((prev) => ({ ...prev, ...edits }));
   };
 
-  const savePricing = async (edits: LaborRatePricing) => {
-    if ((await onSavePricing?.(edits)) === false) return false;
+  const saveBasePrice = async (edits: LaborRateBasePrice) => {
+    if ((await onSaveBasePrice?.(edits)) === false) return false;
     setRecord((prev) => ({ ...prev, ...edits }));
   };
+
+  const modifiers = useModifiers({
+    modifiers: record.modifiers ?? [],
+    onSave: async (next) => {
+      if ((await onSaveModifiers?.(next)) === false) return false;
+      setRecord((prev) => ({ ...prev, modifiers: next }));
+    },
+    canEdit: canEditModules,
+    isLoading,
+    mobile,
+    breakpoint,
+  });
+
+  // Closing the panel closes the modifier forms too.
+  useEffect(() => {
+    if (!open) modifiers.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const saveAccounting = async ({ revenueAccountId }: AccountingEdits) => {
     if (revenueAccountId == null) return false;
@@ -300,6 +321,7 @@ export default function LaborRatePanel({
             <TabItem value="details" warning={!isLoading && missing.subtype}>
               Details
             </TabItem>
+            <TabItem value="pricing">Pricing</TabItem>
             {hasQuickbooksAccounting && (
               <TabItem value="accounting" warning={!isLoading && missing.account}>
                 Accounting
@@ -312,7 +334,7 @@ export default function LaborRatePanel({
           // Inactive: "Reactivate", for a user who may reactivate.
           !isLoading && inactive && canDeactivate ? (
             <PopoverFooter stretch>
-              <Button size="lg" variant="solid" leftIcon="refresh" onClick={reactivate}>
+              <Button size="lg" variant="subtle" leftIcon="refresh" onClick={reactivate}>
                 Reactivate
               </Button>
             </PopoverFooter>
@@ -358,14 +380,6 @@ export default function LaborRatePanel({
                 isLoading={isLoading}
               />
 
-              <PricingModule
-                rate={record}
-                onEdit={() => setEditingPricing(true)}
-                canEdit={canEditModules}
-                useTaxes={useTaxes}
-                isLoading={isLoading}
-              />
-
               <LabelsModule
                 labels={labels}
                 emptyCaption="No labels"
@@ -408,6 +422,20 @@ export default function LaborRatePanel({
                 lastModifiedAt={record.lastModifiedAt}
                 isLoading={isLoading}
               />
+            </>
+          )}
+
+          {tab === "pricing" && (
+            <>
+              <BasePriceModule
+                rate={record}
+                onEdit={() => setEditingBasePrice(true)}
+                canEdit={canEditModules}
+                useTaxes={useTaxes}
+                isLoading={isLoading}
+              />
+
+              {modifiers.module}
             </>
           )}
 
@@ -479,14 +507,15 @@ export default function LaborRatePanel({
         onSave={saveGeneral}
         breakpoint={breakpoint}
       />
-      <EditPricingDialog
-        open={editingPricing}
-        onClose={() => setEditingPricing(false)}
+      <EditBasePriceDialog
+        open={editingBasePrice}
+        onClose={() => setEditingBasePrice(false)}
         rate={record}
         useTaxes={useTaxes}
-        onSave={savePricing}
+        onSave={saveBasePrice}
         breakpoint={breakpoint}
       />
+      {modifiers.overlays}
       <EditAccountingDialog
         open={editingAccounting}
         onClose={() => setEditingAccounting(false)}
@@ -563,4 +592,4 @@ export default function LaborRatePanel({
 }
 
 // Re-exported so a consumer can type its handlers without reaching inside.
-export type { LaborRateGeneral, LaborRatePanelProps, LaborRatePermissions, LaborRatePricing } from "./LaborRatePanel.types";
+export type { LaborRateGeneral, LaborRatePanelProps, LaborRatePermissions, LaborRateBasePrice } from "./LaborRatePanel.types";

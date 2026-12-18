@@ -14,6 +14,7 @@ import { ViewMenuColumnsState, ViewMenuView } from "../modules/ViewMenu/ViewMenu
 import useIsDesktop, { Breakpoint } from "../hooks/useIsDesktop";
 import { noop } from "../stories/helpers";
 
+import { canCreate } from "./shell/access";
 import { AppBottomBar, Page, useAnchoredCard, useSingleAxisScroll } from "./shell/appShell";
 import { ESTIMATE_FILTERS, EstimatesPhase } from "./estimateFilters";
 import {
@@ -191,7 +192,7 @@ const EstimatesTopBar = ({
     actions={
       <TopBarNavRightElements
         onSearch={mobile ? undefined : noop}
-        onCreate={noop}
+        onCreate={canCreate("estimates") ? noop : undefined}
         breakpoint={mobile ? "mobile" : "desktop"}
       />
     }

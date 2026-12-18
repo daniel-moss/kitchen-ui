@@ -1530,7 +1530,7 @@ const amountSuffix = (def: AnyFilterDef): string | undefined =>
  *   7 digits before it and 3 after, padded to 2 decimals on blur, "0.00"
  *   placeholder, "decimal" keyboard.
  * - PERCENT (Tax rate 15368-50064): the same, but up to 3 digits before the dot
- *   and at most 100 — "Can't be greater than 100%", checked on blur.
+ *   and at most 100 — "Must be 100% or less", checked on blur.
  * - INTEGER (count): digits only, up to 5, "tel" keyboard.
  * - DAYS: digits only, up to 3, "tel" keyboard, "days" suffix.
  */
@@ -1571,7 +1571,7 @@ function MoneyCustom({ def, value, onApply, onClose, open, breakpoint }: MoneyCu
   // - Missing Value — after Apply only; the TextField's own "Enter [Label]".
   // - Less Than From — on the To field's blur (and on Apply): "Must be greater
   //   than From". It fires when To is LESS than From, so equal ends pass.
-  // - Over 100% (percent only) — on blur: "Can't be greater than 100%".
+  // - Over 100% (percent only) — on blur: "Must be 100% or less".
   const [submitted, setSubmitted] = useState(false);
   // The focus-loss errors are SNAPSHOTS taken when the field loses focus (or
   // on Apply): typing does not change them, the next focus loss re-checks
@@ -1581,7 +1581,7 @@ function MoneyCustom({ def, value, onApply, onClose, open, breakpoint }: MoneyCu
   const overMax = (n: number | null) => def.kind === "percent" && n != null && n > MAX_FILTER_PERCENT;
   const check = (key: "from" | "to", fromValue: number | null, toValue: number | null): string | undefined => {
     const n = key === "from" ? fromValue : toValue;
-    if (overMax(n)) return "Can't be greater than 100%";
+    if (overMax(n)) return "Must be 100% or less";
     if (key === "to" && within && n != null && fromValue != null && n < fromValue) return "Must be greater than From";
     return undefined;
   };

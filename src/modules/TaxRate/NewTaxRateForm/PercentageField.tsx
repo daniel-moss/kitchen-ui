@@ -4,7 +4,7 @@ import { decimalText, isBlank, padMoneyOnBlur } from "../../Product/NewProductFo
 
 // The tax rate's own field (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "↳ Tax Rate" → Fields → Percentage 3254-80186), shared by the "Create" form
-// and the side panel's "Pricing" dialog.
+// and the side panel's "General" dialog.
 //
 //   Applies when            always.
 //   Must be filled in when  always ("Missing Value" — checked by Create or
@@ -15,7 +15,7 @@ import { decimalText, isBlank, padMoneyOnBlur } from "../../Product/NewProductFo
 //                           field loses the focus); up to 3 digits before the
 //                           dot; no minus; 0.00% IS allowed; the decimal
 //                           keyboard on a phone.
-//   ">100%"                 "Can't be greater than 100%" — checked when the
+//   ">100%"                 "Must be 100% or less" — checked when the
 //                           field loses the focus, then live.
 //
 // Production stores it as `default_price` (DECIMAL(10,3)) and refuses a tax
@@ -63,7 +63,7 @@ export default function PercentageField({ value, onChange, touched, onTouched, s
         suffix="%"
         placeholder="0.00"
         isValid={!(over || empty)}
-        errorMessage={over ? "Can't be greater than 100%" : undefined}
+        errorMessage={over ? "Must be 100% or less" : undefined}
       />
     </Input>
   );

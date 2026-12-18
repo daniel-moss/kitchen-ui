@@ -6,8 +6,8 @@ import { ChargeItem } from "../../../../data/db";
 import { money } from "../../../Product/NewProductForm/productRules";
 import { formatMarkup, priceStrategyOf, taxabilityOf } from "../otherChargeData";
 
-// The Other charge panel's "Pricing" module (the SHARED module, Figma
-// "↳ Shared Modules" → Pricing 3015-4365, frame "Other Charge"):
+// The Other charge panel's "Base price" module (the SHARED module, Figma
+// "↳ Shared Modules" → Base price 3015-4365, frame "Other Charge"):
 //
 //   Cost            "$100.00".
 //   Price strategy  Manual / Fixed markup / Percent markup.
@@ -20,7 +20,7 @@ import { formatMarkup, priceStrategyOf, taxabilityOf } from "../otherChargeData"
 // No "Type" row ("Only shown for labor rates") and no "Cost strategy" ("Only
 // shown for products"), so no "/hr" suffix either.
 
-interface PricingModuleProps {
+interface BasePriceModuleProps {
   charge: ChargeItem;
   onEdit: () => void;
   /** Hidden while the charge is inactive, or without the edit permission. */
@@ -30,13 +30,13 @@ interface PricingModuleProps {
   isLoading?: boolean;
 }
 
-export default function PricingModule({ charge, onEdit, canEdit = true, useTaxes = true, isLoading = false }: PricingModuleProps) {
+export default function BasePriceModule({ charge, onEdit, canEdit = true, useTaxes = true, isLoading = false }: BasePriceModuleProps) {
   return (
     <DisplayModule
-      title="Pricing"
+      title="Base price"
       slotRight={
         isLoading || !canEdit ? undefined : (
-          <IconButton icon="pen" variant="ghost" size="md" aria-label="Edit pricing" onClick={onEdit} />
+          <IconButton icon="pen" variant="ghost" size="md" aria-label="Edit base price" onClick={onEdit} />
         )
       }
       content={

@@ -1,4 +1,5 @@
 import { PricebookSubtype, QuickbooksAccount } from "../../../data/db/types";
+import { PricebookName } from "../../shared/pricebookNames";
 
 /** What the form hands back — one new discount (production `PriceBookItem`, type 4). */
 export interface NewDiscount {
@@ -46,7 +47,7 @@ export interface NewDiscountFormProps {
   quickbooks?: { accounts: QuickbooksAccount[] };
 
   /** The names already taken, for the duplicate Name error (the whole pricebook). */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
 
   /**
    * Create. Return `false` (or a Promise of it) to say it FAILED: the form

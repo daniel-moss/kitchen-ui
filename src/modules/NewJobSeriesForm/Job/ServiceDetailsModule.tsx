@@ -35,6 +35,7 @@ export default function ServiceDetailsModule({
   locationId,
   inheritedFrom,
   showErrors = false,
+  showReasonError = false,
   mobile,
 }: ServiceDetailsModuleProps) {
   const service = serviceOf(value.serviceId);
@@ -43,7 +44,7 @@ export default function ServiceDetailsModule({
   return (
     <FormModule title="Details">
       <div className={styles.fields}>
-        <ReasonForCallInput value={reason} onChange={onReasonChange} showErrors={showErrors} />
+        <ReasonForCallInput value={reason} onChange={onReasonChange} showErrors={showErrors || showReasonError} />
 
         {/* Picking a service pre-fills the priority from its default (the
             help text returns until the user adjusts it again). */}

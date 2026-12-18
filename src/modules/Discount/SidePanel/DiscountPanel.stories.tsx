@@ -3,17 +3,17 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../../components/Button/Button";
 import Toaster from "../../../components/Toast/Toaster";
-import { ChargeItem, DISCOUNT_ITEMS, DISCOUNT_LABELS, LABOR_ITEMS, OTHER_ITEMS, PRODUCT_ITEMS } from "../../../data/db";
+import { ChargeItem, DISCOUNT_ITEMS, DISCOUNT_LABELS } from "../../../data/db";
 import { cap, DeviceFrame, noop } from "../../../stories/helpers";
 
 import GeneralModule from "./modules/GeneralModule";
-import PricingModule from "./modules/PricingModule";
 import DiscountPanel from "./DiscountPanel";
 import { DiscountPermissions } from "./DiscountPanel.types";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The "Discount" side panel (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "↳ Discount" → Side Panel 3251-77853). One module every discount uses:
-// Details (General · Pricing · Labels · Description · Internal notes · Info),
+// Details (General · Labels · Description · Internal notes · Info),
 // Accounting and History.
 //
 // Demo discounts out of the database:
@@ -44,7 +44,7 @@ const ZERO = byId("disc-rev-adjustment");
 
 const LABEL_POOL = DISCOUNT_LABELS.map((label) => label.name);
 /** Production's names are unique across the WHOLE pricebook. */
-const TAKEN_NAMES = [...DISCOUNT_ITEMS, ...OTHER_ITEMS, ...LABOR_ITEMS, ...PRODUCT_ITEMS].map((row) => row.name);
+const TAKEN_NAMES = pricebookNames();
 
 /** A module shown on its own, at the width it has inside the panel, with a caption per variation. */
 const ModuleColumn = ({ items, render }: { items: [string, ChargeItem][]; render: (record: ChargeItem) => ReactNode }) => (
@@ -102,7 +102,6 @@ const Demo = ({
         isLoading={isLoading}
         breakpoint={breakpoint}
         onSaveGeneral={(edits) => edit(edits)}
-        onSavePricing={(edits) => edit(edits)}
         onSaveAccounting={(quickbooksAccountId) => edit({ quickbooksAccountId })}
         onSaveLabels={(labels) => edit({ labelIds: labelIdsOf(labels) })}
         onSaveDescription={(summary) => edit({ summary })}
@@ -157,24 +156,10 @@ export const General: Story = {
     <ModuleColumn
       items={[
         ["Default", ACTIVE],
+        ["$0.00 — allowed, with no sign", ZERO],
         ["Warning — the company requires a subtype", REVIEW],
       ]}
       render={(record) => <GeneralModule discount={record} onEdit={noop} missingSubtype={record === REVIEW} />}
-    />
-  ),
-};
-
-/** The "Pricing" module on its own (Shared Modules → Pricing → Discount): one row, the stored negative amount. */
-export const Pricing: Story = {
-  name: '"Pricing" Module',
-  parameters: { layout: "centered" },
-  render: () => (
-    <ModuleColumn
-      items={[
-        ["Discount", ACTIVE],
-        ["$0.00 — allowed", ZERO],
-      ]}
-      render={(record) => <PricingModule discount={record} onEdit={noop} />}
     />
   ),
 };

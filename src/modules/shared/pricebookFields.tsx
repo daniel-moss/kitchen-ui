@@ -6,6 +6,7 @@ import TextField from "../../components/Fields/TextField/TextField";
 import Input from "../../components/Input/Input";
 import SelectListItem from "../../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
+import { canClassifySubtypes } from "../../data/db";
 import { PricebookSubtype } from "../../data/db/types";
 import {
   decimalText,
@@ -17,6 +18,7 @@ import {
   padMoneyOnBlur,
 } from "../Product/NewProductForm/productRules";
 
+import { PricebookName } from "./pricebookNames";
 import { SelectPopoverList, useSelectPopover } from "./selectPopover";
 
 // The pricebook "Shared Fields" (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
@@ -37,33 +39,34 @@ import { SelectPopoverList, useSelectPopover } from "./selectPopover";
  * Name's three problems. "Enter Name" waits for Create/Save; the 50-character
  * limit and the duplicate check speak while typing ("Compares names ignoring
  * upper/lower case and trims spaces"). `ownName` is the record's current name
- * in an edit form — saving it unchanged is never a duplicate.
+ * in an edit form — saving it unchanged is never a duplicate. `duplicate` is
+ * the existing item, so the error can name ITS type, not the new item's.
  */
-export const nameIssues = (name: string, existingNames: string[], ownName?: string) => {
+export const nameIssues = (name: string, existingNames: PricebookName[], ownName?: string) => {
   const key = (value: string) => value.trim().toLowerCase();
   const missing = name.trim() === "";
   return {
     missing,
     tooLong: overLimitError(name, MAX_NAME),
     duplicate:
-      !missing && existingNames.some((taken) => key(taken) === key(name) && (ownName == null || key(taken) !== key(ownName))),
+      missing || (ownName != null && key(name) === key(ownName))
+        ? undefined
+        : existingNames.find((taken) => key(taken.name) === key(name)),
   };
 };
 
 interface NameFieldProps {
   value: string;
   onChange: (value: string) => void;
-  /** Names already taken (production checks the whole pricebook). */
-  existingNames?: string[];
+  /** Every name in the pricebook, of any type, inactive included (`pricebookNames`). */
+  existingNames?: PricebookName[];
   /** The record's own name, in an edit form. */
   ownName?: string;
-  /** The item type at the start of the duplicate error — "Labor rate". */
-  itemLabel: string;
   /** Create/Save was pressed — "Enter Name" shows. */
   showErrors: boolean;
 }
 
-export function NameField({ value, onChange, existingNames = [], ownName, itemLabel, showErrors }: NameFieldProps) {
+export function NameField({ value, onChange, existingNames = [], ownName, showErrors }: NameFieldProps) {
   const issues = nameIssues(value, existingNames, ownName);
   return (
     // 50 characters max, text keyboard, autocorrect and auto-capitalisation
@@ -74,8 +77,8 @@ export function NameField({ value, onChange, existingNames = [], ownName, itemLa
         {...NO_SUGGESTIONS}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        isValid={!((showErrors && issues.missing) || issues.tooLong != null || issues.duplicate)}
-        errorMessage={issues.tooLong ?? (issues.duplicate ? `${itemLabel} with this name already exists` : undefined)}
+        isValid={!((showErrors && issues.missing) || issues.tooLong != null || issues.duplicate != null)}
+        errorMessage={issues.tooLong ?? (issues.duplicate != null ? `${issues.duplicate.itemLabel} with this name already exists` : undefined)}
       />
     </Input>
   );
@@ -125,6 +128,21 @@ export function SubtypeField({ subtypes, required, value, onChange, showErrors, 
         <SelectField value={rules.lone.name} readOnly />
       </Input>
     );
+
+  // Without "Classify subtypes" (production `cannot_classify_subtypes`) the
+  // field still shows its value but is READ-ONLY (Figma 3342-20391; production
+  // disables it). It can be empty: an optional subtype, or a required one the
+  // item never got.
+  if (!canClassifySubtypes()) {
+    const shown = subtypes.find((row) => row.id === value);
+    return (
+      <Input label="Subtype" labelCondition={rules.required ? undefined : "optional"} helpText="You can't classify subtypes">
+        {/* A required subtype that is still empty keeps its error: the form
+            cannot be saved, as production's server refuses it. */}
+        <SelectField value={shown?.name} readOnly isValid={!(showErrors && rules.required && shown == null)} />
+      </Input>
+    );
+  }
 
   const chosen = subtypes.find((row) => row.id === value);
   return (

@@ -1,14 +1,12 @@
 import { ChargeItem } from "../../../data/db";
 import { HistoryRow } from "../../EquipmentPanel/equipmentData";
+import { PricebookName } from "../../shared/pricebookNames";
 
 /** The panel's three tabs. Accounting exists only with `hasQuickbooksAccounting`. */
 export type DiscountPanelTab = "details" | "accounting" | "history";
 
-/** What the "General" form hands back — the editable half of that module. */
-export type DiscountGeneral = Pick<ChargeItem, "name" | "subtypeId">;
-
-/** What the "Pricing" form hands back — the stored (zero or negative) amount. */
-export type DiscountPricing = Pick<ChargeItem, "price">;
+/** What the "General" form hands back. `price` is the stored (zero or negative) amount. */
+export type DiscountGeneral = Pick<ChargeItem, "name" | "subtypeId" | "price">;
 
 /**
  * Which actions the signed-in user may take. Production gates each one on its
@@ -32,10 +30,8 @@ export interface DiscountPermissions {
  * missing handler included, counts as success.
  */
 export interface DiscountPanelActions {
-  /** Save from the "General" form — the name and the subtype. */
+  /** Save from the "General" form — the name, the subtype and the discount. */
   onSaveGeneral?: (edits: DiscountGeneral) => void | boolean | Promise<void | boolean>;
-  /** Save from the "Pricing" form — the whole money module at once. */
-  onSavePricing?: (edits: DiscountPricing) => void | boolean | Promise<void | boolean>;
   /** Save from the "Accounting" form — the QuickBooks revenue account's id. */
   onSaveAccounting?: (quickbooksAccountId: string) => void | boolean | Promise<void | boolean>;
   /** Save from the Labels picker — label NAMES, in pick order. */
@@ -76,7 +72,7 @@ export interface DiscountPanelProps extends DiscountPanelActions {
    * check. The charge's own name is ignored, so re-saving it unchanged is never
    * an error.
    */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   /** The company requires a subtype (`require_subtypes`). Default false. */
   requireSubtypes?: boolean;
   /**

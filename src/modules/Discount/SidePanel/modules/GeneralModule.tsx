@@ -3,17 +3,20 @@ import IconButton from "../../../../components/IconButton/IconButton";
 import ValueDisplay from "../../../../components/ValueDisplay/ValueDisplay";
 import ValueDisplayGroup from "../../../../components/ValueDisplay/ValueDisplayGroup";
 import { ChargeItem } from "../../../../data/db";
+import { money } from "../../../Product/NewProductForm/productRules";
 import { subtypeNameOf } from "../discountData";
 
 // The Discount panel's "General" module (the SHARED module, Figma
-// "↳ Shared Modules" → General 1-7275): the two values the edit form owns.
+// "↳ Shared Modules" → General, the Discount frame 3373-40472): the values the
+// edit form owns.
 //
 //   Name      always.
 //   Subtype   "Only shown if a service company supports subtypes." Empty =
 //             ValueDisplay's own "No Subtype" placeholder.
+//   Discount  the stored negative amount, "−$150.00"; "$0.00" has no sign.
 //
 // Status, Created by, Created at and Last modified are the shared "Info"
-// module at the bottom of the tab; the money fields are "Pricing" below.
+// module at the bottom of the tab.
 
 interface GeneralModuleProps {
   discount: ChargeItem;
@@ -57,6 +60,7 @@ export default function GeneralModule({
           {hasSubtypes && (
             <ValueDisplay label="Subtype" value={subtypeNameOf(discount)} isWarning={warn} isLoading={isLoading} />
           )}
+          <ValueDisplay label="Discount" value={money(discount.price)} isLoading={isLoading} />
         </ValueDisplayGroup>
       }
     />

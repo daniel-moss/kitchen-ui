@@ -4,7 +4,7 @@ import { decimalText, isBlank, isMoneyText, padMoneyOnBlur } from "../../Product
 
 // The discount's own amount field (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "↳ Discount" → Fields → Discount 3251-79148), shared by the "Create" form
-// and the side panel's "Pricing" dialog.
+// and the side panel's "General" dialog.
 //
 //   Applies when            always.
 //   Must be filled in when  always ("Missing Value" — checked by Create or

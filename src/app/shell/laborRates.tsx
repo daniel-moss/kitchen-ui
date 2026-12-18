@@ -1,13 +1,14 @@
 import { ReactNode, createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
-import { COMPANY, LABOR_LABELS, LABOR_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../data/db";
+import { canClassifySubtypes, COMPANY, LABOR_LABELS, LABOR_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../data/db";
 import { Breakpoint } from "../../hooks/useIsDesktop";
 import LaborRatePanel from "../../modules/LaborRatePanel/LaborRatePanel";
 import NewLaborRateForm from "../../modules/NewLaborRateForm/NewLaborRateForm";
-import { useAppStore, useLaborRate } from "../store/AppStore";
+import { useAppStore, useLaborRate, usePricebookNames } from "../store/AppStore";
 import { createListPanelContext, useListPanel, usePanelState } from "./listPanel";
 import { pricebookHistoryRows } from "../../modules/shared/pricebookHistory";
 import { openHistoryRow } from "./pricebookHistory";
+import { pricebookPermissions } from "../../modules/shared/pricebookPermissions";
 
 // ONE "New labor rate" form and ONE "Labor rate" side panel for the whole app
 // — the arrangement shell/taxRates.tsx set up, for the same reason: both are
@@ -54,7 +55,8 @@ const onQuickbooksDetailed = () =>
 const labelIdsOf = (names: string[]) => LABOR_LABELS.filter((label) => names.includes(label.name)).map((label) => label.id);
 
 export function LaborRatesProvider({ breakpoint = "auto", children }: { breakpoint?: Breakpoint; children: ReactNode }) {
-  const { laborRates, updateLaborRate, createLaborRate, deleteLaborRate, historySources } = useAppStore();
+  const { updateLaborRate, createLaborRate, deleteLaborRate, historySources } = useAppStore();
+  const takenNames = usePricebookNames();
 
   const [formOpen, setFormOpen] = useState(false);
   const { panelId, fromList, open: openPanel, close: closePanel, listPanel } = usePanelState();
@@ -87,13 +89,12 @@ export function LaborRatesProvider({ breakpoint = "auto", children }: { breakpoi
           onClose={closeForm}
           subtypes={LABOR_SUBTYPES}
           requireSubtypes={COMPANY.requireSubtypes}
+          cannotClassifySubtypes={!canClassifySubtypes()}
           useTaxes={COMPANY.useTaxes}
           defaultTaxable={COMPANY.pricebookDefaultTaxableLabor}
           quickbooks={onQuickbooksDetailed() ?{ accounts: QUICKBOOKS_ACCOUNTS } : undefined}
-          // The duplicate-name check. Production's uniqueness spans every
-          // pricebook item of the company; the app only has these rates, so
-          // that is what it can offer.
-          existingNames={laborRates.map((row) => row.name)}
+          // The duplicate-name check spans the whole pricebook, like production's.
+          existingNames={takenNames}
           onCreated={(input) => {
             // Remembered for "Preview" below: the form hands its own value to
             // that callback, but only the store knows the id it was given.
@@ -118,6 +119,7 @@ export function LaborRatesProvider({ breakpoint = "auto", children }: { breakpoi
 
         {rate != null && (
           <LaborRatePanel
+            permissions={pricebookPermissions()}
             open={panelId != null}
             onClose={closePanel}
             // Opened from its list: non-modal, the list stays usable.
@@ -126,12 +128,13 @@ export function LaborRatesProvider({ breakpoint = "auto", children }: { breakpoi
             onOpenHistory={openHistoryRow}
             rate={rate}
             labelPool={LABEL_POOL}
-            existingNames={laborRates.map((row) => row.name)}
+            existingNames={takenNames}
             requireSubtypes={COMPANY.requireSubtypes}
             useTaxes={COMPANY.useTaxes}
             hasQuickbooksAccounting={onQuickbooksDetailed()}
             onSaveGeneral={(edits) => updateLaborRate(rate.id, edits)}
-            onSavePricing={(edits) => updateLaborRate(rate.id, edits)}
+            onSaveModifiers={(modifiers) => updateLaborRate(rate.id, { modifiers })}
+            onSaveBasePrice={(edits) => updateLaborRate(rate.id, edits)}
             onSaveAccounting={(quickbooksAccountId) => updateLaborRate(rate.id, { quickbooksAccountId })}
             onSaveLabels={(labels) => updateLaborRate(rate.id, { labelIds: labelIdsOf(labels) })}
             onSaveDescription={(description) => updateLaborRate(rate.id, { description })}

@@ -1,6 +1,7 @@
 import { DimensionUnit, InventoryLocation, PricebookSubtype, QuickbooksAccount, WeightUnit } from "../../../data/db/types";
 
 import { CostStrategy, PriceStrategy } from "./productRules";
+import { PricebookName } from "../../shared/pricebookNames";
 
 /** One vendor's cost for the product — production `VendorPartCost`. */
 export interface NewProductVendorCost {
@@ -153,10 +154,10 @@ export interface NewProductFormProps {
   quickbooks?: NewProductQuickbooks;
 
   /**
-   * The names already taken, for the second Name error ("Product with this
-   * name already exists"). Production checks case-insensitively.
+   * Every name in the pricebook, any type, inactive included (`pricebookNames`).
+   * The error names the EXISTING item's type.
    */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
 
   /**
    * Create. Return `false` (or a Promise of it) to say it FAILED: the form

@@ -6,6 +6,7 @@ import Toaster from "../../components/Toast/Toaster";
 import { COMPANY, LABOR_ITEMS, LABOR_SUBTYPES, LaborItem, QUICKBOOKS_ACCOUNTS } from "../../data/db";
 import { DeviceFrame } from "../../stories/helpers";
 import NewLaborRateForm from "../NewLaborRateForm/NewLaborRateForm";
+import { pricebookNames } from "../shared/pricebookNames";
 import { useOpenCreatedPanel } from "../NewLaborRateForm/useOpenCreatedPanel";
 
 import LaborRateSelectList from "./LaborRateSelectList";
@@ -39,7 +40,7 @@ const Demo = ({
   const [picked, setPicked] = useState<LaborItem | null>(null);
   const [list, setList] = useState<LaborItem[]>(rates);
   const [formOpen, setFormOpen] = useState(false);
-  const names = list.map((rate) => rate.name);
+  const names = pricebookNames({ laborRates: list });
   const created = useOpenCreatedPanel({
     breakpoint,
     existingNames: names,

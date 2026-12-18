@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import AlertBanner from "../../../components/AlertBanner/AlertBanner";
 import Button from "../../../components/Button/Button";
 import Dialog from "../../../components/Dialog/Dialog";
 import PopoverFooter from "../../../components/Popover/PopoverFooter";
@@ -51,6 +52,8 @@ export default function NewTaxRateForm({
   const [rateTouched, setRateTouched] = useState(false);
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  // The QuickBooks sync notice; dismissing it lasts until the form reopens.
+  const [bannerOpen, setBannerOpen] = useState(true);
   const [submitAttempt, setSubmitAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -63,6 +66,7 @@ export default function NewTaxRateForm({
     setRateTouched(false);
     setVendorId(null);
     setShowErrors(false);
+    setBannerOpen(true);
     setSubmitAttempt(0);
     setSubmitting(false);
   }, [open]);
@@ -140,7 +144,15 @@ export default function NewTaxRateForm({
       }
     >
       <div ref={bodyRef} className={styles.fields}>
-        <NameField value={name} onChange={setName} existingNames={existingNames} itemLabel="Tax rate" showErrors={showErrors} />
+        {/* "Only shown when a service company uses QuickBooks Desktop with any
+            line-item setup." */}
+        {hasAccounting && bannerOpen && (
+          <AlertBanner type="card" status="info" orientation="vertical" onDismiss={() => setBannerOpen(false)}>
+            The tax rate won't be available for use during invoice or estimate creation until it's been synced with
+            QuickBooks Desktop
+          </AlertBanner>
+        )}
+        <NameField value={name} onChange={setName} existingNames={existingNames} showErrors={showErrors} />
 
         <PercentageField
           value={rate}

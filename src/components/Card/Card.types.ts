@@ -20,7 +20,7 @@ export interface CardBanner {
 export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, "onClick"> {
   /** Body content. Any element; the card is a pure container. */
   children?: ReactNode;
-  /** Click handler for the card body. The card is always interactive. */
+  /** Click handler for the card body. Without it the card has no hover, press or focus state. */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
 
   /** Colors the ring and the banner. Defaults to "info" when a ring/banner shows. */

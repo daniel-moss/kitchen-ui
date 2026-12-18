@@ -1,11 +1,12 @@
-import { ReactNode, createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { ReactNode, createContext, useCallback, useContext, useRef, useState } from "react";
 
-import { COMPANY, LABOR_ITEMS, QUICKBOOKS_VENDORS, TAX_RATE_LABELS } from "../../data/db";
+import { COMPANY, QUICKBOOKS_VENDORS, TAX_RATE_LABELS } from "../../data/db";
 import { Breakpoint } from "../../hooks/useIsDesktop";
 import NewTaxRateForm from "../../modules/TaxRate/NewTaxRateForm/NewTaxRateForm";
 import TaxRatePanel from "../../modules/TaxRate/SidePanel/TaxRatePanel";
-import { useAppStore, useTaxRate } from "../store/AppStore";
+import { useAppStore, usePricebookNames, useTaxRate } from "../store/AppStore";
 import { createListPanelContext, useListPanel, usePanelState } from "./listPanel";
+import { pricebookPermissions } from "../../modules/shared/pricebookPermissions";
 
 // ONE "New tax rate" form and ONE "Tax rate" side panel for the whole app —
 // the same arrangement the "New job" form uses (shell/newJob.tsx), and for the
@@ -50,12 +51,9 @@ const onQuickbooks = () => COMPANY.accountingIntegration === "quickbooksDesktop"
 const labelIdsOf = (names: string[]) => TAX_RATE_LABELS.filter((label) => names.includes(label.name)).map((label) => label.id);
 
 export function TaxRatesProvider({ breakpoint = "auto", children }: { breakpoint?: Breakpoint; children: ReactNode }) {
-  const { taxRates, updateTaxRate, createTaxRate, deleteTaxRate, discounts, otherCharges, products } = useAppStore();
+  const { updateTaxRate, createTaxRate, deleteTaxRate } = useAppStore();
   // Production's name uniqueness spans the whole pricebook.
-  const takenNames = useMemo(
-    () => [...taxRates, ...discounts, ...otherCharges, ...products, ...LABOR_ITEMS].map((row) => row.name),
-    [taxRates, discounts, otherCharges, products],
-  );
+  const takenNames = usePricebookNames();
 
   const [formOpen, setFormOpen] = useState(false);
   const { panelId, fromList, open: openPanel, close: closePanel, listPanel } = usePanelState();
@@ -95,6 +93,7 @@ export function TaxRatesProvider({ breakpoint = "auto", children }: { breakpoint
 
         {rate != null && (
           <TaxRatePanel
+            permissions={pricebookPermissions()}
             open={panelId != null}
             onClose={closePanel}
             // Opened from its list: non-modal, the list stays usable.
@@ -104,7 +103,6 @@ export function TaxRatesProvider({ breakpoint = "auto", children }: { breakpoint
             existingNames={takenNames}
             hasQuickbooksAccounting={onQuickbooks()}
             onSaveGeneral={(edits) => updateTaxRate(rate.id, edits)}
-            onSavePricing={(edits) => updateTaxRate(rate.id, edits)}
             onSaveAccounting={(quickbooksVendorId) => updateTaxRate(rate.id, { quickbooksVendorId })}
             onSaveLabels={(labels) => updateTaxRate(rate.id, { labelIds: labelIdsOf(labels) })}
             onSaveDescription={(summary) => updateTaxRate(rate.id, { summary })}

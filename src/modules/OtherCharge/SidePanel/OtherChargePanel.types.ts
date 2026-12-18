@@ -1,18 +1,19 @@
-import { ChargeItem } from "../../../data/db";
+import { ChargeItem, PricebookModifier } from "../../../data/db";
 import { HistoryRow } from "../../EquipmentPanel/equipmentData";
+import { PricebookName } from "../../shared/pricebookNames";
 
-/** The panel's three tabs. Accounting exists only with `hasQuickbooksAccounting`. */
-export type OtherChargePanelTab = "details" | "accounting" | "history";
+/** The panel's four tabs. Accounting exists only with `hasQuickbooksAccounting`. */
+export type OtherChargePanelTab = "details" | "pricing" | "accounting" | "history";
 
 /** What the "General" form hands back — the editable half of that module. */
 export type OtherChargeGeneral = Pick<ChargeItem, "name" | "subtypeId">;
 
 /**
- * What the "Pricing" form hands back. The whole module travels together: a
+ * What the "Base price" form hands back. The whole module travels together: a
  * price strategy decides whether the price was typed or derived from the
  * cost, so saving one without the others could leave them disagreeing.
  */
-export type OtherChargePricing = Pick<ChargeItem, "cost" | "price" | "taxable" | "priceStrategy" | "fixedMarkup" | "percentMarkup">;
+export type OtherChargeBasePrice = Pick<ChargeItem, "cost" | "price" | "taxable" | "priceStrategy" | "fixedMarkup" | "percentMarkup">;
 
 /**
  * Which actions the signed-in user may take. Production gates each one on its
@@ -38,8 +39,10 @@ export interface OtherChargePermissions {
 export interface OtherChargePanelActions {
   /** Save from the "General" form — the name and the subtype. */
   onSaveGeneral?: (edits: OtherChargeGeneral) => void | boolean | Promise<void | boolean>;
-  /** Save from the "Pricing" form — the whole money module at once. */
-  onSavePricing?: (edits: OtherChargePricing) => void | boolean | Promise<void | boolean>;
+  /** Save from the "Base price" form — the whole money module at once. */
+  onSaveBasePrice?: (edits: OtherChargeBasePrice) => void | boolean | Promise<void | boolean>;
+  /** Any change of the "Modifiers" module — the item's WHOLE list after it. */
+  onSaveModifiers?: (modifiers: PricebookModifier[]) => void | boolean | Promise<void | boolean>;
   /** Save from the "Accounting" form — the QuickBooks revenue account's id. */
   onSaveAccounting?: (quickbooksAccountId: string) => void | boolean | Promise<void | boolean>;
   /** Save from the Labels picker — label NAMES, in pick order. */
@@ -80,7 +83,7 @@ export interface OtherChargePanelProps extends OtherChargePanelActions {
    * check. The charge's own name is ignored, so re-saving it unchanged is never
    * an error.
    */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   /** The company requires a subtype (`require_subtypes`). Default false. */
   requireSubtypes?: boolean;
   /** The company uses taxes. False drops the Taxability row and field. Default true. */

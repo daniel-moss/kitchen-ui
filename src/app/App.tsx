@@ -9,6 +9,7 @@ import { listOfRoute, Route } from "./routing/routes";
 import { useRoute } from "./routing/useRoute";
 
 import { Page, Sidebar } from "./shell/appShell";
+import { canOpenPage, canViewRecords, NoAccessPage } from "./shell/access";
 import { LaborRatesProvider } from "./shell/laborRates";
 import { DiscountsProvider } from "./shell/discounts";
 import { OtherChargesProvider } from "./shell/otherCharges";
@@ -59,6 +60,21 @@ import styles from "./App.module.scss";
 //
 // WHERE the app is lives in the URL hash, not here (see routing/routes.ts).
 // This component only turns a route into a page.
+/** The titles the "No access" page keeps, for the pages permissions can close. */
+const PAGE_TITLES: Partial<Record<Page, string>> = {
+  jobs: "Jobs",
+  series: "Series",
+  estimates: "Estimates",
+  invoices: "Invoices",
+  creditNotes: "Credit notes",
+  labor: "Labor rates",
+  products: "Products",
+  other: "Other charges",
+  discounts: "Discounts",
+  taxRates: "Tax rates",
+  vendors: "Vendors",
+};
+
 export interface AppProps {
   /** Desktop / mobile shell. "auto" (default) follows the viewport. */
   breakpoint?: Breakpoint;
@@ -117,19 +133,26 @@ const App = ({ breakpoint = "auto", initialPage = "jobs" }: AppProps) => {
   // An object route renders its DETAILS page. Only jobs have one so far; every
   // other object route still falls through to its list, which is why a link
   // like #/vendors/bayview opens the Vendors list rather than nothing.
+  // Permissions (2026-12-15): a record opens with its View = Full, a list
+  // page with its List = Full. A link or the start page that lands where the
+  // user may not go shows "No access" instead.
+  const canViewJobs = canViewRecords("jobs");
+  const openJob = (jobId: string) => navigateToObject({ kind: "object", object: "job", id: jobId });
+
   const objectArea =
     route.kind === "object" && route.object === "job" ? (
-      <JobDetailsPage
-        id={route.id}
-        breakpoint={breakpoint}
-        onNavigate={navigate}
-        onOpenJob={(jobId) => navigateToObject({ kind: "object", object: "job", id: jobId })}
-      />
+      canViewJobs ? (
+        <JobDetailsPage id={route.id} breakpoint={breakpoint} onNavigate={navigate} onOpenJob={openJob} />
+      ) : (
+        <NoAccessPage title="Job" page="jobs" mobile={!isDesktop} onNavigate={navigate} />
+      )
     ) : null;
 
   const workArea =
     objectArea ??
-    (resolved === "menu" ? (
+    (!canOpenPage(resolved) ? (
+      <NoAccessPage title={PAGE_TITLES[resolved] ?? ""} page={resolved} mobile={!isDesktop} onNavigate={navigate} />
+    ) : resolved === "menu" ? (
       <MenuPage page={listPage} onNavigate={navigate} />
     ) : resolved === "estimates" ? (
       <EstimatesPage breakpoint={breakpoint} onNavigate={navigate} />
@@ -170,7 +193,11 @@ const App = ({ breakpoint = "auto", initialPage = "jobs" }: AppProps) => {
         onNavigate={navigate}
         // The view rides along on the job's url, so Back knows where to
         // return even if the page is reloaded in between.
-        onOpenJob={(jobId) => navigateToObject({ kind: "object", object: "job", id: jobId }, { view: viewId })}
+        onOpenJob={
+          canViewJobs
+            ? (jobId) => navigateToObject({ kind: "object", object: "job", id: jobId }, { view: viewId })
+            : undefined
+        }
         viewState={jobsView}
         onViewStateChange={setJobsView}
       />

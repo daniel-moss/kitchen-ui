@@ -8,6 +8,7 @@ import { DeviceFrame } from "../../../stories/helpers";
 import NewTaxRateForm from "../NewTaxRateForm/NewTaxRateForm";
 
 import TaxRateSelectList from "./TaxRateSelectList";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The "Tax rates" SelectList (Figma file XBFKW2ThcuVxPbQQHw1XY2, page
 // "↳ Tax Rates" 12996-6395) — the list a tax rate is picked from. The rows are
@@ -53,7 +54,7 @@ const Demo = ({
         open={adding}
         onClose={() => setAdding(false)}
         quickbooks={{ vendors: QUICKBOOKS_VENDORS }}
-        existingNames={TAX_RATE_ITEMS.map((row) => row.name)}
+        existingNames={pricebookNames()}
         breakpoint={breakpoint}
       />
       <Toaster breakpoint={breakpoint} />

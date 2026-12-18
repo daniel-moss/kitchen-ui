@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 
-import { COMPANY, CompanySettings } from "../../data/db";
+import { COMPANY, CompanySettings, PermissionAction, PermissionFlags, PermissionLevel, ViewerPermissions } from "../../data/db";
 
 // The SERVICE COMPANY'S SETTINGS, editable at run time (Daniel, 2026-11-12):
 // a company has many settings with no UI of their own, and the "Demo
@@ -77,17 +77,52 @@ function readSaved(): CompanySettings {
       localStorage.setItem(seededKey, "1");
     }
     merged.checkInAfter = { ...COMPANY_DEFAULTS.checkInAfter, ...saved.checkInAfter };
-    merged.viewerPermissions = { ...COMPANY_DEFAULTS.viewerPermissions, ...saved.viewerPermissions };
+    merged.viewerPermissions = mergePermissions(COMPANY_DEFAULTS.viewerPermissions, saved.viewerPermissions);
     merged.memberPermissions = Object.fromEntries(
       Object.entries(COMPANY_DEFAULTS.memberPermissions).map(([id, permissions]) => [
         id,
-        { ...permissions, ...saved.memberPermissions?.[id] },
+        mergePermissions(permissions, saved.memberPermissions?.[id]),
       ]),
+    );
+    merged.viewerFlags = mergeFlags(COMPANY_DEFAULTS.viewerFlags, saved.viewerFlags);
+    merged.memberFlags = Object.fromEntries(
+      Object.entries(COMPANY_DEFAULTS.memberFlags).map(([id, flags]) => [id, mergeFlags(flags, saved.memberFlags?.[id])]),
     );
     return structuredClone(merged) as unknown as CompanySettings;
   } catch {
     return structuredClone(COMPANY_DEFAULTS);
   }
+}
+
+/**
+ * Saved permission levels over the defaults, object by object. Only valid
+ * levels are taken: anything else — such as the yes/no switches saved before
+ * 2026-12-14 — falls back to the default.
+ */
+function mergePermissions(defaults: ViewerPermissions, saved: unknown): ViewerPermissions {
+  const levels = ["none", "restricted", "full"];
+  const out = structuredClone(defaults);
+  if (saved == null || typeof saved !== "object") return out;
+  for (const object of Object.keys(out) as (keyof ViewerPermissions)[]) {
+    const savedObject = (saved as Record<string, unknown>)[object];
+    if (savedObject == null || typeof savedObject !== "object") continue;
+    for (const action of Object.keys(out[object]) as PermissionAction[]) {
+      const level = (savedObject as Record<string, unknown>)[action];
+      if (typeof level === "string" && levels.includes(level)) out[object][action] = level as PermissionLevel;
+    }
+  }
+  return out;
+}
+
+/** Saved yes/no flags over the defaults; anything not a boolean falls back. */
+function mergeFlags(defaults: PermissionFlags, saved: unknown): PermissionFlags {
+  const out = { ...defaults };
+  if (saved == null || typeof saved !== "object") return out;
+  for (const key of Object.keys(out) as (keyof PermissionFlags)[]) {
+    const value = (saved as Record<string, unknown>)[key];
+    if (typeof value === "boolean") out[key] = value;
+  }
+  return out;
 }
 
 /** The optional settings — absent from the defaults when the database leaves them unset. */

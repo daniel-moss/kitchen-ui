@@ -1,4 +1,5 @@
 import { QuickbooksVendor } from "../../../data/db/types";
+import { PricebookName } from "../../shared/pricebookNames";
 
 /** What the form hands back — one new tax rate (production `PriceBookItem`, type 5). */
 export interface NewTaxRate {
@@ -30,7 +31,7 @@ export interface NewTaxRateFormProps {
   quickbooks?: { vendors: QuickbooksVendor[] };
 
   /** The names already taken, for the duplicate Name error (the whole pricebook). */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
 
   /**
    * Create. Return `false` (or a Promise of it) to say it FAILED: the form

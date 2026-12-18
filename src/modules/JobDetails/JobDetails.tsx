@@ -2,6 +2,7 @@ import { MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, u
 
 import clsx from "clsx";
 
+import { useNewRecall } from "../../app/shell/newJob";
 import { formatNameList } from "../../components/ActivityLog/fieldList";
 import { joinWithSeparator } from "../../utils/textSeparator";
 import Avatar from "../../components/Avatar/Avatar";
@@ -64,7 +65,7 @@ import { JobContact } from "./contacts";
 import { Billing } from "./BillingForm";
 import DetailsPanel from "./DetailsPanel";
 import { JobLocation, LOCATIONS } from "./jobData";
-import { chargesOf, chargesTotal, COMPANY, ESTIMATES, INVOICES, inventoryProductsOf, jobById, JOBS, parentEstimateOf, recallOf, SERVICES, subStatusesAsked, subStatusesFor, TODAY } from "../../data/db";
+import { chargesOf, chargesTotal, COMPANY, hasPermission, ESTIMATES, INVOICES, inventoryProductsOf, jobById, JOBS, parentEstimateOf, recallOf, SERVICES, subStatusesAsked, subStatusesFor, TODAY } from "../../data/db";
 import type { ConvertedObject } from "./DetailsPanel";
 import type { LaborItem } from "../../data/db/types";
 import { useCurrentJobId, CurrentJobIdProvider } from "./currentJob";
@@ -448,7 +449,9 @@ const DoneButtons = ({
   mobile: boolean;
 }) => {
   const grow = mobile ? styles.grow : undefined;
-  const showRecall = canCreateRecall && COMPANY.viewerPermissions.createJobs;
+  // Jobs Create ≥ Restricted (Daniel, 2026-12-15): the New job form opens
+  // either way; below Full it can only save the recall as a draft.
+  const showRecall = canCreateRecall && hasPermission("jobs", "create");
   return (
     <>
       <Button size="lg" variant="ghost" leftIcon="paper-plane" className={grow} onClick={actions.onResendSummary}>
@@ -550,21 +553,20 @@ interface BillingButtons {
  * Reads `COMPANY` when called — the Demo settings change it at run time.
  */
 const billingButtons = (pairs: "invoice" | "estimate" | "both", draft: DraftChild | null): BillingButtons => {
-  const can = COMPANY.viewerPermissions;
   if (draft != null) {
     const canResume =
       draft.kind === "invoice"
-        ? COMPANY.featureInvoicesEnabled && can.editInvoices
-        : COMPANY.featureEstimatesEnabled && can.editEstimates;
+        ? COMPANY.featureInvoicesEnabled && hasPermission("invoices", "edit")
+        : COMPANY.featureEstimatesEnabled && hasPermission("estimates", "edit");
     return { createInvoice: false, markInvoiced: false, createEstimate: false, markEstimated: false, resumeDraft: canResume ? draft.kind : null };
   }
   const invoices = pairs !== "estimate";
   const estimates = pairs !== "invoice";
   return {
-    createInvoice: invoices && COMPANY.featureInvoicesEnabled && can.createInvoices,
-    markInvoiced: invoices && can.editJobsFull,
-    createEstimate: estimates && COMPANY.featureEstimatesEnabled && can.createEstimates,
-    markEstimated: estimates && can.editJobsFull,
+    createInvoice: invoices && COMPANY.featureInvoicesEnabled && hasPermission("invoices", "create"),
+    markInvoiced: invoices && hasPermission("jobs", "edit", "full"),
+    createEstimate: estimates && COMPANY.featureEstimatesEnabled && hasPermission("estimates", "create"),
+    markEstimated: estimates && hasPermission("jobs", "edit", "full"),
     resumeDraft: null,
   };
 };
@@ -738,16 +740,20 @@ const ActionButtons = ({
   if (status === "draft") {
     // A draft is not a job yet: it can only be finished in the "New job" form
     // or thrown away (Figma 30866-57849, 2026-12-03). Same pair on both
-    // breakpoints. Delete needs the EDIT-jobs permission and Resume the
-    // CREATE-jobs one — the viewer is an admin, so both always show here.
+    // breakpoints. Delete needs Jobs Delete ≥ Restricted (production deletes
+    // only drafts, with that level) and Resume Jobs Create ≥ Restricted.
     return (
       <>
-        <Button size="lg" variant="danger" leftIcon="trash-can" className={grow} onClick={actions.onDeleteJobDraft}>
-          Delete draft
-        </Button>
-        <Button size="lg" variant="solid" leftIcon="pen" className={grow} onClick={actions.onResumeJobDraft}>
-          Resume draft
-        </Button>
+        {hasPermission("jobs", "delete") && (
+          <Button size="lg" variant="danger" leftIcon="trash-can" className={grow} onClick={actions.onDeleteJobDraft}>
+            Delete draft
+          </Button>
+        )}
+        {hasPermission("jobs", "create") && (
+          <Button size="lg" variant="solid" leftIcon="pen" className={grow} onClick={actions.onResumeJobDraft}>
+            Resume draft
+          </Button>
+        )}
       </>
     );
   }
@@ -916,7 +922,7 @@ const jobActionMenuItems = ({
           </MenuItemGroup>
         )}
         <MenuItemGroup>
-          {canCreateRecall && COMPANY.viewerPermissions.createJobs && (
+          {canCreateRecall && hasPermission("jobs", "create") && (
             <MenuItem label="Create recall" slotLeft={slot("clock-rotate-left")} onClick={actions.onCreateRecall} />
           )}
           {sendSummary}
@@ -927,11 +933,14 @@ const jobActionMenuItems = ({
   }
   if (status === "unscheduled") {
     // No "Schedule" item — Schedule is the bar's button (Figma 24049-13712).
+    // Cancel needs Jobs Delete ≥ Restricted (production's job `cancel` action).
     return (
       <>
-        <MenuItemGroup>
-          <MenuItem label="Cancel" slotLeft={slot("ban")} danger onClick={actions.onCancel} />
-        </MenuItemGroup>
+        {hasPermission("jobs", "delete") && (
+          <MenuItemGroup>
+            <MenuItem label="Cancel" slotLeft={slot("ban")} danger onClick={actions.onCancel} />
+          </MenuItemGroup>
+        )}
         {pdfGroup}
       </>
     );
@@ -996,7 +1005,9 @@ const jobActionMenuItems = ({
     <>
       <MenuItemGroup>
         <MenuItem label="Unschedule" slotLeft={slot("calendar-xmark")} onClick={actions.onUnschedule} />
-        <MenuItem label="Cancel" slotLeft={slot("ban")} danger onClick={actions.onCancel} />
+        {hasPermission("jobs", "delete") && (
+          <MenuItem label="Cancel" slotLeft={slot("ban")} danger onClick={actions.onCancel} />
+        )}
       </MenuItemGroup>
       {pdfGroup}
     </>
@@ -1689,6 +1700,7 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
   // 27348-25494). Seeded from the db; "Create recall" makes one, so it hides
   // right after.
   const [hasRecall, setHasRecall] = useState(() => recallOf(record.id) != null);
+  const openRecallForm = useNewRecall();
   // A DRAFT invoice or estimate made from the job: a completed job then shows
   // only "Resume draft …" (Figma 24567-138760). Seeded from the db; "Create
   // invoice" / "Create estimate" stand for saving one as a draft with a new
@@ -2987,6 +2999,12 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
     },
     onCreateRecall: () => {
       closeActionMenus();
+      // In the app: the "New job" form, as a recall of this job. Outside it
+      // (module stories): the old simulation — logged and marked at once.
+      if (openRecallForm != null) {
+        openRecallForm(record.id);
+        return;
+      }
       logCreatedFrom("recall");
       setHasRecall(true);
     },

@@ -14,6 +14,7 @@ import { ViewMenuColumnsState, ViewMenuView } from "../modules/ViewMenu/ViewMenu
 import useIsDesktop, { Breakpoint } from "../hooks/useIsDesktop";
 import { noop } from "../stories/helpers";
 
+import { canCreate } from "./shell/access";
 import { AppBottomBar, Page, useAnchoredCard, useSingleAxisScroll } from "./shell/appShell";
 import { INVOICE_FILTERS, InvoicesPhase } from "./invoiceFilters";
 import {
@@ -182,7 +183,7 @@ const InvoicesTopBar = ({
     actions={
       <TopBarNavRightElements
         onSearch={mobile ? undefined : noop}
-        onCreate={noop}
+        onCreate={canCreate("invoices") ? noop : undefined}
         breakpoint={mobile ? "mobile" : "desktop"}
       />
     }

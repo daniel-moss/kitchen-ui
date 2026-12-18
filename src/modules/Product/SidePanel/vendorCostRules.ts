@@ -2,7 +2,7 @@ import { ProductItem, VENDOR_PART_COSTS } from "../../../data/db";
 import { NewProductVendorCost } from "../NewProductForm/NewProductForm.types";
 import { computePrice, money, resolveCost } from "../NewProductForm/productRules";
 
-import { ProductPricing } from "./ProductPanel.types";
+import { ProductBasePrice } from "./ProductPanel.types";
 
 // The rules of the product panel's "Vendor costs" tab (Figma 3200-51187),
 // kept apart from the UI so the tab, the panel and the app store agree.
@@ -47,13 +47,13 @@ export const manualCostOf = (product: ProductItem) =>
   product.manualCost ?? ((product.costStrategy ?? "manual") === "manual" ? product.cost : 0);
 
 /**
- * The Pricing module after the vendor costs changed: under a vendor strategy
+ * The Base price module after the vendor costs changed: under a vendor strategy
  * the cost is re-derived (and a markup price with it); with no vendor costs
  * left the strategy falls back to Manual with the last manual cost. Under
  * Manual nothing moves.
  */
-export function pricingAfter(product: ProductItem, costs: NewProductVendorCost[]): ProductPricing {
-  const pricing: ProductPricing = {
+export function pricingAfter(product: ProductItem, costs: NewProductVendorCost[]): ProductBasePrice {
+  const pricing: ProductBasePrice = {
     costStrategy: product.costStrategy ?? "manual",
     cost: product.cost,
     priceStrategy: product.priceStrategy,
@@ -79,7 +79,7 @@ export function pricingAfter(product: ProductItem, costs: NewProductVendorCost[]
 }
 
 /**
- * Everything a "Delete [vendor] cost?" Prompt needs: the list and the Pricing
+ * Everything a "Delete [vendor] cost?" Prompt needs: the list and the Base price
  * module after the delete, and the body — one of the three designed Prompts
  * (the Delete menu item's annotation; rule 3 wins over 1 and 2):
  *

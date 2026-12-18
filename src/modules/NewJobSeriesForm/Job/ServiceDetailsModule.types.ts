@@ -29,6 +29,8 @@ export interface ServiceDetailsModuleProps {
   inheritedFrom?: InheritedFrom;
   /** Show the missing-value errors. Default false — flipped by step validation. */
   showErrors?: boolean;
+  /** Shows only "Reason for call"'s missing-value error — what a draft needs. */
+  showReasonError?: boolean;
   /** Mobile presentation (drawer lists). */
   mobile: boolean;
 }

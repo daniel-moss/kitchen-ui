@@ -1,13 +1,14 @@
 import { ReactNode, createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
-import { COMPANY, LABOR_ITEMS, OTHER_LABELS, OTHER_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../data/db";
+import { canClassifySubtypes, COMPANY, OTHER_LABELS, OTHER_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../data/db";
 import { Breakpoint } from "../../hooks/useIsDesktop";
 import NewOtherChargeForm from "../../modules/OtherCharge/NewOtherChargeForm/NewOtherChargeForm";
 import OtherChargePanel from "../../modules/OtherCharge/SidePanel/OtherChargePanel";
 import { pricebookHistoryRows } from "../../modules/shared/pricebookHistory";
-import { useAppStore, useOtherCharge } from "../store/AppStore";
+import { useAppStore, useOtherCharge, usePricebookNames } from "../store/AppStore";
 import { createListPanelContext, useListPanel, usePanelState } from "./listPanel";
 import { openHistoryRow } from "./pricebookHistory";
+import { pricebookPermissions } from "../../modules/shared/pricebookPermissions";
 
 // ONE "New other charge" form and ONE "Other charge" side panel for the whole
 // app (2026-11-23) — the arrangement shell/products.tsx and shell/laborRates.tsx
@@ -48,7 +49,7 @@ export function OtherChargesProvider({ breakpoint = "auto", children }: { breakp
   const [formOpen, setFormOpen] = useState(false);
   const { panelId, fromList, open: openPanel, close: closePanel, listPanel } = usePanelState();
   const createdId = useRef<string | null>(null);
-  const { otherCharges, createOtherCharge, updateOtherCharge, deleteOtherCharge, products, historySources } = useAppStore();
+  const { createOtherCharge, updateOtherCharge, deleteOtherCharge, historySources } = useAppStore();
 
   // Stable, so a memoised consumer (the list's top bar) does not re-render on
   // every app render.
@@ -65,10 +66,7 @@ export function OtherChargesProvider({ breakpoint = "auto", children }: { breakp
   );
   // The duplicate-name check: production's uniqueness spans every pricebook
   // item of the company.
-  const takenNames = useMemo(
-    () => [...otherCharges, ...products, ...LABOR_ITEMS].map((row) => row.name),
-    [otherCharges, products],
-  );
+  const takenNames = usePricebookNames();
 
   const update = (patch: Parameters<typeof updateOtherCharge>[1]) => {
     if (charge != null) updateOtherCharge(charge.id, patch);
@@ -85,6 +83,7 @@ export function OtherChargesProvider({ breakpoint = "auto", children }: { breakp
           onClose={closeForm}
           subtypes={OTHER_SUBTYPES}
           requireSubtypes={COMPANY.requireSubtypes}
+          cannotClassifySubtypes={!canClassifySubtypes()}
           useTaxes={COMPANY.useTaxes}
           defaultIsTaxable={COMPANY.pricebookDefaultTaxableOther}
           quickbooks={hasQuickbooks() ? { accounts: QUICKBOOKS_ACCOUNTS } : undefined}
@@ -102,6 +101,7 @@ export function OtherChargesProvider({ breakpoint = "auto", children }: { breakp
 
         {charge != null && (
           <OtherChargePanel
+            permissions={pricebookPermissions()}
             open={panelId != null}
             onClose={closePanel}
             // Opened from its list: non-modal, the list stays usable.
@@ -115,7 +115,8 @@ export function OtherChargesProvider({ breakpoint = "auto", children }: { breakp
             historyRows={historyRows}
             onOpenHistory={openHistoryRow}
             onSaveGeneral={(edits) => update(edits)}
-            onSavePricing={(edits) => update(edits)}
+            onSaveModifiers={(modifiers) => update({ modifiers })}
+            onSaveBasePrice={(edits) => update(edits)}
             onSaveAccounting={(quickbooksAccountId) => update({ quickbooksAccountId })}
             onSaveLabels={(labels) => update({ labelIds: labelIdsOf(labels) })}
             onSaveDescription={(summary) => update({ summary })}

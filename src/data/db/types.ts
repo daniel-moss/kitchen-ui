@@ -1268,6 +1268,8 @@ export interface LaborItem {
   needsSyncing: boolean;
   /** When it last reached QuickBooks. Undefined = never. */
   syncedAt?: string;
+  /** The item's modifiers, in the order they were added. Absent = none. */
+  modifiers?: PricebookModifier[];
 }
 
 /**
@@ -1340,6 +1342,37 @@ export type CostStrategy = "manual" | "minVendorCost" | "maxVendorCost" | "avgVe
 
 /** Production `price_strategy` (`pricebook.choices.PriceStrategy`). */
 export type PriceStrategy = "manual" | "fixedMarkup" | "percentMarkup";
+
+/** The two strategies a modifier's option can have — there is no "manual". */
+export type MarkupStrategy = Exclude<PriceStrategy, "manual">;
+
+/** "select" = a list of options, one is picked. "checkbox" = one price change, on or off. */
+export type PricebookModifierType = "select" | "checkbox";
+
+/** One price change of a modifier. */
+export interface PricebookModifierOption {
+  id: string;
+  /** Required on a Select's option, 100 characters. "" on a Checkbox: its name is the modifier's. */
+  label: string;
+  priceStrategy: MarkupStrategy;
+  /** Dollars or percent, signed. Percent is never below −100. */
+  markup: number;
+}
+
+/**
+ * A pricebook item's MODIFIER — an option that changes the price when the item
+ * is added to a line (added 2026-12-18 with the "Pricing" tab). Production has
+ * them since 2026-12-07. Unique by name within one item and type. A line item
+ * keeps its own copy, so editing or deleting one never changes existing lines.
+ */
+export interface PricebookModifier {
+  id: string;
+  /** 100 characters. */
+  name: string;
+  type: PricebookModifierType;
+  /** A Select's options in display order, one or more; a Checkbox's single price change. */
+  options: PricebookModifierOption[];
+}
 
 /**
  * What one vendor charges for one product — production `VendorPartCost`, one
@@ -1490,6 +1523,8 @@ export interface ProductItem {
    * identifies a QuickBooks Desktop import (the LaborItem rule).
    */
   quickbooksId?: string;
+  /** The item's modifiers, in the order they were added. Absent = none. */
+  modifiers?: PricebookModifier[];
 }
 
 /**
@@ -1565,6 +1600,8 @@ export interface ChargeItem {
   quickbooksId?: string;
   needsSyncing?: boolean;
   syncedAt?: string;
+  /** The item's modifiers, in the order they were added. Absent = none. Other charges only: a discount has none. */
+  modifiers?: PricebookModifier[];
 }
 
 /**
@@ -1794,24 +1831,66 @@ export interface ReasonHelpTexts {
 }
 
 /**
- * What the signed-in user may do — a trimmed mirror of production
- * `UserPermissions`, holding only the levels the Demo reads. Each is a yes/no:
- * production has NONE / RESTRICTED / FULL, and the Demo needs only the level
- * the checked action asks for.
+ * Production `PermissionLevel` (core `UserPermissions`): "No Access",
+ * "Restricted Access", "Full Access". A check asks for a MINIMUM level.
+ */
+export type PermissionLevel = "none" | "restricted" | "full";
+
+/** Production `PermissionAction` — all five (List / View added 2026-12-15). */
+export type PermissionAction = "list" | "create" | "view" | "edit" | "delete";
+
+/**
+ * A member's permissions per object (production `UserPermissions`, the
+ * `<object>_<action>_permission` fields), for the objects the Demo reads
+ * (Daniel, 2026-12-14). Every action is stored; these are the ones the Demo
+ * acts on:
+ *
+ * - list full — the object's pages in the sidebar / bottom bar / Menu page,
+ *   and the pages opening at all ("No access" otherwise). Restricted vs No
+ *   access (picking records elsewhere) is not read yet.
+ * - view full — a list row opens its record (job details, pricebook panel);
+ *   Job Details opens; "View pricebook item" on a charge.
+ * - create — the Create menu entries and the lists' "New" buttons
+ *   (≥ restricted; the pricebook needs full). See app/shell/access.tsx.
+ * - jobs.create ≥ restricted — "Create recall", "Resume draft", the Create
+ *   menu's Job; below full the New job form only saves a draft.
+ * - jobs.edit full — "Mark as invoiced" / "Mark as estimated", skipping the
+ *   minimum attachments.
+ * - jobs.delete ≥ restricted — "Cancel", "Delete draft" (production: the job
+ *   `cancel` action and deleting a draft; a saved job is never deleted).
+ * - estimates / invoices .create ≥ restricted — "Create estimate" / "Create invoice".
+ * - estimates / invoices .edit ≥ restricted — "Resume draft estimate" / "invoice".
+ * - estimates / invoices .delete — not read yet (production: delete a draft,
+ *   cancel / void / forgive).
+ * - pricebook.create — not read yet (production: create an item).
+ * - pricebook.edit full — a pricebook item's pens and "Confirm" on a Review item.
+ * - pricebook.delete full — "Delete" on a Review item.
+ * - pricebook.delete ≥ restricted — "Deactivate" / "Reactivate".
+ * - vendors.list — full: the Vendors page; ≥ restricted: a product's "Vendor
+ *   costs" tab (Daniel, 2026-12-16). The only vendor action the Demo reads, so
+ *   the only one its settings show.
  */
 export interface ViewerPermissions {
-  /** `jobs_edit_permission` FULL — "Mark as invoiced" / "Mark as estimated", skipping the minimum attachments. */
-  editJobsFull: boolean;
-  /** `jobs_create_permission` — "Create recall". */
-  createJobs: boolean;
-  /** `estimates_create_permission` — "Create estimate". */
-  createEstimates: boolean;
-  /** `estimates_edit_permission` — "Resume draft estimate". */
-  editEstimates: boolean;
-  /** `invoices_create_permission` — "Create invoice". */
-  createInvoices: boolean;
-  /** `invoices_edit_permission` — "Resume draft invoice". */
-  editInvoices: boolean;
+  jobs: Record<PermissionAction, PermissionLevel>;
+  estimates: Record<PermissionAction, PermissionLevel>;
+  invoices: Record<PermissionAction, PermissionLevel>;
+  pricebook: Record<PermissionAction, PermissionLevel>;
+  vendors: Record<PermissionAction, PermissionLevel>;
+}
+
+/**
+ * A member's special flags — production `UserPermissions` "Special Flags", the
+ * yes/no permissions that sit beside the levels. Only the one the Demo reads is
+ * here (2026-12-15).
+ */
+export interface PermissionFlags {
+  /**
+   * Production `cannot_classify_subtypes`, INVERTED so true means allowed
+   * (default false there = allowed here). Without it the Subtype field on every
+   * pricebook item form and line item form is READ-ONLY — still shown, with its
+   * value, but not changeable. The server does not check it: it is a UI rule.
+   */
+  canClassifySubtypes: boolean;
 }
 
 export interface CompanySettings {
@@ -2035,6 +2114,12 @@ export interface CompanySettings {
    * stored and shown only.
    */
   memberPermissions: Record<string, ViewerPermissions>;
+
+  /** The signed-in user's special flags — Demo-only, beside `viewerPermissions`. */
+  viewerFlags: PermissionFlags;
+
+  /** The other members' special flags, by user id, beside `memberPermissions`. */
+  memberFlags: Record<string, PermissionFlags>;
 
   // ---- inventory + product accounting (added 2026-10-17) -------------------
 

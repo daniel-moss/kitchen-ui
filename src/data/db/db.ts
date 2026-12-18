@@ -42,8 +42,10 @@ import {
   VendorPartCost,
   Warranty,
   ReasonHelpTexts,
+  ViewerPermissions,
 } from "./types";
 import { users } from "../users";
+import { PRICEBOOK_MODIFIERS } from "./modifiers";
 
 // The demo database's DATA — one simulated service company's world. Started
 // 2026-09-04; see types.ts for the schema and the rules.
@@ -1695,6 +1697,7 @@ const withLaborPanelFields = (row: LaborItemBase): LaborItem => {
     needsSyncing: minted,
     syncedAt: minted ? undefined : row.lastModifiedAt,
     ...LABOR_PANEL_FIELDS[row.id],
+    modifiers: PRICEBOOK_MODIFIERS[row.id],
   };
 };
 
@@ -1897,6 +1900,7 @@ const withProductPanelFields = (row: ProductItemBase): ProductItem => ({
         ...(row.trackInventory ? { quickbooksCogsAccountId: "qba-5010", quickbooksAssetAccountId: "qba-1300" } : {}),
       }),
   ...PRODUCT_PANEL_FIELDS[row.id],
+  modifiers: PRICEBOOK_MODIFIERS[row.id],
 });
 
 const PRODUCT_ITEMS_AT_ANCHOR: ProductItem[] = PRODUCT_ITEMS_BASE.map(withProductPanelFields);
@@ -2137,6 +2141,7 @@ const withOtherPanelFields = (row: ChargeItemBase): ChargeItem => ({
     ? { needsSyncing: true }
     : { quickbooksAccountId: "qba-misc", needsSyncing: false, syncedAt: row.lastModifiedAt }),
   ...OTHER_PANEL_FIELDS[row.id],
+  modifiers: PRICEBOOK_MODIFIERS[row.id],
 });
 
 const OTHER_ITEMS_AT_ANCHOR: ChargeItem[] = OTHER_ITEMS_BASE.map(withOtherPanelFields);
@@ -2618,6 +2623,12 @@ export const JOB_FORMS: JobForm[] = [
 export const FORM_TEMPLATES: string[] = JOB_FORMS.map((form) => form.name).sort((a, b) => a.localeCompare(b));
 
 /** Production `ServiceCompany` defaults; "manual" keeps the Job ID field visible. */
+/** Every object and action at Full access — the admin default (2026-12-14). */
+function allFullAccess(): ViewerPermissions {
+  const full = { list: "full", create: "full", view: "full", edit: "full", delete: "full" } as const;
+  return { jobs: { ...full }, estimates: { ...full }, invoices: { ...full }, pricebook: { ...full }, vendors: { ...full } };
+}
+
 export const COMPANY: CompanySettings = {
   name: "Roopairs",
   logo: { light: "roopairs-light.svg", dark: "roopairs-dark.svg" },
@@ -2692,29 +2703,17 @@ export const COMPANY: CompanySettings = {
   // Both billing features are on, and the viewer (an admin) may do everything.
   featureEstimatesEnabled: true,
   featureInvoicesEnabled: true,
-  viewerPermissions: {
-    editJobsFull: true,
-    createJobs: true,
-    createEstimates: true,
-    editEstimates: true,
-    createInvoices: true,
-    editInvoices: true,
-  },
+  viewerPermissions: allFullAccess(),
   // Every other member starts with every permission on, like the viewer.
   memberPermissions: Object.fromEntries(
     users
       .filter((user) => user.id !== 1)
-      .map((user) => [
-        String(user.id),
-        {
-          editJobsFull: true,
-          createJobs: true,
-          createEstimates: true,
-          editEstimates: true,
-          createInvoices: true,
-          editInvoices: true,
-        },
-      ]),
+      .map((user) => [String(user.id), allFullAccess()]),
+  ),
+  // Production's defaults: every member may classify subtypes.
+  viewerFlags: { canClassifySubtypes: true },
+  memberFlags: Object.fromEntries(
+    users.filter((user) => user.id !== 1).map((user) => [String(user.id), { canClassifySubtypes: true }]),
   ),
   quickbooksDefaultCogsAccountId: "qba-5010",
   quickbooksDefaultAssetAccountId: "qba-1300",

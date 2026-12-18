@@ -3,11 +3,12 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../../components/Button/Button";
 import Toaster from "../../../components/Toast/Toaster";
-import { DISCOUNT_ITEMS, DISCOUNT_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../../data/db";
+import { DISCOUNT_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../../data/db";
 import { DeviceFrame } from "../../../stories/helpers";
 
 import NewDiscountForm from "./NewDiscountForm";
 import { NewDiscountFormProps } from "./NewDiscountForm.types";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The discount "Create" form (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "↳ Discount" → "Create" Form 3251-77813): only the required fields, in a
@@ -24,7 +25,7 @@ export default meta;
 
 type Story = StoryObj;
 
-const TAKEN_NAMES = DISCOUNT_ITEMS.map((item) => item.name);
+const TAKEN_NAMES = pricebookNames();
 const QUICKBOOKS: NewDiscountFormProps["quickbooks"] = { accounts: QUICKBOOKS_ACCOUNTS };
 
 const Demo = ({

@@ -20,6 +20,7 @@ import ScanCodeDialog from "../../NewProductForm/ScanCodeDialog";
 import { ProductGeneral } from "../ProductPanel.types";
 
 import styles from "../ProductPanel.module.scss";
+import { PricebookName } from "../../../shared/pricebookNames";
 
 // The product's "General" edit form (Figma 3167-22881: Desktop 3167-22882,
 // Mobile 3167-22887): a default Dialog titled "General" with every field of
@@ -44,7 +45,7 @@ interface EditGeneralDialogProps {
   open: boolean;
   onClose: () => void;
   product: ProductItem;
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   registeredBarcodes?: Record<string, string>;
   requireSubtypes?: boolean;
   hasInventory?: boolean;
@@ -174,7 +175,6 @@ export default function EditGeneralDialog({
             onChange={setName}
             existingNames={existingNames}
             ownName={product.name}
-            itemLabel="Product"
             showErrors={showErrors}
           />
 

@@ -3,7 +3,7 @@ import { ReactNode, createContext, useCallback, useContext, useMemo, useRef, use
 import NewJobForm from "../../modules/NewJobSeriesForm/Job/NewJobForm";
 import { NewJobResult } from "../../modules/NewJobSeriesForm/Job/NewJobForm.types";
 import { draftFormValues } from "../../modules/NewJobSeriesForm/Job/draftSeed";
-import { jobById, JOBS as DB_JOBS, nextJobId } from "../../data/db";
+import { hasPermission, jobById, JOBS as DB_JOBS, nextJobId } from "../../data/db";
 import type { Job as DbJob } from "../../data/db";
 import { formatHash } from "../routing/routes";
 import { Breakpoint } from "../../hooks/useIsDesktop";
@@ -24,6 +24,8 @@ import { useAppStore } from "../store/AppStore";
 
 const NewJobContext = createContext<() => void>(() => {});
 const ResumeDraftContext = createContext<(jobId: string) => void>(() => {});
+// Null outside the app, so a module story can fall back to its own behaviour.
+const NewRecallContext = createContext<((jobId: string) => void) | null>(null);
 
 /** Opens the app's "New job" form. Safe to call from anywhere inside the app. */
 export const useNewJob = () => useContext(NewJobContext);
@@ -31,12 +33,20 @@ export const useNewJob = () => useContext(NewJobContext);
 /** Opens the app's "New job" form with a DRAFT job's saved values. */
 export const useResumeDraftJob = () => useContext(ResumeDraftContext);
 
+/**
+ * Opens the app's "New job" form as a recall of a job ("Create recall",
+ * 2026-12-15). Null outside the app.
+ */
+export const useNewRecall = () => useContext(NewRecallContext);
+
 export function NewJobProvider({ breakpoint = "auto", children }: { breakpoint?: Breakpoint; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   // The draft being resumed, or null for a new job. Kept while the form
   // closes, so its values stay on screen during the closing animation and
   // a later save knows which draft it is.
   const [draftId, setDraftId] = useState<string | null>(null);
+  // The job a recall is created from — the form's `origin`.
+  const [recallJobId, setRecallJobId] = useState<string | null>(null);
   const { jobById: storeJobById, updateJob, putNewJob } = useAppStore();
   const record = draftId == null ? undefined : storeJobById.get(draftId);
 
@@ -57,10 +67,17 @@ export function NewJobProvider({ breakpoint = "auto", children }: { breakpoint?:
   // on every app render.
   const openNewJob = useCallback(() => {
     setDraftId(null);
+    setRecallJobId(null);
     setOpen(true);
   }, []);
   const resumeDraft = useCallback((jobId: string) => {
     setDraftId(jobId);
+    setRecallJobId(null);
+    setOpen(true);
+  }, []);
+  const newRecall = useCallback((jobId: string) => {
+    setDraftId(null);
+    setRecallJobId(jobId);
     setOpen(true);
   }, []);
   const close = useCallback(() => setOpen(false), []);
@@ -140,11 +157,17 @@ export function NewJobProvider({ breakpoint = "auto", children }: { breakpoint?:
   return (
     <NewJobContext.Provider value={openNewJob}>
       <ResumeDraftContext.Provider value={resumeDraft}>
+        <NewRecallContext.Provider value={newRecall}>
         {children}
         <NewJobForm
           open={open}
           onClose={close}
           draft={draft}
+          origin={recallJobId != null ? { kind: "recall", jobId: recallJobId } : undefined}
+          // Below Jobs Create = Full the user may only save a draft
+          // (production: creating a non-draft job needs Full; Daniel,
+          // 2026-12-15). Read at render time.
+          isDraftOnly={!hasPermission("jobs", "create", "full")}
           onSavedAsDraft={save}
           onCreated={save}
           // The form closes itself on Create and on "Save as draft" and shows
@@ -152,6 +175,7 @@ export function NewJobProvider({ breakpoint = "auto", children }: { breakpoint?:
           onShowDraft={showDraft}
           breakpoint={breakpoint}
         />
+        </NewRecallContext.Provider>
       </ResumeDraftContext.Provider>
     </NewJobContext.Provider>
   );

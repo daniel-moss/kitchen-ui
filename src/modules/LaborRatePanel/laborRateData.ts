@@ -43,7 +43,7 @@ export const rateTypeOf = (rate: LaborItem) => (rate.unitType === "hourly" ? "Ho
  */
 export const perUnitSuffix = (rate: LaborItem) => (rate.unitType === "hourly" ? "/hr" : "");
 
-/** "$100.00/hr", "$260.00" — a money field as the Pricing module prints it. */
+/** "$100.00/hr", "$260.00" — a money field as the Base price module prints it. */
 export const formatAmount = (value: number, rate: LaborItem) => `${money(value)}${perUnitSuffix(rate)}`;
 
 /** The price strategy, in the words the form's three options use. */

@@ -3,11 +3,12 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../components/Button/Button";
 import Toaster from "../../components/Toast/Toaster";
-import { LABOR_ITEMS, LABOR_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../data/db";
+import { LABOR_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../data/db";
 import { DeviceFrame } from "../../stories/helpers";
 
 import NewLaborRateForm from "./NewLaborRateForm";
 import { useOpenCreatedPanel } from "./useOpenCreatedPanel";
+import { pricebookNames } from "../shared/pricebookNames";
 
 // The "Create" form for a labor rate (Figma file qhebbfbPHDVnv8IF1EC7Zg,
 // section 3054-8527) — only the required fields, in a Dialog, shared by every
@@ -28,7 +29,7 @@ export default meta;
 
 type Story = StoryObj;
 
-const TAKEN_NAMES = LABOR_ITEMS.map((item) => item.name);
+const TAKEN_NAMES = pricebookNames();
 
 const Demo = ({
   breakpoint,

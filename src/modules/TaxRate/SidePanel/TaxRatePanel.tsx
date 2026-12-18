@@ -29,11 +29,9 @@ import LabelsSelectList from "../../shared/LabelsSelectList";
 import NotesModule from "../../shared/NotesModule";
 
 import EditGeneralDialog from "./forms/EditGeneralDialog";
-import EditPricingDialog from "./forms/EditPricingDialog";
 import GeneralModule from "./modules/GeneralModule";
-import PricingModule from "./modules/PricingModule";
 import { accountingOf, labelNamesOf, missingRequiredOf, taxRateStatusOf } from "./taxRateData";
-import { TaxRateGeneral, TaxRatePanelProps, TaxRatePanelTab, TaxRatePricing } from "./TaxRatePanel.types";
+import { TaxRateGeneral, TaxRatePanelProps, TaxRatePanelTab } from "./TaxRatePanel.types";
 
 import styles from "./TaxRatePanel.module.scss";
 
@@ -46,8 +44,8 @@ import styles from "./TaxRatePanel.module.scss";
 // TWO TABS — no History: a tax rate is never a line item, and production's
 // invoices keep only a COPY of its name and percent, with no link back to it
 // (Daniel, 2026-11-23).
-//   Details     General (Name only — a tax rate has no subtype) · Pricing
-//               (Percentage) · Labels · Description · Internal notes · Info.
+//   Details     General (Name and Percentage; a tax rate has no subtype) ·
+//               Labels · Description · Internal notes · Info.
 //   Accounting  the shared "Accounting" module in its tax rate mode — "Tax
 //               collection agency" — for QuickBooks Desktop WHATEVER the
 //               line-item setting. A missing agency is its "Warning" and turns
@@ -70,7 +68,6 @@ export default function TaxRatePanel({
   permissions = {},
   onBack,
   onSaveGeneral,
-  onSavePricing,
   onSaveAccounting,
   onSaveLabels,
   onSaveDescription,
@@ -88,7 +85,6 @@ export default function TaxRatePanel({
   const mobile = !useIsDesktop(breakpoint);
 
   const [editingGeneral, setEditingGeneral] = useState(false);
-  const [editingPricing, setEditingPricing] = useState(false);
   const [editingAccounting, setEditingAccounting] = useState(false);
   const [pickingLabels, setPickingLabels] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
@@ -117,7 +113,6 @@ export default function TaxRatePanel({
     if (open) return;
     menu.close();
     setEditingGeneral(false);
-    setEditingPricing(false);
     setEditingAccounting(false);
     setPickingLabels(false);
     setEditingDescription(false);
@@ -146,11 +141,6 @@ export default function TaxRatePanel({
 
   const saveGeneral = async (edits: TaxRateGeneral) => {
     if ((await onSaveGeneral?.(edits)) === false) return false;
-    setRecord((prev) => ({ ...prev, ...edits }));
-  };
-
-  const savePricing = async (edits: TaxRatePricing) => {
-    if ((await onSavePricing?.(edits)) === false) return false;
     setRecord((prev) => ({ ...prev, ...edits }));
   };
 
@@ -274,7 +264,7 @@ export default function TaxRatePanel({
         footer={
           !isLoading && inactive && canDeactivate ? (
             <PopoverFooter stretch>
-              <Button size="lg" variant="solid" leftIcon="refresh" onClick={reactivate}>
+              <Button size="lg" variant="subtle" leftIcon="refresh" onClick={reactivate}>
                 Reactivate
               </Button>
             </PopoverFooter>
@@ -311,13 +301,6 @@ export default function TaxRatePanel({
               <GeneralModule
                 rate={record}
                 onEdit={() => setEditingGeneral(true)}
-                canEdit={canEditModules}
-                isLoading={isLoading}
-              />
-
-              <PricingModule
-                rate={record}
-                onEdit={() => setEditingPricing(true)}
                 canEdit={canEditModules}
                 isLoading={isLoading}
               />
@@ -416,13 +399,6 @@ export default function TaxRatePanel({
         onSave={saveGeneral}
         breakpoint={breakpoint}
       />
-      <EditPricingDialog
-        open={editingPricing}
-        onClose={() => setEditingPricing(false)}
-        rate={record}
-        onSave={savePricing}
-        breakpoint={breakpoint}
-      />
       <EditAccountingDialog
         open={editingAccounting}
         onClose={() => setEditingAccounting(false)}
@@ -497,4 +473,4 @@ export default function TaxRatePanel({
 }
 
 // Re-exported so a consumer can type its handlers without reaching inside.
-export type { TaxRateGeneral, TaxRatePanelProps, TaxRatePermissions, TaxRatePricing } from "./TaxRatePanel.types";
+export type { TaxRateGeneral, TaxRatePanelProps, TaxRatePermissions } from "./TaxRatePanel.types";

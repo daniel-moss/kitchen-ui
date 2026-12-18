@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import AlertBanner from "../../../components/AlertBanner/AlertBanner";
 import Button from "../../../components/Button/Button";
 import Dialog from "../../../components/Dialog/Dialog";
 import Input from "../../../components/Input/Input";
@@ -41,7 +42,8 @@ import styles from "./NewProductForm.module.scss";
 //
 // The two inventory accounts (Cost of goods, Inventory asset) show only while
 // "Inventory" is selected (Daniel, 2026-11-16) — production sends them only
-// for an inventory product. They open on the company's default accounts.
+// for an inventory product. They open on the company's default accounts, and
+// both are required (Figma 3173-34825 / 3173-34859, Daniel 2026-12-17).
 //
 // Two entry Prompts replace the form when the user can not create a product
 // (kept "for now", Daniel 2026-11-16): no synced QuickBooks income account,
@@ -91,6 +93,8 @@ export default function NewProductForm({
   const [cogsAccountId, setCogsAccountId] = useState<string | null>(null);
   const [assetAccountId, setAssetAccountId] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  // The QuickBooks sync notice; dismissing it lasts until the form reopens.
+  const [bannerOpen, setBannerOpen] = useState(true);
   // Bumped on every blocked Create, so pressing it twice scrolls again.
   const [submitAttempt, setSubmitAttempt] = useState(0);
   // Create is running: the button spins, Cancel and the ✕ are disabled, and
@@ -113,6 +117,7 @@ export default function NewProductForm({
     setCogsAccountId(quickbooks?.defaultCogsAccountId ?? null);
     setAssetAccountId(quickbooks?.defaultAssetAccountId ?? null);
     setShowErrors(false);
+    setBannerOpen(true);
     setSubmitAttempt(0);
     setSubmitting(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,13 +138,11 @@ export default function NewProductForm({
   const missingCost = isBlank(cost);
   // A list with ONE account has that account as its value (shown read-only).
   const revenueAccount = accountValue(quickbooks?.revenueAccounts ?? [], revenueAccountId);
-  // Optional fields: the pick itself, never the "only account" stand-in.
-  const cogsAccount = cogsAccountId;
-  const assetAccount = assetAccountId;
+  const cogsAccount = accountValue(quickbooks?.cogsAccounts ?? [], cogsAccountId);
+  const assetAccount = accountValue(quickbooks?.assetAccounts ?? [], assetAccountId);
   const missingRevenueAccount = hasAccounting && revenueAccount == null;
-  // Cost of goods and Inventory asset are OPTIONAL (Shared Tabs 3225-69833 /
-  // 3225-69867, 2026-11-20) — production never requires them either.
-  const missingInventoryAccounts = false;
+  // Cost of goods and Inventory asset are required, for an Inventory product only.
+  const missingInventoryAccounts = hasAccounting && trackInventory && (cogsAccount == null || assetAccount == null);
 
   const blocked =
     nameProblems.missing ||
@@ -256,11 +259,18 @@ export default function NewProductForm({
       }
     >
       <div ref={bodyRef} className={styles.fields}>
+        {/* "Only shown when a service company uses QuickBooks Desktop AND
+            chose the 'Detailed Split' line-item setup in settings." */}
+        {hasAccounting && bannerOpen && (
+          <AlertBanner type="card" status="info" orientation="vertical" onDismiss={() => setBannerOpen(false)}>
+            The product won't be available for use in invoice or estimate line items until it's been synced with
+            QuickBooks Desktop
+          </AlertBanner>
+        )}
         <NameField
           value={name}
           onChange={setName}
           existingNames={existingNames}
-          itemLabel="Product"
           showErrors={showErrors}
         />
 
@@ -339,7 +349,6 @@ export default function NewProductForm({
                   value={cogsAccountId}
                   onChange={setCogsAccountId}
                   defaultId={quickbooks.defaultCogsAccountId}
-                  optional
                   showErrors={showErrors}
                   mobile={mobile}
                 />
@@ -349,7 +358,6 @@ export default function NewProductForm({
                   value={assetAccountId}
                   onChange={setAssetAccountId}
                   defaultId={quickbooks.defaultAssetAccountId}
-                  optional
                   showErrors={showErrors}
                   mobile={mobile}
                 />

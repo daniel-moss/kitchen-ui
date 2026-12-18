@@ -13,7 +13,7 @@ import { subtypeNameOf } from "../otherChargeData";
 //             ValueDisplay's own "No Subtype" placeholder.
 //
 // Status, Created by, Created at and Last modified are the shared "Info"
-// module at the bottom of the tab; the money fields are "Pricing" below.
+// module at the bottom of the tab; the money fields are "Base price" below.
 
 interface GeneralModuleProps {
   charge: ChargeItem;

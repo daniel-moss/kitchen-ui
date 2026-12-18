@@ -1,28 +1,29 @@
-import { InventoryLevel, ProductItem } from "../../../data/db";
+import { InventoryLevel, PricebookModifier, ProductItem } from "../../../data/db";
 import { InventoryLocation, Vendor } from "../../../data/db/types";
 import { HistoryRow } from "../../EquipmentPanel/equipmentData";
 import { AccountingEdits } from "../../shared/EditAccountingDialog";
 import { PricebookAccountLists } from "../../shared/pricebookAccounting";
 import { NewProductVendorCost } from "../NewProductForm/NewProductForm.types";
 import { StockFigures } from "../InventoryLevel/InventoryLevelCard";
+import { PricebookName } from "../../shared/pricebookNames";
 
 /**
- * The panel's five tabs (Figma 3167-22768). "Inventory levels" exists only for
+ * The panel's six tabs (Figma 3167-22768). "Inventory levels" exists only for
  * an Inventory product, "Accounting" only on QuickBooks Desktop with the
  * "Detailed Split" setup.
  * "Inventory levels" exists only for an Inventory product.
  */
-export type ProductPanelTab = "details" | "vendorCosts" | "inventoryLevels" | "accounting" | "history";
+export type ProductPanelTab = "details" | "pricing" | "vendorCosts" | "inventoryLevels" | "accounting" | "history";
 
 /** What the "General" form hands back — the editable half of that module. */
 export type ProductGeneral = Pick<ProductItem, "name" | "subtypeId" | "manufacturer" | "partNumber" | "barcode" | "trackInventory">;
 
 /**
- * What the "Pricing" form hands back. The whole module travels together: the
+ * What the "Base price" form hands back. The whole module travels together: the
  * cost strategy decides the cost, and the price strategy decides whether the
  * price was typed or derived from that cost.
  */
-export type ProductPricing = Pick<
+export type ProductBasePrice = Pick<
   ProductItem,
   "costStrategy" | "cost" | "priceStrategy" | "price" | "fixedMarkup" | "percentMarkup" | "taxable"
 >;
@@ -45,6 +46,8 @@ export interface ProductPermissions {
   deactivate?: boolean;
   /** `pricebook_delete_permission` FULL — Delete, which only Review offers. */
   remove?: boolean;
+  /** `vendors_list_permission` ≥ RESTRICTED — the whole "Vendor costs" tab (Figma 3206-56361). */
+  listVendors?: boolean;
 }
 
 type Result = void | boolean | Promise<void | boolean>;
@@ -58,8 +61,10 @@ type Result = void | boolean | Promise<void | boolean>;
 export interface ProductPanelActions {
   /** Save from the "General" form. */
   onSaveGeneral?: (edits: ProductGeneral) => Result;
-  /** Save from the "Pricing" form — the whole money module at once. */
-  onSavePricing?: (edits: ProductPricing) => Result;
+  /** Save from the "Base price" form — the whole money module at once. */
+  onSaveBasePrice?: (edits: ProductBasePrice) => Result;
+  /** Any change of the "Modifiers" module — the item's WHOLE list after it. */
+  onSaveModifiers?: (modifiers: PricebookModifier[]) => Result;
   /** Save from the "Details" form. */
   onSaveDetails?: (edits: ProductDetails) => Result;
   /** Save from the Labels picker — label NAMES, in pick order. */
@@ -85,11 +90,11 @@ export interface ProductPanelActions {
   /**
    * Any change on the "Vendor costs" tab — an add, an edit, a new preferred
    * vendor or a delete. Gets the product's WHOLE list after the change and the
-   * Pricing module it leads to: under Min / Max / Avg vendor cost the cost is
+   * Base price module it leads to: under Min / Max / Avg vendor cost the cost is
    * re-derived (a markup price with it), and deleting the last vendor cost
    * moves the strategy to Manual with the last manual cost.
    */
-  onSaveVendorCosts?: (costs: NewProductVendorCost[], pricing: ProductPricing) => Result;
+  onSaveVendorCosts?: (costs: NewProductVendorCost[], pricing: ProductBasePrice) => Result;
 }
 
 export interface ProductPanelProps extends ProductPanelActions {
@@ -108,7 +113,7 @@ export interface ProductPanelProps extends ProductPanelActions {
    * production's `description` is unique per company. The product's own name
    * is ignored.
    */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   /**
    * Every other product's barcode → that product's name, for the "General"
    * form's "Already registered to …" check. Default: the demo database.
@@ -116,7 +121,7 @@ export interface ProductPanelProps extends ProductPanelActions {
   registeredBarcodes?: Record<string, string>;
   /**
    * The product's vendor costs — the "Vendor costs" tab's cards, and what the
-   * Pricing form's three vendor strategies read (with none they are disabled).
+   * Base price form's three vendor strategies read (with none they are disabled).
    * Exactly one is preferred. Default: the demo database.
    */
   vendorCosts?: NewProductVendorCost[];

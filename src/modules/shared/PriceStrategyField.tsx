@@ -25,7 +25,7 @@ import styles from "./PriceStrategyField.module.scss";
 // The pricebook's "Price strategy" field — ONE build for every item that has
 // a price (Figma file qhebbfbPHDVnv8IF1EC7Zg, page "Shared Fields" → Price
 // Strategy 3114-24472). The Product form, the Labor rate "Create" form and the
-// Labor rate "Pricing" dialog all render this, so the rules cannot drift.
+// Labor rate "Base price" dialog all render this, so the rules cannot drift.
 //
 //   Manual          a typed "Price". "Less than cost" is a warning under its
 //                   label.
@@ -214,8 +214,12 @@ export default function PriceStrategyField({ state, showErrors, perHour = false 
           contentPadded={false}
           content={
             <div className={styles.cardContent}>
-              <Input label="Fixed markup">
+              {/* No label (Figma 3114-24472, 2026-12-17): the RadioItem
+                  title already names the value. The missing-value message
+                  and the accessible name still say "Fixed markup". */}
+              <Input>
                 <TextField
+                  aria-label="Fixed markup"
                   value={fixedMarkup}
                   onChange={(event) =>
                     isSignedMoneyText(decimalText(event.target.value)) && set({ fixedMarkup: decimalText(event.target.value) })
@@ -230,7 +234,7 @@ export default function PriceStrategyField({ state, showErrors, perHour = false 
                   isValid={!(showMissingMarkup || showNegativePrice)}
                   // The negative price's own message is the Price row below,
                   // so the field turns red without one.
-                  errorMessage={showNegativePrice ? "" : undefined}
+                  errorMessage={showNegativePrice ? "" : "Enter Fixed markup"}
                 />
               </Input>
               {priceValueDisplay}
@@ -245,8 +249,9 @@ export default function PriceStrategyField({ state, showErrors, perHour = false 
           contentPadded={false}
           content={
             <div className={styles.cardContent}>
-              <Input label="Percent markup">
+              <Input>
                 <TextField
+                  aria-label="Percent markup"
                   value={percentMarkup}
                   onChange={(event) =>
                     isPercentText(decimalText(event.target.value)) && set({ percentMarkup: decimalText(event.target.value) })
@@ -259,7 +264,9 @@ export default function PriceStrategyField({ state, showErrors, perHour = false 
                   suffix="%"
                   placeholder="0.00"
                   isValid={!(showMissingMarkup || showNegativePrice || showPercentTooHigh)}
-                  errorMessage={showPercentTooHigh ? `Must be ${MAX_PERCENT}% or less` : showNegativePrice ? "" : undefined}
+                  errorMessage={
+                    showPercentTooHigh ? `Must be ${MAX_PERCENT}% or less` : showNegativePrice ? "" : "Enter Percent markup"
+                  }
                 />
               </Input>
               {priceValueDisplay}

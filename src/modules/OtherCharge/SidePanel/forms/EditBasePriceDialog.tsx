@@ -12,13 +12,13 @@ import { isBlank, numberOf } from "../../../Product/NewProductForm/productRules"
 import PriceStrategyField, { PriceStrategyValues, priceStrategyBlocks, usePriceStrategy } from "../../../shared/PriceStrategyField";
 import { CostField } from "../../../shared/pricebookFields";
 import { moneyText } from "../otherChargeData";
-import { OtherChargePricing } from "../OtherChargePanel.types";
+import { OtherChargeBasePrice } from "../OtherChargePanel.types";
 
 import styles from "../OtherChargePanel.module.scss";
 
-// The other charge's "Pricing" edit form (the SHARED Pricing module's edit
-// form, Figma "↳ Shared Modules" → Pricing → Other Charge): a default Dialog
-// titled "Pricing", pre-filled.
+// The other charge's "Base price" edit form (the SHARED Base price module's edit
+// form, Figma "↳ Shared Modules" → Base price → Other Charge): a default Dialog
+// titled "Base price", pre-filled.
 //
 //   Cost            the shared field. Required: a charge always has a cost.
 //   Price strategy  the shared field — "Less than cost" and the other
@@ -26,15 +26,15 @@ import styles from "../OtherChargePanel.module.scss";
 //   Taxability      the shared field — only when the company uses taxes.
 //
 // Save "applies the changes, closes the Dialog, triggers the Toast"
-// ('"Pricing" module updated').
+// ('"Base price" module updated').
 
-interface EditPricingDialogProps {
+interface EditBasePriceDialogProps {
   open: boolean;
   onClose: () => void;
   charge: ChargeItem;
   useTaxes?: boolean;
   /** Return `false` to say the save FAILED: the error toast shows and the form stays open. */
-  onSave: (edits: OtherChargePricing) => void | boolean | Promise<void | boolean>;
+  onSave: (edits: OtherChargeBasePrice) => void | boolean | Promise<void | boolean>;
   breakpoint?: "auto" | "desktop" | "mobile";
 }
 
@@ -45,7 +45,7 @@ const priceValuesOf = (charge: ChargeItem): PriceStrategyValues => ({
   percentMarkup: moneyText(charge.percentMarkup),
 });
 
-export default function EditPricingDialog({ open, onClose, charge, useTaxes = true, onSave, breakpoint = "auto" }: EditPricingDialogProps) {
+export default function EditBasePriceDialog({ open, onClose, charge, useTaxes = true, onSave, breakpoint = "auto" }: EditBasePriceDialogProps) {
   const [cost, setCost] = useState(moneyText(charge.cost));
   const [isTaxable, setIsTaxable] = useState(charge.taxable);
   const [showErrors, setShowErrors] = useState(false);
@@ -78,7 +78,7 @@ export default function EditPricingDialog({ open, onClose, charge, useTaxes = tr
     }
 
     // Only the chosen strategy's markup travels; the other is cleared.
-    const edits: OtherChargePricing = {
+    const edits: OtherChargeBasePrice = {
       cost: numberOf(cost),
       priceStrategy: values.strategy,
       price: check.price,
@@ -91,13 +91,13 @@ export default function EditPricingDialog({ open, onClose, charge, useTaxes = tr
       toast({
         type: "error",
         variant: "detailed",
-        title: 'Couldn\'t update "Pricing" module',
+        title: 'Couldn\'t update "Base price" module',
         caption: "Something went wrong. Please try again.",
       });
       return;
     }
 
-    toast({ type: "success", title: '"Pricing" module updated' });
+    toast({ type: "success", title: '"Base price" module updated' });
     onClose();
   };
 
@@ -105,7 +105,7 @@ export default function EditPricingDialog({ open, onClose, charge, useTaxes = tr
     <Dialog
       open={open}
       onClose={onClose}
-      title="Pricing"
+      title="Base price"
       breakpoint={breakpoint}
       confirmOnDismiss={dirty}
       footer={

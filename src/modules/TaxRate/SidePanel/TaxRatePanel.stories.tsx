@@ -7,14 +7,15 @@ import { TAX_RATE_ITEMS, TAX_RATE_LABELS, TaxRateItem } from "../../../data/db";
 import { cap, DeviceFrame, noop } from "../../../stories/helpers";
 import AccountingModule from "../../shared/AccountingModule";
 
-import PricingModule from "./modules/PricingModule";
+import GeneralModule from "./modules/GeneralModule";
 import { accountingOf } from "./taxRateData";
 import TaxRatePanel from "./TaxRatePanel";
 import { TaxRatePermissions } from "./TaxRatePanel.types";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The "Tax rate" side panel (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
-// "↳ Tax Rate" → Side Panel 3254-80299). Two tabs: Details (General · Pricing
-// · Labels · Description · Internal notes · Info) and Accounting (the shared
+// "↳ Tax Rate" → Side Panel 3254-80299). Two tabs: Details (General · Labels
+// · Description · Internal notes · Info) and Accounting (the shared
 // module's tax rate mode — "Tax collection agency"). No History tab.
 //
 // The demo rates come from the database; the Review and Inactive ones are the
@@ -81,13 +82,12 @@ const Demo = ({
         onClose={() => setOpen(false)}
         rate={rate}
         labelPool={LABEL_POOL}
-        existingNames={TAX_RATE_ITEMS.map((row) => row.name)}
+        existingNames={pricebookNames()}
         hasQuickbooksAccounting={accounting}
         permissions={permissions}
         isLoading={isLoading}
         breakpoint={breakpoint}
         onSaveGeneral={(edits) => edit(edits)}
-        onSavePricing={(edits) => edit(edits)}
         onSaveAccounting={(quickbooksVendorId) => edit({ quickbooksVendorId })}
         onSaveLabels={(labels) => edit({ labelIds: labelIdsOf(labels) })}
         onSaveDescription={(summary) => edit({ summary })}
@@ -130,9 +130,9 @@ export const Inactive: Story = {
   render: () => <Demo record={INACTIVE} breakpoint="desktop" />,
 };
 
-/** The "Pricing" module on its own: one row, the percentage — 0% included. */
-export const Pricing: Story = {
-  name: '"Pricing" Module',
+/** The "General" module on its own: the name and the percentage — 0% included. */
+export const General: Story = {
+  name: '"General" Module',
   parameters: { layout: "centered" },
   render: () => (
     <ModuleColumn
@@ -140,7 +140,7 @@ export const Pricing: Story = {
         ["Percentage", ACTIVE],
         ["0.00% — allowed", ZERO],
       ]}
-      render={(record) => <PricingModule rate={record} onEdit={noop} />}
+      render={(record) => <GeneralModule rate={record} onEdit={noop} />}
     />
   ),
 };

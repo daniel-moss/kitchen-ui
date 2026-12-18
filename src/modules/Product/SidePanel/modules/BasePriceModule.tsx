@@ -6,7 +6,7 @@ import { ProductItem } from "../../../../data/db";
 import { money } from "../../NewProductForm/productRules";
 import { costStrategyOf, formatMarkup, priceStrategyOf, taxabilityOf } from "../productData";
 
-// The Product panel's "Pricing" module (Figma 3167-22895):
+// The Product panel's "Base price" module (Figma 3167-22895):
 //
 //   Cost strategy   Manual / Min · Max · Avg vendor cost.
 //   Cost            "$100.00" — typed, or written by the vendor-cost strategy.
@@ -19,7 +19,7 @@ import { costStrategyOf, formatMarkup, priceStrategyOf, taxabilityOf } from "../
 //
 // No "/hr" suffix anywhere — that is the hourly labor rate's.
 
-interface PricingModuleProps {
+interface BasePriceModuleProps {
   product: ProductItem;
   onEdit: () => void;
   /** Hidden while the product is inactive, or without the edit permission. */
@@ -29,13 +29,13 @@ interface PricingModuleProps {
   isLoading?: boolean;
 }
 
-export default function PricingModule({ product, onEdit, canEdit = true, useTaxes = true, isLoading = false }: PricingModuleProps) {
+export default function BasePriceModule({ product, onEdit, canEdit = true, useTaxes = true, isLoading = false }: BasePriceModuleProps) {
   return (
     <DisplayModule
-      title="Pricing"
+      title="Base price"
       slotRight={
         isLoading || !canEdit ? undefined : (
-          <IconButton icon="pen" variant="ghost" size="md" aria-label="Edit pricing" onClick={onEdit} />
+          <IconButton icon="pen" variant="ghost" size="md" aria-label="Edit base price" onClick={onEdit} />
         )
       }
       content={

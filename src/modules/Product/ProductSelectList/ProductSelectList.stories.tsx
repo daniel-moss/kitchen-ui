@@ -18,6 +18,7 @@ import NewProductForm from "../NewProductForm/NewProductForm";
 import { NewProduct } from "../NewProductForm/NewProductForm.types";
 
 import ProductSelectList from "./ProductSelectList";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The "Products" SelectList (Figma file qhebbfbPHDVnv8IF1EC7Zg, section
 // 3137-6480) — the list a product is picked from. The rows are the demo
@@ -100,7 +101,7 @@ const Demo = ({
           defaultCogsAccountId: COMPANY.quickbooksDefaultCogsAccountId,
           defaultAssetAccountId: COMPANY.quickbooksDefaultAssetAccountId,
         }}
-        existingNames={list.map((product) => product.name)}
+        existingNames={pricebookNames({ products: list })}
         onCreated={(product) => setList((prev) => [...prev, toProductItem(product, prev.length)])}
         breakpoint={breakpoint}
       />

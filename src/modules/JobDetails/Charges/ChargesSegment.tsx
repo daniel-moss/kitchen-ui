@@ -46,6 +46,7 @@ import {
   QUICKBOOKS_COGS_ACCOUNTS,
 } from "../../../data/db";
 import type { Charge, ChargeItem, Job, LaborItem, ProductItem } from "../../../data/db";
+import { canClassifySubtypes, hasPermission } from "../../../data/db";
 import type { User } from "../../../data/users";
 import { usersById } from "../../../data/users";
 import { Breakpoint } from "../../../hooks/useIsDesktop";
@@ -64,6 +65,7 @@ import NewProductForm from "../../Product/NewProductForm/NewProductForm";
 import ProductSelectList from "../../Product/ProductSelectList/ProductSelectList";
 import ProductPanel from "../../Product/SidePanel/ProductPanel";
 import { useAnchoredMenu } from "../../shared/anchoredMenu";
+import { pricebookPermissions } from "../../shared/pricebookPermissions";
 
 import { LineEquipment, LineEquipmentProvider, useLineEquipment } from "./lineEquipment";
 import { noop } from "../shared";
@@ -87,6 +89,7 @@ import ProfitabilityModule from "./ProfitabilityModule";
 import SubtotalModule from "./SubtotalModule";
 
 import styles from "./ChargesSegment.module.scss";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // ---------------------------------------------------------------------------
 // THE JOB DETAILS "CHARGES" SEGMENT (Summary → Charges) — Figma "Job Details"
@@ -204,6 +207,10 @@ function MenuLineRow({ title, caption, avatar, right, details, onEdit, onDelete,
   // Someone else editing the line locks it (Figma "Locked", 29733-54353): no
   // Edit in the body, and the menu keeps only "View pricebook item".
   const canEdit = !readOnly && editingBy == null;
+  // "View pricebook item" needs Pricebook View = Full (2026-12-15). With
+  // nothing left in the menu, the ⋯ button goes too.
+  const canViewPricebook = hasPermission("pricebook", "view", "full");
+  const hasMenu = canEdit || canViewPricebook;
   const item = (label: string, icon: string, onClick: (() => void) | undefined, danger = false) => {
     const shared = {
       label,
@@ -220,12 +227,12 @@ function MenuLineRow({ title, caption, avatar, right, details, onEdit, onDelete,
     <>
       <MenuItemGroup>
         {canEdit && item("Edit", "pen", onEdit)}
-        {item("View pricebook item", "arrow-up-right", onPricebook)}
+        {canViewPricebook && item("View pricebook item", "arrow-up-right", onPricebook)}
       </MenuItemGroup>
       {canEdit && <MenuItemGroup>{item("Delete", "trash-can", onDelete, true)}</MenuItemGroup>}
     </>
   );
-  const menuButton = (
+  const menuButton = hasMenu && (
     <IconButton
       icon="ellipsis"
       variant="ghost"
@@ -505,6 +512,15 @@ function ChargesSegmentBody({
   const discounts = store?.discounts ?? [...DISCOUNT_ITEMS, ...localDiscounts];
   const createdDiscount = useRef<ChargeItem | null>(null);
 
+  // The three forms' duplicate-name check: the whole pricebook, any type.
+  const takenNames = pricebookNames({
+    laborRates: store?.laborRates,
+    products,
+    otherCharges,
+    discounts,
+    taxRates: store?.taxRates,
+  });
+
   // "View pricebook item": the app's panel for the item's type, or — in a
   // story outside the app — a panel rendered right here.
   const openLaborRate = useOpenLaborRate();
@@ -782,6 +798,7 @@ function ChargesSegmentBody({
         onClose={() => setAddingProduct(false)}
         subtypes={PRODUCT_SUBTYPES}
         requireSubtypes={COMPANY.requireSubtypes}
+        cannotClassifySubtypes={!canClassifySubtypes()}
         useTaxes={COMPANY.useTaxes}
         defaultIsTaxable={COMPANY.pricebookDefaultTaxableProduct}
         inventory={
@@ -800,7 +817,7 @@ function ChargesSegmentBody({
               }
             : undefined
         }
-        existingNames={products.map((row) => row.name)}
+        existingNames={takenNames}
         onCreated={(input) => {
           const id = store?.createProduct(input) ?? `product-new-${Date.now().toString(36)}`;
           const created = seedNewProduct(input, id);
@@ -826,6 +843,7 @@ function ChargesSegmentBody({
         onClose={() => setAddingCharge(false)}
         subtypes={OTHER_SUBTYPES}
         requireSubtypes={COMPANY.requireSubtypes}
+        cannotClassifySubtypes={!canClassifySubtypes()}
         useTaxes={COMPANY.useTaxes}
         defaultIsTaxable={COMPANY.pricebookDefaultTaxableOther}
         quickbooks={
@@ -833,7 +851,7 @@ function ChargesSegmentBody({
             ? { accounts: QUICKBOOKS_ACCOUNTS }
             : undefined
         }
-        existingNames={otherCharges.map((row) => row.name)}
+        existingNames={takenNames}
         onCreated={(input) => {
           const id = store?.createOtherCharge(input) ?? `other-new-${Date.now().toString(36)}`;
           const created = seedNewOtherCharge(input, id);
@@ -859,12 +877,13 @@ function ChargesSegmentBody({
         onClose={() => setAddingDiscount(false)}
         subtypes={DISCOUNT_SUBTYPES}
         requireSubtypes={COMPANY.requireSubtypes}
+        cannotClassifySubtypes={!canClassifySubtypes()}
         quickbooks={
           COMPANY.accountingIntegration === "quickbooksDesktop" && COMPANY.quickbooksLineItemScheme === "splitDetailed"
             ? { accounts: QUICKBOOKS_ACCOUNTS }
             : undefined
         }
-        existingNames={discounts.map((row) => row.name)}
+        existingNames={takenNames}
         onCreated={(input) => {
           const id = store?.createDiscount(input) ?? `disc-new-${Date.now().toString(36)}`;
           const created = seedNewDiscount(input, id);
@@ -947,19 +966,20 @@ function ChargesSegmentBody({
           open
           onClose={() => setLocalPanel(null)}
           rate={localPanel.item}
+          permissions={pricebookPermissions()}
           requireSubtypes={COMPANY.requireSubtypes}
           useTaxes={COMPANY.useTaxes}
           breakpoint={breakpoint}
         />
       )}
       {localPanel?.kind === "product" && (
-        <ProductPanel open onClose={() => setLocalPanel(null)} product={localPanel.item} requireSubtypes={COMPANY.requireSubtypes} useTaxes={COMPANY.useTaxes} breakpoint={breakpoint} />
+        <ProductPanel open onClose={() => setLocalPanel(null)} product={localPanel.item} permissions={pricebookPermissions()} requireSubtypes={COMPANY.requireSubtypes} useTaxes={COMPANY.useTaxes} breakpoint={breakpoint} />
       )}
       {localPanel?.kind === "other" && (
-        <OtherChargePanel open onClose={() => setLocalPanel(null)} charge={localPanel.item} requireSubtypes={COMPANY.requireSubtypes} useTaxes={COMPANY.useTaxes} breakpoint={breakpoint} />
+        <OtherChargePanel open onClose={() => setLocalPanel(null)} charge={localPanel.item} permissions={pricebookPermissions()} requireSubtypes={COMPANY.requireSubtypes} useTaxes={COMPANY.useTaxes} breakpoint={breakpoint} />
       )}
       {localPanel?.kind === "discount" && (
-        <DiscountPanel open onClose={() => setLocalPanel(null)} discount={localPanel.item} requireSubtypes={COMPANY.requireSubtypes} breakpoint={breakpoint} />
+        <DiscountPanel open onClose={() => setLocalPanel(null)} discount={localPanel.item} permissions={pricebookPermissions()} requireSubtypes={COMPANY.requireSubtypes} breakpoint={breakpoint} />
       )}
     </div>
   );

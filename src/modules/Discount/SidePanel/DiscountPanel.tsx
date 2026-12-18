@@ -30,11 +30,9 @@ import LabelsSelectList from "../../shared/LabelsSelectList";
 import NotesModule from "../../shared/NotesModule";
 
 import EditGeneralDialog from "./forms/EditGeneralDialog";
-import EditPricingDialog from "./forms/EditPricingDialog";
 import GeneralModule from "./modules/GeneralModule";
-import PricingModule from "./modules/PricingModule";
 import { accountingOf, labelNamesOf, missingRequiredOf, discountHistoryRows, discountStatusOf } from "./discountData";
-import { DiscountGeneral, DiscountPanelProps, DiscountPanelTab, DiscountPricing } from "./DiscountPanel.types";
+import { DiscountGeneral, DiscountPanelProps, DiscountPanelTab } from "./DiscountPanel.types";
 
 import styles from "./DiscountPanel.module.scss";
 
@@ -42,11 +40,11 @@ import styles from "./DiscountPanel.module.scss";
 // "↳ Discount" → Side Panel 3251-77853; the modules are the pricebook's
 // "↳ Shared Modules", the tabs "↳ Shared Tabs", and the Review / Inactive
 // states, Deactivate / Reactivate / Confirm / Delete the "Shared Behavior"
-// page). The Other discount panel's twin; its Pricing module is one row, the
-// Discount, because a discount has no cost, price strategy or taxability.
+// page). It has no "Pricing" tab (2026-12-18): a discount has no cost, price
+// strategy, taxability or modifiers, so its one amount is a General row.
 //
 // THREE TABS:
-//   Details     General · Pricing · Labels · Description · Internal notes · Info.
+//   Details     General · Labels · Description · Internal notes · Info.
 //   Accounting  the shared "Accounting" module — only for QuickBooks Desktop
 //               with the "Detailed Split" setup. Revenue account only.
 //   History     the Equipment panel's History module, jobs and invoices only.
@@ -72,7 +70,6 @@ export default function DiscountPanel({
   permissions = {},
   onBack,
   onSaveGeneral,
-  onSavePricing,
   onSaveAccounting,
   onSaveLabels,
   onSaveDescription,
@@ -92,7 +89,6 @@ export default function DiscountPanel({
   const mobile = !useIsDesktop(breakpoint);
 
   const [editingGeneral, setEditingGeneral] = useState(false);
-  const [editingPricing, setEditingPricing] = useState(false);
   const [editingAccounting, setEditingAccounting] = useState(false);
   const [pickingLabels, setPickingLabels] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
@@ -122,7 +118,6 @@ export default function DiscountPanel({
     if (open) return;
     menu.close();
     setEditingGeneral(false);
-    setEditingPricing(false);
     setEditingAccounting(false);
     setPickingLabels(false);
     setEditingDescription(false);
@@ -151,11 +146,6 @@ export default function DiscountPanel({
 
   const saveGeneral = async (edits: DiscountGeneral) => {
     if ((await onSaveGeneral?.(edits)) === false) return false;
-    setRecord((prev) => ({ ...prev, ...edits }));
-  };
-
-  const savePricing = async (edits: DiscountPricing) => {
-    if ((await onSavePricing?.(edits)) === false) return false;
     setRecord((prev) => ({ ...prev, ...edits }));
   };
 
@@ -280,7 +270,7 @@ export default function DiscountPanel({
         footer={
           !isLoading && inactive && canDeactivate ? (
             <PopoverFooter stretch>
-              <Button size="lg" variant="solid" leftIcon="refresh" onClick={reactivate}>
+              <Button size="lg" variant="subtle" leftIcon="refresh" onClick={reactivate}>
                 Reactivate
               </Button>
             </PopoverFooter>
@@ -320,13 +310,6 @@ export default function DiscountPanel({
                 canEdit={canEditModules}
                 hasSubtypes={DISCOUNT_SUBTYPES.length > 0}
                 missingSubtype={missing.subtype}
-                isLoading={isLoading}
-              />
-
-              <PricingModule
-                discount={record}
-                onEdit={() => setEditingPricing(true)}
-                canEdit={canEditModules}
                 isLoading={isLoading}
               />
 
@@ -434,13 +417,6 @@ export default function DiscountPanel({
         onSave={saveGeneral}
         breakpoint={breakpoint}
       />
-      <EditPricingDialog
-        open={editingPricing}
-        onClose={() => setEditingPricing(false)}
-        discount={record}
-        onSave={savePricing}
-        breakpoint={breakpoint}
-      />
       <EditAccountingDialog
         open={editingAccounting}
         onClose={() => setEditingAccounting(false)}
@@ -514,4 +490,4 @@ export default function DiscountPanel({
 }
 
 // Re-exported so a consumer can type its handlers without reaching inside.
-export type { DiscountGeneral, DiscountPanelProps, DiscountPermissions, DiscountPricing } from "./DiscountPanel.types";
+export type { DiscountGeneral, DiscountPanelProps, DiscountPermissions } from "./DiscountPanel.types";

@@ -79,8 +79,8 @@ fill on top of it through the `--card-body-fill` custom property.
 
 Use a card when the whole container is one target — the person taps it to open or pick
 the thing it shows. Do not use a card for a block that only holds content and has
-nothing to tap. A plain container is enough there, and a card's shadow and hover
-promise an action that never happens.
+nothing to tap. A plain container is enough there, and a card's shadow promises an
+action that never happens.
 
 <Canvas of={CardStories.WhenToUse} />
 
@@ -166,6 +166,10 @@ focused drop it, so the card sits flat while it is engaged.
 
 Hover is wrapped in `@media (hover: hover)`, so a touch device never leaves a sticky
 hover behind after a tap.
+
+A card without an `onClick` has no hovered, pressed or focused state, and the cursor
+stays the default one. Use this when the card can be read but not opened, for example
+when a person has no permission to edit.
 
 | State | Body fill | Shadow | Edge |
 | --- | --- | --- | --- |

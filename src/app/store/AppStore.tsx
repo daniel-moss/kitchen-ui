@@ -15,6 +15,7 @@ import { ChargeRow, DISCOUNTS, OTHER } from "../chargesData";
 import { vendorCostRowsOf } from "../../modules/Product/SidePanel/vendorCostRules";
 import { HistorySources } from "../../modules/shared/pricebookHistory";
 import { stockLevel } from "../../modules/Product/NewProductForm/productRules";
+import { PricebookName, pricebookNames } from "../../modules/shared/pricebookNames";
 import { TAX_RATE_ROWS as SEED_TAX_RATES, TaxRateRow } from "../taxRatesData";
 
 // THE APP'S WRITABLE LAYER — what a demo changes, and what every screen reads.
@@ -64,7 +65,7 @@ export interface NewTaxRateInput {
 
 /**
  * The fields the "Labor rate" side panel can change: the General pair, the
- * whole Pricing module, the accounting account, the three text/label modules,
+ * whole Base price module, the modifiers, the accounting account, the three text/label modules,
  * and the two status flags its actions flip.
  */
 export type LaborRatePatch = Partial<
@@ -76,6 +77,7 @@ export type LaborRatePatch = Partial<
     | "cost"
     | "rate"
     | "taxable"
+    | "modifiers"
     | "priceStrategy"
     | "priceAdjustmentAmount"
     | "priceAdjustmentPercent"
@@ -91,7 +93,7 @@ export type LaborRatePatch = Partial<
 
 /**
  * The fields the "Other charge" side panel can change (2026-11-23): the
- * General and Pricing modules, accounting, labels, the two texts and the
+ * General, Base price and Modifiers modules, accounting, labels, the two texts and the
  * status flags.
  */
 export type OtherChargePatch = Partial<
@@ -105,6 +107,7 @@ export type OtherChargePatch = Partial<
     | "fixedMarkup"
     | "percentMarkup"
     | "taxable"
+    | "modifiers"
     | "labelIds"
     | "summary"
     | "notes"
@@ -121,7 +124,7 @@ export type DiscountPatch = Partial<
 
 /**
  * The fields the "Product" side panel can change (its Details tab, 2026-11-17):
- * the General and Pricing modules, labels, the two texts and the status flags.
+ * the General, Base price and Modifiers modules, labels, the two texts and the status flags.
  */
 export type ProductPatch = Partial<
   Pick<
@@ -139,6 +142,7 @@ export type ProductPatch = Partial<
     | "fixedMarkup"
     | "percentMarkup"
     | "taxable"
+    | "modifiers"
     | "labelIds"
     | "summary"
     | "notes"
@@ -258,7 +262,7 @@ interface AppStoreValue {
   createDiscount: (input: NewDiscount) => string;
   /** Removes a discount. Only a discount in Review can be deleted — the panel enforces that. */
   deleteDiscount: (id: string) => void;
-  /** Saves a product's whole vendor cost list, with the Pricing module and preferred vendor it leads to. */
+  /** Saves a product's whole vendor cost list, with the Base price module and preferred vendor it leads to. */
   setVendorCosts: (productId: string, costs: NewProductVendorCost[], patch: ProductPatch) => void;
 
   /**
@@ -843,6 +847,18 @@ export const useJobs = (): Job[] => useAppStore().jobs;
 
 /** One job by id, edits applied — undefined when the id is not in the database. */
 export const useJob = (id: string): Job | undefined => useAppStore().jobById.get(id);
+
+/**
+ * Every name in the pricebook as it is in this session, any type, inactive
+ * included — what each pricebook form's Name field is compared with.
+ */
+export const usePricebookNames = (): PricebookName[] => {
+  const { laborRates, products, otherCharges, discounts, taxRates } = useAppStore();
+  return useMemo(
+    () => pricebookNames({ laborRates, products, otherCharges, discounts, taxRates }),
+    [laborRates, products, otherCharges, discounts, taxRates],
+  );
+};
 
 /** Every tax rate, edits applied — the list reads this. */
 export const useTaxRates = (): TaxRateRow[] => useAppStore().taxRates;

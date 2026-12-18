@@ -31,8 +31,10 @@ const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   },
   ref,
 ) {
-  // Not interactive while disabled, loading, dragging, or showing the error state.
-  const interactive = !disabled && !loading && !error && !dragging;
+  // Interactive only with an `onClick` — a card with nothing to tap must not
+  // hover or press (Daniel, 2026-12-16) — and never while disabled, loading,
+  // dragging, or showing the error state.
+  const interactive = !!onClick && !disabled && !loading && !error && !dragging;
   // A banner always carries its matching ring.
   const showRing = alertRing || !!banner;
 
@@ -41,7 +43,7 @@ const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!interactive || !onClick) return;
+    if (!interactive) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onClick(e as unknown as MouseEvent<HTMLElement>);
@@ -65,8 +67,8 @@ const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
       style={bodyStyle}
       onClick={interactive ? onClick : undefined}
       onKeyDown={handleKeyDown}
-      role={interactive && onClick ? "button" : undefined}
-      tabIndex={interactive && onClick ? 0 : undefined}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
     >
       {children}
     </div>

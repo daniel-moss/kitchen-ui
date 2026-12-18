@@ -5,7 +5,7 @@ import ValueDisplayGroup from "../../../components/ValueDisplay/ValueDisplayGrou
 import { LaborItem } from "../../../data/db";
 import { formatAmount, formatMarkup, priceStrategyOf, rateTypeOf, taxabilityOf } from "../laborRateData";
 
-// The Labor rate panel's "Pricing" module (Figma 3015-4365) — the money half
+// The Labor rate panel's "Base price" module (Figma 3015-4365) — the money half
 // of the record, which the Tax rate panel has no equivalent of.
 //
 //   Type            Hourly / Flat. It decides the "/hr" suffix on Cost and Price.
@@ -18,7 +18,7 @@ import { formatAmount, formatMarkup, priceStrategyOf, rateTypeOf, taxabilityOf }
 //                   only".
 //   Taxability      "Only shown when a service company uses taxes".
 
-interface PricingModuleProps {
+interface BasePriceModuleProps {
   rate: LaborItem;
   onEdit: () => void;
   /** Hidden while the rate is inactive, or without the edit permission. */
@@ -28,19 +28,19 @@ interface PricingModuleProps {
   isLoading?: boolean;
 }
 
-export default function PricingModule({
+export default function BasePriceModule({
   rate,
   onEdit,
   canEdit = true,
   useTaxes = true,
   isLoading = false,
-}: PricingModuleProps) {
+}: BasePriceModuleProps) {
   return (
     <DisplayModule
-      title="Pricing"
+      title="Base price"
       slotRight={
         isLoading || !canEdit ? undefined : (
-          <IconButton icon="pen" variant="ghost" size="md" aria-label="Edit pricing" onClick={onEdit} />
+          <IconButton icon="pen" variant="ghost" size="md" aria-label="Edit base price" onClick={onEdit} />
         )
       }
       content={

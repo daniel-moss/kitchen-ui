@@ -190,6 +190,7 @@ export default function BillingIntentionFields<Value extends JobBilling>({
           {billingClient && (
             <Card
               padding={4}
+              onClick={() => {}}
               status={billingIssues.length > 0 ? "warning" : undefined}
               banner={billingIssues.length > 0 ? { children: "Your attention required", ctaLabel: "Review" } : undefined}
             >

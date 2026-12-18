@@ -15,6 +15,7 @@ import companyLogoLight from "../../assets/sources/roopairs-light.svg";
 import { semanticIcons } from "../../styles/semanticIcons";
 import { noop } from "../../stories/helpers";
 
+import { canCreate, canOpenPage } from "./access";
 import { useNewJob } from "./newJob";
 import { useNewLaborRate } from "./laborRates";
 import { useNewDiscount } from "./discounts";
@@ -124,51 +125,59 @@ export const createMenu = ({
   onCreateDiscount: () => void;
   onCreateTaxRate: () => void;
 }) => (
+  // Each entry follows the signed-in user's Create permission (2026-12-15);
+  // a parent whose sub-menu has nothing left disappears with it.
   <MenuItemGroup>
-    <MenuItem label="Estimate" slotLeft={slot(semanticIcons.estimate)} />
-    <MenuItem
-      label="Job"
-      slotLeft={slot(semanticIcons.job)}
-      subMenu={
-        <MenuItemGroup>
-          <MenuItem label="Job" slotLeft={slot(semanticIcons.job)} onClick={onCreateJob} />
-          {/* "Series", not "Job series" (Daniel, 2026-09-14) — the sub-menu's
-              title already says "Create job", like the sidebar stack's short
-              labels (Requests / Jobs / Series). */}
-          <MenuItem label="Series" slotLeft={slot(semanticIcons.series)} />
-        </MenuItemGroup>
-      }
-      subMenuTitle="Create job"
-    />
-    <MenuItem
-      label="Invoice"
-      slotLeft={slot(semanticIcons.invoice)}
-      subMenu={
-        <MenuItemGroup>
-          <MenuItem label="Invoice" slotLeft={slot(semanticIcons.invoice)} />
-          <MenuItem label="Credit note" slotLeft={slot(semanticIcons.creditNote)} />
-        </MenuItemGroup>
-      }
-      subMenuTitle="Create invoice"
-    />
+    {canCreate("estimates") && <MenuItem label="Estimate" slotLeft={slot(semanticIcons.estimate)} />}
+    {canCreate("jobs") && (
+      <MenuItem
+        label="Job"
+        slotLeft={slot(semanticIcons.job)}
+        subMenu={
+          <MenuItemGroup>
+            <MenuItem label="Job" slotLeft={slot(semanticIcons.job)} onClick={onCreateJob} />
+            {/* "Series", not "Job series" (Daniel, 2026-09-14) — the sub-menu's
+                title already says "Create job", like the sidebar stack's short
+                labels (Requests / Jobs / Series). */}
+            <MenuItem label="Series" slotLeft={slot(semanticIcons.series)} />
+          </MenuItemGroup>
+        }
+        subMenuTitle="Create job"
+      />
+    )}
+    {canCreate("invoices") && (
+      <MenuItem
+        label="Invoice"
+        slotLeft={slot(semanticIcons.invoice)}
+        subMenu={
+          <MenuItemGroup>
+            <MenuItem label="Invoice" slotLeft={slot(semanticIcons.invoice)} />
+            <MenuItem label="Credit note" slotLeft={slot(semanticIcons.creditNote)} />
+          </MenuItemGroup>
+        }
+        subMenuTitle="Create invoice"
+      />
+    )}
     <MenuItem label="Purchase order" slotLeft={slot(semanticIcons.purchaseOrder)} />
     <MenuItem label="Bill" slotLeft={slot(semanticIcons.bill)} />
     <MenuItem label="Vendor" slotLeft={slot(semanticIcons.vendor)} />
     <MenuItem label="Client" slotLeft={slot(semanticIcons.clientGeneric)} />
-    <MenuItem
-      label="Pricebook item"
-      slotLeft={slot(semanticIcons.pricebook)}
-      subMenu={
-        <MenuItemGroup>
-          <MenuItem label="Labor rate" slotLeft={slot(semanticIcons.laborRate)} onClick={onCreateLaborRate} />
-          <MenuItem label="Product" slotLeft={slot(semanticIcons.product)} onClick={onCreateProduct} />
-          <MenuItem label="Other charge" slotLeft={slot(semanticIcons.other)} onClick={onCreateOtherCharge} />
-          <MenuItem label="Discount" slotLeft={slot(semanticIcons.discount)} onClick={onCreateDiscount} />
-          <MenuItem label="Tax rate" slotLeft={slot(semanticIcons.taxRate)} onClick={onCreateTaxRate} />
-        </MenuItemGroup>
-      }
-      subMenuTitle="Create pricebook item"
-    />
+    {canCreate("pricebook") && (
+      <MenuItem
+        label="Pricebook item"
+        slotLeft={slot(semanticIcons.pricebook)}
+        subMenu={
+          <MenuItemGroup>
+            <MenuItem label="Labor rate" slotLeft={slot(semanticIcons.laborRate)} onClick={onCreateLaborRate} />
+            <MenuItem label="Product" slotLeft={slot(semanticIcons.product)} onClick={onCreateProduct} />
+            <MenuItem label="Other charge" slotLeft={slot(semanticIcons.other)} onClick={onCreateOtherCharge} />
+            <MenuItem label="Discount" slotLeft={slot(semanticIcons.discount)} onClick={onCreateDiscount} />
+            <MenuItem label="Tax rate" slotLeft={slot(semanticIcons.taxRate)} onClick={onCreateTaxRate} />
+          </MenuItemGroup>
+        }
+        subMenuTitle="Create pricebook item"
+      />
+    )}
   </MenuItemGroup>
 );
 
@@ -192,40 +201,48 @@ export const navContent = (
 ) => (
   <>
     <SidebarNavItem icon="house">Home</SidebarNavItem>
-    <SidebarNavItem
-      icon={semanticIcons.estimate}
-      active={page === "estimates"}
-      onClick={() => onNavigate("estimates")}
-    >
-      Estimates
-    </SidebarNavItem>
-    <SidebarNavItemGroup
-      icon={semanticIcons.job}
-      label="Jobs"
-      open={jobsStack.open}
-      onOpenChange={jobsStack.onOpenChange}
-    >
-      <SidebarNavItem type="stackItem">Requests</SidebarNavItem>
-      <SidebarNavItem type="stackItem" active={page === "jobs"} onClick={() => onNavigate("jobs")}>
-        Jobs
+    {/* An object's pages show only with its List = Full (2026-12-15) —
+        production's navigation rule. A stack with no page left goes too. */}
+    {canOpenPage("estimates") && (
+      <SidebarNavItem
+        icon={semanticIcons.estimate}
+        active={page === "estimates"}
+        onClick={() => onNavigate("estimates")}
+      >
+        Estimates
       </SidebarNavItem>
-      <SidebarNavItem type="stackItem" active={page === "series"} onClick={() => onNavigate("series")}>
-        Series
-      </SidebarNavItem>
-    </SidebarNavItemGroup>
-    <SidebarNavItemGroup
-      icon={semanticIcons.invoice}
-      label="Invoices"
-      open={invoicesStack.open}
-      onOpenChange={invoicesStack.onOpenChange}
-    >
-      <SidebarNavItem type="stackItem" active={page === "invoices"} onClick={() => onNavigate("invoices")}>
-        Invoices
-      </SidebarNavItem>
-      <SidebarNavItem type="stackItem" active={page === "creditNotes"} onClick={() => onNavigate("creditNotes")}>
-        Credit notes
-      </SidebarNavItem>
-    </SidebarNavItemGroup>
+    )}
+    {canOpenPage("jobs") && (
+      <SidebarNavItemGroup
+        icon={semanticIcons.job}
+        label="Jobs"
+        open={jobsStack.open}
+        onOpenChange={jobsStack.onOpenChange}
+      >
+        <SidebarNavItem type="stackItem">Requests</SidebarNavItem>
+        <SidebarNavItem type="stackItem" active={page === "jobs"} onClick={() => onNavigate("jobs")}>
+          Jobs
+        </SidebarNavItem>
+        <SidebarNavItem type="stackItem" active={page === "series"} onClick={() => onNavigate("series")}>
+          Series
+        </SidebarNavItem>
+      </SidebarNavItemGroup>
+    )}
+    {canOpenPage("invoices") && (
+      <SidebarNavItemGroup
+        icon={semanticIcons.invoice}
+        label="Invoices"
+        open={invoicesStack.open}
+        onOpenChange={invoicesStack.onOpenChange}
+      >
+        <SidebarNavItem type="stackItem" active={page === "invoices"} onClick={() => onNavigate("invoices")}>
+          Invoices
+        </SidebarNavItem>
+        <SidebarNavItem type="stackItem" active={page === "creditNotes"} onClick={() => onNavigate("creditNotes")}>
+          Credit notes
+        </SidebarNavItem>
+      </SidebarNavItemGroup>
+    )}
     {/* Navigates since 2026-09-15 — the POs page. A top-level item like
         Bills: POs are the buying side of the vendor relationship, so no
         group collapses around it. The sidebar spells the name out (the
@@ -241,9 +258,11 @@ export const navContent = (
     </SidebarNavItem>
     {/* Navigates since 2026-09-15 — the Vendors page. A top-level item like
         Bills and Purchase orders: the third of the vendor-side trio. */}
-    <SidebarNavItem icon={semanticIcons.vendor} active={page === "vendors"} onClick={() => onNavigate("vendors")}>
-      Vendors
-    </SidebarNavItem>
+    {canOpenPage("vendors") && (
+      <SidebarNavItem icon={semanticIcons.vendor} active={page === "vendors"} onClick={() => onNavigate("vendors")}>
+        Vendors
+      </SidebarNavItem>
+    )}
     {/* Navigates since 2026-09-16 — the Clients page, the customer
         directory. A top-level item like Vendors. */}
     <SidebarNavItem icon={semanticIcons.clientGeneric} active={page === "clients"} onClick={() => onNavigate("clients")}>
@@ -254,28 +273,30 @@ export const navContent = (
         day. The stack is the first in the sidebar with no display-only
         children left, and it follows the page like the Jobs and Invoices
         ones. */}
-    <SidebarNavItemGroup
-      icon={semanticIcons.pricebook}
-      label="Pricebook"
-      open={pricebookStack.open}
-      onOpenChange={pricebookStack.onOpenChange}
-    >
-      <SidebarNavItem type="stackItem" active={page === "labor"} onClick={() => onNavigate("labor")}>
-        Labor rates
-      </SidebarNavItem>
-      <SidebarNavItem type="stackItem" active={page === "products"} onClick={() => onNavigate("products")}>
-        Products
-      </SidebarNavItem>
-      <SidebarNavItem type="stackItem" active={page === "other"} onClick={() => onNavigate("other")}>
-        Other charges
-      </SidebarNavItem>
-      <SidebarNavItem type="stackItem" active={page === "discounts"} onClick={() => onNavigate("discounts")}>
-        Discounts
-      </SidebarNavItem>
-      <SidebarNavItem type="stackItem" active={page === "taxRates"} onClick={() => onNavigate("taxRates")}>
-        Tax rates
-      </SidebarNavItem>
-    </SidebarNavItemGroup>
+    {canOpenPage("labor") && (
+      <SidebarNavItemGroup
+        icon={semanticIcons.pricebook}
+        label="Pricebook"
+        open={pricebookStack.open}
+        onOpenChange={pricebookStack.onOpenChange}
+      >
+        <SidebarNavItem type="stackItem" active={page === "labor"} onClick={() => onNavigate("labor")}>
+          Labor rates
+        </SidebarNavItem>
+        <SidebarNavItem type="stackItem" active={page === "products"} onClick={() => onNavigate("products")}>
+          Products
+        </SidebarNavItem>
+        <SidebarNavItem type="stackItem" active={page === "other"} onClick={() => onNavigate("other")}>
+          Other charges
+        </SidebarNavItem>
+        <SidebarNavItem type="stackItem" active={page === "discounts"} onClick={() => onNavigate("discounts")}>
+          Discounts
+        </SidebarNavItem>
+        <SidebarNavItem type="stackItem" active={page === "taxRates"} onClick={() => onNavigate("taxRates")}>
+          Tax rates
+        </SidebarNavItem>
+      </SidebarNavItemGroup>
+    )}
     {/* NINE items since 2026-09-26 (Daniel), in the order the Mobile menu
         page's overflow board draws them (22623-10051). They are display-only,
         like the rest of the Reports stack — the reports themselves are not
@@ -437,12 +458,14 @@ export const AppBottomBar = ({ page, onNavigate }: { page: Page; onNavigate: (ne
     <>
       <BottomBarNav breakpoint="mobile" className={styles.bottomBar}>
         <BottomBarNavItem icon="house" label="Home" />
-        <BottomBarNavItem
-          icon={semanticIcons.job}
-          label="Jobs"
-          active={page === "jobs"}
-          onClick={() => onNavigate("jobs")}
-        />
+        {canOpenPage("jobs") && (
+          <BottomBarNavItem
+            icon={semanticIcons.job}
+            label="Jobs"
+            active={page === "jobs"}
+            onClick={() => onNavigate("jobs")}
+          />
+        )}
         {/* A PLAIN item since 2026-09-03 (Daniel + node 1502-14983): bare
             `plus`, regular weight — the Create adjustment (`strong`,
             circle-plus) is gone from the design and the component. */}

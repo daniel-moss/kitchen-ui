@@ -6,7 +6,7 @@
 //   import { CLIENTS, locationsOf, warrantiesOf } from "../../data/db";
 
 import { BILLS, CLIENT_CONTACTS, COMPANY, CLIENTS, CREDIT_NOTES, EQUIPMENT, EQUIPMENT_FILES, EQUIPMENT_LABELS, ESTIMATES, INVOICES, JOB_LABELS, JOB_SERIES, JOBS, LABOR_ITEMS, LOCATION_CONTACTS, LOCATIONS, PRODUCT_ITEMS, PURCHASE_ORDERS, SHIPPING_CARRIERS, SHIPPING_METHODS, TAX_RATE_ITEMS, TODAY, VENDORS, WARRANTIES } from "./db";
-import { Bill, Client, ClientContact, CreditNote, Equipment, EquipmentLabel, Estimate, Invoice, Job, JobLabel, JobSeries, JobSubStatusRecord, LaborItem, Location, LocationContact, ProductItem, PurchaseOrder, TaxRateItem, Vendor, Warranty } from "./types";
+import { Bill, Client, ClientContact, CreditNote, Equipment, EquipmentLabel, Estimate, Invoice, Job, JobLabel, JobSeries, JobSubStatusRecord, LaborItem, Location, LocationContact, ProductItem, PurchaseOrder, TaxRateItem, Vendor, Warranty, PermissionAction, PermissionLevel, ViewerPermissions } from "./types";
 
 export * from "./types";
 export {
@@ -258,6 +258,9 @@ export { activeInventoryLocations, INVENTORY_LEVELS, inventoryLevelsOf, inventor
 export type { InventoryLevel } from "./inventoryLevels";
 export type { Charge, ChargeGroup, DiscountLine, LaborLine, OtherLine, ProductLine } from "./jobCharges";
 
+// The modifiers of the demo pricebook items, by item id (2026-12-18).
+export { PRICEBOOK_MODIFIERS } from "./modifiers";
+
 // The files a visit produced (2026-09-28).
 export { filesOf } from "./jobFiles";
 export type { JobFile, JobFileKind } from "./jobFiles";
@@ -334,3 +337,26 @@ export const estimatesForEquipment = (equipmentId: string): Estimate[] =>
 
 export const invoicesForEquipment = (equipmentId: string): Invoice[] =>
   INVOICES.filter((row) => row.equipmentIds?.includes(equipmentId) === true && row.statusChangedAt != null);
+
+const LEVEL_RANK: Record<PermissionLevel, number> = { none: 0, restricted: 1, full: 2 };
+
+/**
+ * Does the signed-in user have at least `level` for this object and action?
+ * Production's `hasPermission(key, PERMISSION_LEVEL.X)`. Reads COMPANY at call
+ * time, so a Demo-settings change applies on the next render.
+ */
+/**
+ * The signed-in user may change a Subtype (production
+ * `cannot_classify_subtypes` off). Read at render time.
+ */
+export function canClassifySubtypes(): boolean {
+  return COMPANY.viewerFlags.canClassifySubtypes;
+}
+
+export function hasPermission(
+  object: keyof ViewerPermissions,
+  action: PermissionAction,
+  level: Exclude<PermissionLevel, "none"> = "restricted",
+): boolean {
+  return LEVEL_RANK[COMPANY.viewerPermissions[object][action]] >= LEVEL_RANK[level];
+}

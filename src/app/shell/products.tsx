@@ -10,6 +10,7 @@ import {
 
 import {
   activeInventoryLocations,
+  canClassifySubtypes,
   COMPANY,
   PRODUCT_LABELS,
   PRODUCT_SUBTYPES,
@@ -21,10 +22,11 @@ import {
 import { Breakpoint } from "../../hooks/useIsDesktop";
 import NewProductForm from "../../modules/Product/NewProductForm/NewProductForm";
 import ProductPanel from "../../modules/Product/SidePanel/ProductPanel";
-import { useAppStore, useProduct } from "../store/AppStore";
+import { useAppStore, usePricebookNames, useProduct } from "../store/AppStore";
 import { createListPanelContext, useListPanel, usePanelState } from "./listPanel";
 import { pricebookHistoryRows } from "../../modules/shared/pricebookHistory";
 import { openHistoryRow } from "./pricebookHistory";
+import { pricebookPermissions } from "../../modules/shared/pricebookPermissions";
 
 // ONE "New product" form for the whole app — the arrangement shell/taxRates.tsx
 // and shell/laborRates.tsx set up, for the same reason: the form is an overlay
@@ -112,6 +114,8 @@ export function ProductsProvider({
     historySources,
   } = useAppStore();
 
+  const takenNames = usePricebookNames();
+
   // Stable, so a memoised consumer (the list's top bar) does not re-render on
   // every app render.
   const openForm = useCallback(() => setFormOpen(true), []);
@@ -146,14 +150,13 @@ export function ProductsProvider({
           onClose={closeForm}
           subtypes={PRODUCT_SUBTYPES}
           requireSubtypes={COMPANY.requireSubtypes}
+          cannotClassifySubtypes={!canClassifySubtypes()}
           useTaxes={COMPANY.useTaxes}
           defaultIsTaxable={COMPANY.pricebookDefaultTaxableProduct}
           inventory={inventorySetup()}
           quickbooks={quickbooksSetup()}
-          // The duplicate-name check. Production's uniqueness spans every
-          // pricebook item of the company; the app only has these products, so
-          // that is what it can offer.
-          existingNames={products.map((item) => item.name)}
+          // The duplicate-name check spans the whole pricebook, like production's.
+          existingNames={takenNames}
           onCreated={(input) => {
             // Remembered for onOpenCreated: only the store knows the new id.
             createdId.current = createProduct(input);
@@ -167,13 +170,14 @@ export function ProductsProvider({
 
         {product != null && (
           <ProductPanel
+            permissions={pricebookPermissions()}
             open={panelId != null}
             onClose={closePanel}
             // Opened from its list: non-modal, the list stays usable.
             isModal={!fromList}
             product={product}
             labelPool={LABEL_POOL}
-            existingNames={products.map((row) => row.name)}
+            existingNames={takenNames}
             registeredBarcodes={Object.fromEntries(
               products
                 .filter((row) => row.id !== product.id && row.barcode)
@@ -200,7 +204,8 @@ export function ProductsProvider({
                 preferredVendorId: costs.find((cost) => cost.isPreferred)?.vendorId,
               })
             }
-            onSavePricing={(edits) =>
+            onSaveModifiers={(modifiers) => updateProduct(product.id, { modifiers })}
+            onSaveBasePrice={(edits) =>
               updateProduct(product.id, {
                 ...edits,
                 // The cost typed under Manual is what a later switch back restores.

@@ -30,7 +30,7 @@ const PRICE_STRATEGY_NAMES: Record<PriceStrategy, string> = {
   percentMarkup: "Percent markup",
 };
 
-/** The price strategy, in the words the Pricing form's three options use. */
+/** The price strategy, in the words the Base price form's three options use. */
 export const priceStrategyOf = (charge: ChargeItem) => PRICE_STRATEGY_NAMES[charge.priceStrategy ?? "manual"];
 
 /**

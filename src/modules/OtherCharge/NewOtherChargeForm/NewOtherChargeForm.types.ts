@@ -1,4 +1,5 @@
 import { PriceStrategy, PricebookSubtype, QuickbooksAccount } from "../../../data/db/types";
+import { PricebookName } from "../../shared/pricebookNames";
 
 /** What the form hands back — one new other charge (production `PriceBookItem`, type 3). */
 export interface NewOtherCharge {
@@ -72,7 +73,7 @@ export interface NewOtherChargeFormProps {
    * it case-insensitively across the WHOLE pricebook, so the caller passes
    * whatever it knows.
    */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
 
   /**
    * Create. Return `false` (or a Promise of it) to say it FAILED: the form

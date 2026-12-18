@@ -9,12 +9,12 @@ import RadioItem from "../../../components/Radio/RadioItem";
 import { toast } from "../../../components/Toast/Toaster";
 import { LaborItem } from "../../../data/db";
 import LaborPricingFields, { pricingOf, useLaborPricing } from "../../NewLaborRateForm/LaborPricingFields";
-import { LaborRatePricing } from "../LaborRatePanel.types";
+import { LaborRateBasePrice } from "../LaborRatePanel.types";
 
 import styles from "../LaborRatePanel.module.scss";
 
-// The labor rate's "Pricing" edit form (Figma 3015-4375): a default Dialog
-// titled "Pricing" with Type, Cost, Price strategy and Taxability, pre-filled —
+// The labor rate's "Base price" edit form (Figma 3015-4375): a default Dialog
+// titled "Base price" with Type, Cost, Price strategy and Taxability, pre-filled —
 // the same pricing fields the "Create" form uses, so the two can not drift.
 //
 // A saved labor rate always has a type, so Cost and Price strategy are always
@@ -22,7 +22,7 @@ import styles from "../LaborRatePanel.module.scss";
 // the money, and the strategy decides whether the price was typed or derived
 // from the cost.
 
-interface EditPricingDialogProps {
+interface EditBasePriceDialogProps {
   open: boolean;
   onClose: () => void;
   rate: LaborItem;
@@ -32,11 +32,11 @@ interface EditPricingDialogProps {
    * Save. Return `false` (or a Promise of it) to say the save FAILED: the form
    * shows the designed error toast and stays open with the values intact.
    */
-  onSave: (edits: LaborRatePricing) => void | boolean | Promise<void | boolean>;
+  onSave: (edits: LaborRateBasePrice) => void | boolean | Promise<void | boolean>;
   breakpoint?: "auto" | "desktop" | "mobile";
 }
 
-export default function EditPricingDialog({ open, onClose, rate, useTaxes = true, onSave, breakpoint = "auto" }: EditPricingDialogProps) {
+export default function EditBasePriceDialog({ open, onClose, rate, useTaxes = true, onSave, breakpoint = "auto" }: EditBasePriceDialogProps) {
   const pricing = useLaborPricing(pricingOf(rate));
   const [isTaxable, setIsTaxable] = useState(rate.taxable);
   const [showErrors, setShowErrors] = useState(false);
@@ -67,19 +67,19 @@ export default function EditPricingDialog({ open, onClose, rate, useTaxes = true
     }
 
     // Only the chosen strategy's markup travels; the other is cleared.
-    const edits: LaborRatePricing = { ...saved, taxable: isTaxable };
+    const edits: LaborRateBasePrice = { ...saved, taxable: isTaxable };
 
     if ((await onSave(edits)) === false) {
       toast({
         type: "error",
         variant: "detailed",
-        title: 'Couldn\'t update "Pricing" module',
+        title: 'Couldn\'t update "Base price" module',
         caption: "Something went wrong. Please try again.",
       });
       return;
     }
 
-    toast({ type: "success", title: '"Pricing" module updated' });
+    toast({ type: "success", title: '"Base price" module updated' });
     onClose();
   };
 
@@ -87,7 +87,7 @@ export default function EditPricingDialog({ open, onClose, rate, useTaxes = true
     <Dialog
       open={open}
       onClose={onClose}
-      title="Pricing"
+      title="Base price"
       breakpoint={breakpoint}
       confirmOnDismiss={dirty}
       footer={

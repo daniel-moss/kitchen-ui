@@ -1,19 +1,20 @@
-import { LaborItem } from "../../data/db";
+import { LaborItem, PricebookModifier } from "../../data/db";
 import { HistoryRow } from "../EquipmentPanel/equipmentData";
+import { PricebookName } from "../shared/pricebookNames";
 
-/** The panel's three tabs. Accounting exists only with `hasQuickbooksAccounting`. */
-export type LaborRatePanelTab = "details" | "accounting" | "history";
+/** The panel's four tabs. Accounting exists only with `hasQuickbooksAccounting`. */
+export type LaborRatePanelTab = "details" | "pricing" | "accounting" | "history";
 
 /** What the "General" form hands back — the editable half of that module. */
 export type LaborRateGeneral = Pick<LaborItem, "name" | "subtypeId">;
 
 /**
- * What the "Pricing" form hands back. The whole module travels together: a
+ * What the "Base price" form hands back. The whole module travels together: a
  * unit type decides the suffix on both money fields, and a price strategy
  * decides whether the rate was typed or derived — so saving one without the
  * others could leave the three disagreeing.
  */
-export type LaborRatePricing = Pick<
+export type LaborRateBasePrice = Pick<
   LaborItem,
   "unitType" | "cost" | "rate" | "taxable" | "priceStrategy" | "priceAdjustmentAmount" | "priceAdjustmentPercent"
 >;
@@ -45,8 +46,10 @@ export interface LaborRatePermissions {
 export interface LaborRatePanelActions {
   /** Save from the "General" form — the name and the subtype. */
   onSaveGeneral?: (edits: LaborRateGeneral) => void | boolean | Promise<void | boolean>;
-  /** Save from the "Pricing" form — the whole money module at once. */
-  onSavePricing?: (edits: LaborRatePricing) => void | boolean | Promise<void | boolean>;
+  /** Save from the "Base price" form — the whole money module at once. */
+  onSaveBasePrice?: (edits: LaborRateBasePrice) => void | boolean | Promise<void | boolean>;
+  /** Any change of the "Modifiers" module — the item's WHOLE list after it. */
+  onSaveModifiers?: (modifiers: PricebookModifier[]) => void | boolean | Promise<void | boolean>;
   /** Save from the "Accounting" form — the QuickBooks revenue account's id. */
   onSaveAccounting?: (quickbooksAccountId: string) => void | boolean | Promise<void | boolean>;
   /** Save from the Labels picker — label NAMES, in pick order. */
@@ -97,7 +100,7 @@ export interface LaborRatePanelProps extends LaborRatePanelActions {
    * production's `description` is unique per company. The rate's own name is
    * ignored, so re-saving it unchanged is never an error.
    */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   /**
    * The company requires a subtype on a pricebook item
    * (`ServiceCompany.require_subtypes`). The "General" form then loses the
@@ -105,7 +108,7 @@ export interface LaborRatePanelProps extends LaborRatePanelActions {
    */
   requireSubtypes?: boolean;
   /**
-   * The company uses taxes. False drops the Taxability row and the Pricing
+   * The company uses taxes. False drops the Taxability row and the Base price
    * form's field ("Only shown when a company uses taxes"). Default true.
    */
   useTaxes?: boolean;

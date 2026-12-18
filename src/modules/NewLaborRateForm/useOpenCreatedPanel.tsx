@@ -4,6 +4,8 @@ import { LABOR_LABELS, LaborItem } from "../../data/db";
 import LaborRatePanel from "../LaborRatePanel/LaborRatePanel";
 
 import { NewLaborRate } from "./NewLaborRateForm.types";
+import { pricebookPermissions } from "../shared/pricebookPermissions";
+import { PricebookName } from "../shared/pricebookNames";
 
 // Stories only: the "Create" button "opens the SidePanel" on the rate it just
 // made (the Create button's annotation, step 5). The form only hands the new
@@ -52,7 +54,7 @@ export function useOpenCreatedPanel({
   onCreated,
 }: {
   breakpoint: "desktop" | "mobile";
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   requireSubtypes?: boolean;
   hasQuickbooksAccounting?: boolean;
   onCreated?: (rate: LaborItem) => void;
@@ -74,6 +76,7 @@ export function useOpenCreatedPanel({
   const panel =
     rate == null ? null : (
       <LaborRatePanel
+        permissions={pricebookPermissions()}
         open={open}
         onClose={() => setOpen(false)}
         rate={rate}
@@ -83,7 +86,8 @@ export function useOpenCreatedPanel({
         hasQuickbooksAccounting={hasQuickbooksAccounting}
         breakpoint={breakpoint}
         onSaveGeneral={edit}
-        onSavePricing={edit}
+        onSaveModifiers={(modifiers) => edit({ modifiers })}
+        onSaveBasePrice={edit}
         onSaveAccounting={(quickbooksAccountId) => edit({ quickbooksAccountId })}
         onSaveLabels={(labels) =>
           edit({ labelIds: LABOR_LABELS.filter((label) => labels.includes(label.name)).map((label) => label.id) })

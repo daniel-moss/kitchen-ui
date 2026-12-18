@@ -3,19 +3,20 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../../components/Button/Button";
 import Toaster from "../../../components/Toast/Toaster";
-import { ChargeItem, LABOR_ITEMS, OTHER_ITEMS, OTHER_LABELS, PRODUCT_ITEMS } from "../../../data/db";
+import { ChargeItem, OTHER_ITEMS, OTHER_LABELS } from "../../../data/db";
 import { cap, DeviceFrame, noop } from "../../../stories/helpers";
 
 import GeneralModule from "./modules/GeneralModule";
-import PricingModule from "./modules/PricingModule";
+import BasePriceModule from "./modules/BasePriceModule";
 import OtherChargePanel from "./OtherChargePanel";
 import { OtherChargePermissions } from "./OtherChargePanel.types";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The "Other charge" side panel (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "↳ Other Charges" → Side Panel 3249-73484). One module every other charge
 // uses: the caller hands over the record, the panel renders the tabs and
-// modules — Details (General · Pricing · Labels · Description · Internal notes
-// · Info), Accounting and History.
+// modules — Details (General · Labels · Description · Internal notes · Info),
+// Pricing (Base price · Modifiers), Accounting and History.
 //
 // Demo charges out of the database, each one a case the panel draws:
 //   other-trip-charge          ACTIVE and synced, every module filled — the
@@ -49,7 +50,7 @@ const PERCENT_MARKUP = byId("other-refrigerant-reclaim");
 
 const LABEL_POOL = OTHER_LABELS.map((label) => label.name);
 /** Production's names are unique across the WHOLE pricebook. */
-const TAKEN_NAMES = [...OTHER_ITEMS, ...LABOR_ITEMS, ...PRODUCT_ITEMS].map((row) => row.name);
+const TAKEN_NAMES = pricebookNames();
 
 /**
  * A module shown on its own, at the width it has inside the panel (400px minus
@@ -112,7 +113,8 @@ const Demo = ({
         isLoading={isLoading}
         breakpoint={breakpoint}
         onSaveGeneral={(edits) => edit(edits)}
-        onSavePricing={(edits) => edit(edits)}
+        onSaveModifiers={(modifiers) => edit({ modifiers })}
+        onSaveBasePrice={(edits) => edit(edits)}
         onSaveAccounting={(quickbooksAccountId) => edit({ quickbooksAccountId })}
         onSaveLabels={(labels) => edit({ labelIds: labelIdsOf(labels) })}
         onSaveDescription={(summary) => edit({ summary })}
@@ -175,9 +177,9 @@ export const General: Story = {
   ),
 };
 
-/** The "Pricing" module on its own (Shared Modules → Pricing → Other Charge). A markup strategy adds its own row above Price. */
-export const Pricing: Story = {
-  name: '"Pricing" Module',
+/** The "Base price" module on its own (Shared Modules → Base price → Other Charge). A markup strategy adds its own row above Price. */
+export const BasePrice: Story = {
+  name: '"Base Price" Module',
   parameters: { layout: "centered" },
   render: () => (
     <ModuleColumn
@@ -186,7 +188,7 @@ export const Pricing: Story = {
         ["Fixed markup", FIXED_MARKUP],
         ["Percent markup", PERCENT_MARKUP],
       ]}
-      render={(record) => <PricingModule charge={record} onEdit={noop} />}
+      render={(record) => <BasePriceModule charge={record} onEdit={noop} />}
     />
   ),
 };

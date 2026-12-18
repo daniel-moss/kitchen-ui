@@ -1,0 +1,37 @@
+// A ⋯ menu's desktop card — see the note on `--z-menu` in the panels' styles.
+.anchoredMenu {
+  position: fixed;
+  z-index: var(--z-menu);
+}
+
+// A form's fields, 24px apart.
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-6); // 24px
+  align-items: stretch;
+}
+
+// The "Options" field (Figma 3367-36988): label, list and error 6px apart.
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-1_5); // 6px
+}
+
+// The cards use the field's full width, without ItemGroup's own 4px.
+div.optionList > div:first-child {
+  padding: 0;
+}
+
+// 10px between the cards, and before "Add option". It is part of the row, not
+// a gap, so a dragged card moves the others by the whole distance.
+.optionCard {
+  padding-bottom: var(--size-2_5); // 10px
+}
+
+// An option that came from a Checkbox and still has no label. It overrides the
+// color ItemTextLine sets on the same element.
+.noLabel.noLabel {
+  color: var(--text-warning);
+}

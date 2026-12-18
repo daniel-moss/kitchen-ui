@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import AlertBanner from "../../../components/AlertBanner/AlertBanner";
 import Button from "../../../components/Button/Button";
 import Dialog from "../../../components/Dialog/Dialog";
 import PopoverFooter from "../../../components/Popover/PopoverFooter";
@@ -52,6 +53,8 @@ export default function NewDiscountForm({
   const [amount, setAmount] = useState("");
   const [accountId, setAccountId] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  // The QuickBooks sync notice; dismissing it lasts until the form reopens.
+  const [bannerOpen, setBannerOpen] = useState(true);
   // Bumped on every blocked Create, so pressing it twice scrolls again.
   const [submitAttempt, setSubmitAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -65,6 +68,7 @@ export default function NewDiscountForm({
     setAmount("");
     setAccountId(null);
     setShowErrors(false);
+    setBannerOpen(true);
     setSubmitAttempt(0);
     setSubmitting(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -157,7 +161,15 @@ export default function NewDiscountForm({
       }
     >
       <div ref={bodyRef} className={styles.fields}>
-        <NameField value={name} onChange={setName} existingNames={existingNames} itemLabel="Discount" showErrors={showErrors} />
+        {/* "Only shown when a service company uses QuickBooks Desktop AND
+            chose the 'Detailed Split' line-item setup in settings." */}
+        {hasAccounting && bannerOpen && (
+          <AlertBanner type="card" status="info" orientation="vertical" onDismiss={() => setBannerOpen(false)}>
+            The discount won't be available for use in invoice or estimate line items until it's been synced with
+            QuickBooks Desktop
+          </AlertBanner>
+        )}
+        <NameField value={name} onChange={setName} existingNames={existingNames} showErrors={showErrors} />
 
         {/* "Only shown if subtype is required." */}
         {subtype.required && (

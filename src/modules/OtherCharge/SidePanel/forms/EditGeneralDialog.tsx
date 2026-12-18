@@ -10,6 +10,7 @@ import { NameField, nameIssues, SubtypeField, subtypeRules } from "../../../shar
 import { OtherChargeGeneral } from "../OtherChargePanel.types";
 
 import styles from "../OtherChargePanel.module.scss";
+import { PricebookName } from "../../../shared/pricebookNames";
 
 // The other charge's "General" edit form (the SHARED General module's edit
 // form): a default Dialog titled "General" with the module's two editable
@@ -26,7 +27,7 @@ interface EditGeneralDialogProps {
   onClose: () => void;
   charge: ChargeItem;
   /** Every other pricebook item's name — production's `description` is unique. */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   /** The company requires a subtype. */
   requireSubtypes?: boolean;
   /** Return `false` to say the save FAILED: the error toast shows and the form stays open. */
@@ -111,7 +112,6 @@ export default function EditGeneralDialog({
           onChange={setName}
           existingNames={existingNames}
           ownName={charge.name}
-          itemLabel="Other charge"
           showErrors={showErrors}
         />
         <SubtypeField

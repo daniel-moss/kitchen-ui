@@ -3,20 +3,21 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../components/Button/Button";
 import Toaster from "../../components/Toast/Toaster";
-import { LABOR_ITEMS, LABOR_LABELS, LaborItem, laborItemById } from "../../data/db";
+import { LABOR_LABELS, LaborItem, laborItemById } from "../../data/db";
 import { cap, DeviceFrame, noop } from "../../stories/helpers";
 
 import AccountingModule from "../shared/AccountingModule";
 import GeneralModule from "./modules/GeneralModule";
-import PricingModule from "./modules/PricingModule";
+import BasePriceModule from "./modules/BasePriceModule";
 import { laborRateStatusOf, accountingOf } from "./laborRateData";
 import LaborRatePanel from "./LaborRatePanel";
 import { LaborRatePermissions } from "./LaborRatePanel.types";
+import { pricebookNames } from "../shared/pricebookNames";
 
 // The "Labor rate" side panel (Figma file qhebbfbPHDVnv8IF1EC7Zg, page "Labor
 // Rate" → Side Panel). One module every labor rate uses: the caller hands over
-// the record, the panel renders the six display modules — General · Pricing ·
-// Labels · Description · Internal notes · Accounting.
+// the record, the panel renders the tabs — Details, Pricing (Base price ·
+// Modifiers), Accounting and History.
 //
 // Demo rates out of the database, each one a case the panel draws:
 //   after-hours-labor     ACTIVE and synced, every module filled.
@@ -115,7 +116,7 @@ const Demo = ({
         onClose={() => setOpen(false)}
         rate={rate}
         labelPool={LABEL_POOL}
-        existingNames={LABOR_ITEMS.map((row) => row.name)}
+        existingNames={pricebookNames()}
         hasQuickbooksAccounting={accounting}
         requireSubtypes={requireSubtypes}
         permissions={permissions}
@@ -123,7 +124,8 @@ const Demo = ({
         state={state}
         breakpoint={breakpoint}
         onSaveGeneral={(edits) => edit(edits)}
-        onSavePricing={(edits) => edit(edits)}
+        onSaveModifiers={(modifiers) => edit({ modifiers })}
+        onSaveBasePrice={(edits) => edit(edits)}
         onSaveAccounting={(quickbooksAccountId) => edit({ quickbooksAccountId })}
         onSaveLabels={(labels) => edit({ labelIds: labelIdsOf(labels) })}
         onSaveDescription={(description) => edit({ description })}
@@ -222,12 +224,12 @@ export const General: Story = {
 };
 
 /**
- * The "Pricing" module on its own (node 3015-4365). An hourly item carries the
+ * The "Base price" module on its own (node 3015-4365). An hourly item carries the
  * "/hr" suffix on both money rows; a flat one carries none. A markup strategy
  * adds its own row above Price (frames 3114-26248 / 3114-26318).
  */
-export const Pricing: Story = {
-  name: '"Pricing" Module',
+export const BasePrice: Story = {
+  name: '"Base Price" Module',
   parameters: { layout: "centered" },
   render: () => (
     <ModuleColumn
@@ -237,7 +239,7 @@ export const Pricing: Story = {
         ["Fixed markup", FIXED_MARKUP],
         ["Percent markup", PERCENT_MARKUP],
       ]}
-      render={(record) => <PricingModule rate={record} onEdit={noop} />}
+      render={(record) => <BasePriceModule rate={record} onEdit={noop} />}
     />
   ),
 };

@@ -26,8 +26,9 @@ import { accountNameIn, DEMO_ACCOUNT_LISTS, lastSyncOf, PricebookAccountLists, P
 //   Last sync                hidden in Review, and only with a value.
 //
 // WARNING "fires only when Revenue account is missing": the warning ring, the
-// "Key details missing!" banner and the amber "No Revenue account". The two
-// inventory accounts are optional, so their "No …" is plain.
+// "Key details missing!" banner and the amber "No Revenue account". An empty
+// inventory account is required too, but warns on its own row only (amber
+// "No Cost of goods account", Figma 3254-82501 / 3254-82536).
 
 interface AccountingModuleProps {
   accounting: PricebookAccounting;
@@ -60,6 +61,8 @@ export default function AccountingModule({
   const revenue = accountNameIn(accounts.revenue, accounting.revenueAccountId);
   const agency = accounts.vendors.find((vendor) => vendor.id === accounting.taxAgencyVendorId)?.name;
   const missing = !isLoading && (isTaxRate ? agency == null : revenue == null);
+  const cogs = accountNameIn(accounts.cogs, accounting.cogsAccountId);
+  const asset = accountNameIn(accounts.asset, accounting.assetAccountId);
 
   return (
     <DisplayModule
@@ -81,14 +84,16 @@ export default function AccountingModule({
           {showInventoryAccounts && (
             <ValueDisplay
               label="Cost of goods account"
-              value={accountNameIn(accounts.cogs, accounting.cogsAccountId)}
+              value={cogs}
+              isWarning={!isLoading && cogs == null}
               isLoading={isLoading}
             />
           )}
           {showInventoryAccounts && (
             <ValueDisplay
               label="Inventory asset account"
-              value={accountNameIn(accounts.asset, accounting.assetAccountId)}
+              value={asset}
+              isWarning={!isLoading && asset == null}
               isLoading={isLoading}
             />
           )}

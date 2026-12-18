@@ -17,6 +17,7 @@ import useIsDesktop, { Breakpoint } from "../hooks/useIsDesktop";
 import { noop } from "../stories/helpers";
 
 import { AppBottomBar, Page, useAnchoredCard, useSingleAxisScroll } from "./shell/appShell";
+import { canCreate } from "./shell/access";
 import { useNewJob } from "./shell/newJob";
 import { FilterDef, FilterSelection, activeFilterCount, applyFilters } from "./filterDefs";
 import { FilterBar, FiltersDrawer, FiltersMenuCard, ScheduleHorizon } from "./filterUI";
@@ -151,8 +152,8 @@ const TopBar = ({
   mobile?: boolean;
   branch: BranchId;
   onBranchChange: (next: BranchId) => void;
-  /** The "New" Button (desktop) / solid plus IconButton (mobile). */
-  onCreate: () => void;
+  /** The "New" Button (desktop) / solid plus IconButton (mobile). None → not drawn. */
+  onCreate?: () => void;
 }) => (
   <TopBarNav
     className={styles.topBar}
@@ -779,7 +780,7 @@ const DesktopShell = ({
   return (
     <>
       <div className={styles.workArea}>
-        <TopBar branch={branch} onBranchChange={onBranchChange} onCreate={openNewJob} />
+        <TopBar branch={branch} onBranchChange={onBranchChange} onCreate={canCreate("jobs") ? openNewJob : undefined} />
         <DesktopViewBar
           branch={branch}
           tab={tab}
@@ -893,7 +894,7 @@ const MobileShell = ({
 
   return (
     <div className={styles.mobile}>
-      <TopBar mobile branch={branch} onBranchChange={onBranchChange} onCreate={openNewJob} />
+      <TopBar mobile branch={branch} onBranchChange={onBranchChange} onCreate={canCreate("jobs") ? openNewJob : undefined} />
       <MobileViewBar
         branch={branch}
         tab={tab}
@@ -1174,7 +1175,8 @@ const JobsPage = ({ breakpoint = "auto", onNavigate, onOpenJob, viewState, onVie
 
   const shellProps = {
     jobs,
-    onOpenJob: openJob,
+    // No handler without Jobs View = Full (2026-12-15): the rows do not open.
+    onOpenJob: onOpenJob != null ? openJob : undefined,
     hidden,
     searchEmptied,
     searchHidden,

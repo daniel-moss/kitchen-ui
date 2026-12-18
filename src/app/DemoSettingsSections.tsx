@@ -1,4 +1,4 @@
-import { ReactNode, useRef, useState } from "react";
+import { MouseEvent, ReactNode, useRef, useState } from "react";
 
 import AlertBanner from "../components/AlertBanner/AlertBanner";
 import Avatar from "../components/Avatar/Avatar";
@@ -8,10 +8,19 @@ import TextField from "../components/Fields/TextField/TextField";
 import FormModule from "../components/FormModule/FormModule";
 import DisplayModule from "../components/DisplayModule/DisplayModule";
 import FormModuleGroup from "../components/FormModule/FormModuleGroup";
+import { Icon } from "../components/Icon/Icon";
+import HintTrigger from "../components/Hint/HintTrigger";
+import HoverTooltip from "../components/Tooltip/HoverTooltip";
+import SidePanel from "../components/SidePanel/SidePanel";
+import SidePanelNavigation from "../components/SidePanel/SidePanelNavigation";
+import TabItem from "../components/Tabs/TabItem";
 import Input from "../components/Input/Input";
+import ItemValue from "../components/ItemText/ItemValue/ItemValue";
 import ItemGroup from "../components/ItemGroup/ItemGroup";
 import ListItem from "../components/ListItem/ListItem";
 import ListItemSlotIcon from "../components/ListItem/ListItemSlotIcon";
+import SelectListItem from "../components/SelectList/SelectListItem";
+import SelectListItemGroup from "../components/SelectList/SelectListItemGroup";
 import ToggleItem from "../components/Toggle/ToggleItem";
 import {
   CompanySettings,
@@ -20,9 +29,13 @@ import {
   QUICKBOOKS_COGS_ACCOUNTS,
   QuickbooksAccount,
   TODAY,
+  PermissionFlags,
   ViewerPermissions,
+  PermissionAction,
+  PermissionLevel,
 } from "../data/db";
 import { users } from "../data/users";
+import { SelectPopoverList, useSelectPopover } from "../modules/shared/selectPopover";
 import { semanticIcons } from "../styles/semanticIcons";
 import { joinWithSeparator } from "../utils/textSeparator";
 
@@ -71,7 +84,7 @@ export const SETTINGS_GROUPS: { title: string; sections: SettingsSection[] }[] =
           "featureCustomSubStatusesEnabled",
         ],
       },
-      { id: "members", label: "Members", icon: "users", keys: ["viewerPermissions", "memberPermissions"] },
+      { id: "members", label: "Members", icon: "users", keys: ["viewerPermissions", "memberPermissions", "viewerFlags", "memberFlags"] },
       {
         id: "accounting",
         label: "Accounting",
@@ -216,14 +229,283 @@ const statusAvatar = (status: BadgeJobStatusStatus) => {
   );
 };
 
-const PERMISSION_ROWS: { key: keyof ViewerPermissions; label: string; caption: string }[] = [
-  { key: "editJobsFull", label: "Edit jobs (full)", caption: 'Off: a completed job has no "Mark as invoiced" or "Mark as estimated", and the Hold job flow cannot skip the minimum attachments' },
-  { key: "createJobs", label: "Create jobs", caption: 'Off: no "Create recall"' },
-  { key: "createEstimates", label: "Create estimates", caption: 'Off: a completed job has no "Create estimate"' },
-  { key: "editEstimates", label: "Edit estimates", caption: 'Off: a completed job has no "Resume draft estimate"' },
-  { key: "createInvoices", label: "Create invoices", caption: 'Off: a completed job has no "Create invoice"' },
-  { key: "editInvoices", label: "Edit invoices", caption: 'Off: a completed job has no "Resume draft invoice"' },
+// One section per object, with the actions production checks for it
+// (Daniel, 2026-12-14). Labels: Full, Restricted, No (Daniel, 2026-12-16). Colored icons
+// echo production's admin markers ✅ / ⚠️ / 🛑 (Daniel, 2026-12-14). Full first.
+const PERMISSION_LEVELS: { value: PermissionLevel; label: string; icon: string; iconColor: string }[] = [
+  { value: "full", label: "Full", icon: "circle-check", iconColor: "var(--jade-a9)" },
+  { value: "restricted", label: "Restricted", icon: "triangle-exclamation", iconColor: "var(--amber-a9)" },
+  { value: "none", label: "No", icon: "circle-xmark", iconColor: "var(--tomato-a9)" },
 ];
+
+/**
+ * One action's setting. `levels` lists the options it offers — an action
+ * whose Restricted level opens nothing in production offers only Full and
+ * No (Daniel, 2026-12-15: the pricebook's Create / Edit / Delete).
+ * `hint` says what each offered level allows, in production's terms; the
+ * row's info tooltip lists them.
+ */
+type PermissionActionDef = {
+  action: PermissionAction;
+  label: string;
+  levels: PermissionLevel[];
+  /**
+   * For a two-level action: what a stored Restricted means. "none" when
+   * production asks for Full (the pricebook), "full" when it asks only for
+   * Restricted (Jobs Delete). Default "none".
+   */
+  restrictedShowsAs?: "full" | "none";
+  hint: Partial<Record<PermissionLevel, string>>;
+};
+
+const ALL_LEVELS: PermissionLevel[] = ["full", "restricted", "none"];
+const FULL_OR_NONE: PermissionLevel[] = ["full", "none"];
+
+const PERMISSION_SECTIONS: {
+  object: keyof ViewerPermissions;
+  label: string;
+  actions: PermissionActionDef[];
+}[] = [
+  {
+    object: "jobs",
+    label: "Jobs",
+    actions: [
+      {
+        action: "list",
+        label: "List",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Open the Jobs pages from the navigation and find jobs in the app search",
+          restricted: "The Jobs pages and the app search hide jobs, but jobs still show and can be picked in other places of the app",
+          none: "Cannot see or pick jobs",
+        },
+      },
+      {
+        action: "create",
+        label: "Create",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Create jobs, recalls included",
+          restricted: "Create draft jobs only, recalls included. The New job form ends with Save as draft",
+          none: "Cannot create jobs",
+        },
+      },
+      {
+        action: "view",
+        label: "View",
+        levels: FULL_OR_NONE,
+        hint: {
+          full: "Open a job's details",
+          none: "Cannot open a job's details",
+        },
+      },
+      {
+        action: "edit",
+        label: "Edit",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Everything Restricted allows, plus: edit jobs that are not drafts, schedule, reschedule and unschedule, send, mark as invoiced or estimated, skip the minimum attachments when holding a job, and edit anyone's attachments",
+          restricted: "Edit draft jobs, start, pause, hold, resume and complete jobs, edit equipment, and edit their own attachments",
+          none: "Cannot change jobs",
+        },
+      },
+      {
+        action: "delete",
+        label: "Delete",
+        // Production asks only for Restricted here, so a stored Restricted
+        // already allows everything: it shows as Full (Daniel, 2026-12-15).
+        levels: FULL_OR_NONE,
+        restrictedShowsAs: "full",
+        hint: {
+          full: "Cancel jobs and delete draft jobs",
+          none: "Cannot cancel jobs or delete drafts",
+        },
+      },
+    ],
+  },
+  {
+    object: "estimates",
+    label: "Estimates",
+    actions: [
+      {
+        action: "list",
+        label: "List",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Open the Estimates pages from the navigation and find estimates in the app search",
+          restricted: "The Estimates pages and the app search hide estimates, but estimates still show and can be picked in other places of the app",
+          none: "Cannot see or pick estimates",
+        },
+      },
+      {
+        action: "create",
+        label: "Create",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Create estimates",
+          restricted: "Create draft estimates only",
+          none: "Cannot create estimates",
+        },
+      },
+      {
+        action: "view",
+        label: "View",
+        levels: FULL_OR_NONE,
+        hint: {
+          full: "Open an estimate's details",
+          none: "Cannot open an estimate's details",
+        },
+      },
+      {
+        action: "edit",
+        label: "Edit",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Everything Restricted allows, plus: edit estimates that are not drafts, send, mark as sent, and record payments",
+          restricted: "Edit draft estimates, approve, decline, reopen and unapprove estimates",
+          none: "Cannot change estimates",
+        },
+      },
+      {
+        action: "delete",
+        label: "Delete",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Everything Restricted allows, plus: delete payments",
+          restricted: "Delete and cancel estimates",
+          none: "Cannot delete or cancel estimates",
+        },
+      },
+    ],
+  },
+  {
+    object: "invoices",
+    label: "Invoices",
+    actions: [
+      {
+        action: "list",
+        label: "List",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Open the Invoices pages from the navigation and find invoices in the app search",
+          restricted: "The Invoices pages and the app search hide invoices, but invoices still show and can be picked in other places of the app",
+          none: "Cannot see or pick invoices",
+        },
+      },
+      {
+        action: "create",
+        label: "Create",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Create invoices",
+          restricted: "Create draft invoices only",
+          none: "Cannot create invoices",
+        },
+      },
+      {
+        action: "view",
+        label: "View",
+        levels: FULL_OR_NONE,
+        hint: {
+          full: "Open an invoice's details",
+          none: "Cannot open an invoice's details",
+        },
+      },
+      {
+        action: "edit",
+        label: "Edit",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Everything Restricted allows, plus: edit invoices that are not drafts, send, mark as sent, apply a balance, and record payments",
+          restricted: "Edit draft invoices",
+          none: "Cannot change invoices",
+        },
+      },
+      {
+        action: "delete",
+        label: "Delete",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Everything Restricted allows, plus: delete payments",
+          restricted: "Delete, void and forgive invoices",
+          none: "Cannot delete, void or forgive invoices",
+        },
+      },
+    ],
+  },
+  {
+    object: "pricebook",
+    label: "Pricebook",
+    actions: [
+      {
+        action: "list",
+        label: "List",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Open the Pricebook pages from the navigation and find items in the app search",
+          restricted: "The Pricebook pages are hidden, but items can still be searched and picked, for example to add a line item to a job",
+          none: "Cannot find or pick pricebook items",
+        },
+      },
+      {
+        action: "create",
+        label: "Create",
+        levels: FULL_OR_NONE,
+        hint: { full: "Create pricebook items", none: "Cannot create pricebook items" },
+      },
+      {
+        action: "view",
+        label: "View",
+        levels: FULL_OR_NONE,
+        hint: {
+          full: "Open a pricebook item's details",
+          none: "Cannot open a pricebook item's details",
+        },
+      },
+      {
+        action: "edit",
+        label: "Edit",
+        levels: FULL_OR_NONE,
+        hint: {
+          full: "Edit pricebook items, confirm items in Review, and resync catalogs",
+          none: "Cannot change pricebook items",
+        },
+      },
+      {
+        action: "delete",
+        label: "Delete",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Delete items in Review, and deactivate and reactivate items",
+          restricted: "Deactivate and reactivate items, but not delete items in Review",
+          none: "Cannot delete, deactivate or reactivate pricebook items",
+        },
+      },
+    ],
+  },
+  {
+    // Only "List" — the one vendor permission the Demo reads (Daniel, 2026-12-16).
+    object: "vendors",
+    label: "Vendors",
+    actions: [
+      {
+        action: "list",
+        label: "List",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "Open the Vendors page from the navigation and see a product's vendor costs",
+          restricted: "The Vendors page is hidden, but a product's vendor costs still show",
+          none: "The Vendors page and the Vendor costs tab of a product are hidden",
+        },
+      },
+    ],
+  },
+];
+
+/** A two-level action shows a stored Restricted as the level production treats it as. */
+function shownLevel(def: PermissionActionDef, level: PermissionLevel): PermissionLevel {
+  return def.levels.includes(level) ? level : (def.restrictedShowsAs ?? "none");
+}
 
 const JOB_ID_MODES: { value: CompanySettings["jobCustomIdGenerationMode"]; label: string }[] = [
   { value: "off", label: "Off" },
@@ -862,17 +1144,155 @@ function CompanySettingsForm() {
 
 const VIEWER_ID = 1;
 
-function MembersSettings() {
+/**
+ * The special flags (production `UserPermissions` "Special Flags"), each shown
+ * on one object's tab as a row with a toggle (Daniel, 2026-12-16). Production
+ * keeps them apart from the levels, but each one acts on one object's fields.
+ */
+const PERMISSION_FLAGS: {
+  flag: keyof PermissionFlags;
+  object: keyof ViewerPermissions;
+  label: string;
+  hint: Record<"on" | "off", string>;
+}[] = [
+  {
+    flag: "canClassifySubtypes",
+    object: "pricebook",
+    label: "Classify subtypes",
+    hint: {
+      on: "Pick and change the Subtype of pricebook items and charges",
+      off: "The Subtype field shows its value but cannot be changed. If the company requires subtypes, pricebook items cannot be created",
+    },
+  },
+];
+
+/**
+ * A row's title: the setting's name, then an info tooltip that says what each
+ * option allows. A click on the info icon must not reach the row — the toggle
+ * row is clickable as a whole, and it also listens for touch pointer events.
+ */
+function PermissionTitle({ label, hints }: { label: string; hints: { name: string; text: string }[] }) {
+  return (
+    <span className={styles.permissionTitle}>
+      {label}
+      <span
+        className={styles.permissionHintBox}
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        <HoverTooltip
+          variant="slot"
+          maxWidth={320}
+          tapToShow
+          content={
+            <div className={styles.permissionHint}>
+              {hints.map((hint) => (
+                <div key={hint.name}>
+                  {hint.name}: {hint.text}
+                </div>
+              ))}
+            </div>
+          }
+        >
+          <HintTrigger />
+        </HoverTooltip>
+      </span>
+    </span>
+  );
+}
+
+/** One permission: the setting's name and its level as an ItemValue (Daniel, 2026-12-16). */
+function PermissionRow({
+  def,
+  level,
+  onChange,
+  mobile,
+}: {
+  def: PermissionActionDef;
+  level: PermissionLevel;
+  onChange: (level: PermissionLevel) => void;
+  mobile: boolean;
+}) {
+  // The ROW is the trigger (the ItemValue rule); the list opens under it at its
+  // natural width, right edges aligned.
+  const pop = useSelectPopover(mobile, "belowEnd");
+  const options = PERMISSION_LEVELS.filter((option) => def.levels.includes(option.value));
+  const selected = options.find((option) => option.value === level);
+  const iconOf = (option: (typeof PERMISSION_LEVELS)[number]) => (
+    <Icon icon={option.icon} pack="solid" size={14} container="square" style={{ color: option.iconColor }} />
+  );
+  return (
+    <>
+      <ListItem
+        isClickable
+        isPressed={pop.open}
+        onClick={(event: MouseEvent<HTMLDivElement>) => pop.toggle(event.currentTarget)}
+        variant="title"
+        title={
+          <PermissionTitle
+            label={def.label}
+            hints={options.map((option) => ({ name: option.label, text: def.hint[option.value] ?? "" }))}
+          />
+        }
+        slotRight={selected && <ItemValue value={selected.label} slotLeft={iconOf(selected)} />}
+      />
+      <SelectPopoverList pop={pop} mobile={mobile} title={def.label}>
+        <SelectListItemGroup>
+          {options.map((option) => (
+            <SelectListItem
+              key={option.value}
+              label={option.label}
+              slotLeft={iconOf(option)}
+              selected={option.value === level}
+              onClick={() => {
+                onChange(option.value);
+                pop.close();
+              }}
+            />
+          ))}
+        </SelectListItemGroup>
+      </SelectPopoverList>
+    </>
+  );
+}
+
+function MembersSettings({ mobile }: { mobile: boolean }) {
   const { settings, update } = useCompanySettings();
+  // The member whose panel is open. Kept after close so the panel can animate out.
   const [openId, setOpenId] = useState<number | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [tab, setTab] = useState<keyof ViewerPermissions>("jobs");
+  const openUser = users.find((user) => user.id === openId) ?? null;
+  const activeSection = PERMISSION_SECTIONS.find((section) => section.object === tab) ?? PERMISSION_SECTIONS[0];
+  const memberName = (id: number) => {
+    const name = users.find((user) => user.id === id)?.name ?? "";
+    return id === VIEWER_ID ? `${name} (you)` : name;
+  };
 
   const permissionsOf = (id: number): ViewerPermissions =>
     id === VIEWER_ID ? settings.viewerPermissions : settings.memberPermissions[String(id)];
+  const flagsOf = (id: number): PermissionFlags =>
+    id === VIEWER_ID ? settings.viewerFlags : settings.memberFlags[String(id)];
 
-  const setPermission = (id: number, key: keyof ViewerPermissions, value: boolean) => {
-    const next = { ...permissionsOf(id), [key]: value };
+  const openMember = (id: number) => {
+    setOpenId(id);
+    setTab("jobs");
+    setPanelOpen(true);
+  };
+
+  // Every change saves at once, like the other Demo settings (Daniel,
+  // 2026-12-16: no "Save" button, so no draft and no "Discard changes?").
+  const setLevel = (id: number, object: keyof ViewerPermissions, action: PermissionAction, level: PermissionLevel) => {
+    const current = permissionsOf(id);
+    const next = { ...current, [object]: { ...current[object], [action]: level } };
     if (id === VIEWER_ID) update({ viewerPermissions: next });
     else update({ memberPermissions: { ...settings.memberPermissions, [String(id)]: next } });
+  };
+  const setFlag = (id: number, flag: keyof PermissionFlags, isOn: boolean) => {
+    const next = { ...flagsOf(id), [flag]: isOn };
+    if (id === VIEWER_ID) update({ viewerFlags: next });
+    else update({ memberFlags: { ...settings.memberFlags, [String(id)]: next } });
   };
 
   const members = users.filter((user) => user.id === VIEWER_ID || settings.memberPermissions[String(user.id)] != null);
@@ -888,40 +1308,94 @@ function MembersSettings() {
           bodyPadded={false}
           content={
             <ItemGroup>
-              {members.map((user) => {
-                const permissions = permissionsOf(user.id);
-                const on = PERMISSION_ROWS.filter((row) => permissions[row.key]).length;
-                return (
-                  <ListItem
-                    key={user.id}
-                    isAccordion
-                    variant="titleCaption"
-                    title={user.id === VIEWER_ID ? `${user.name} (you)` : user.name}
-                    caption={on === PERMISSION_ROWS.length ? "All permissions" : `${on} of ${PERMISSION_ROWS.length} permissions`}
-                    avatar={<AvatarUser size="xl" content="image" imageSrc={user.avatar} />}
-                    open={openId === user.id}
-                    onOpenChange={(open) => setOpenId(open ? user.id : null)}
-                  >
-                    <div className={styles.permissions}>
-                      {PERMISSION_ROWS.map((row) => (
-                        <ToggleItem
-                          key={row.key}
-                          label={row.label}
-                          caption={user.id === VIEWER_ID ? row.caption : undefined}
-                          checked={permissions[row.key]}
-                          onChange={(event) => setPermission(user.id, row.key, event.target.checked)}
-                        />
-                      ))}
-                    </div>
-                  </ListItem>
-                );
-              })}
+              {members.map((user) => (
+                <ListItem
+                  key={user.id}
+                  isClickable
+                  onClick={() => openMember(user.id)}
+                  variant="titleCaption"
+                  title={memberName(user.id)}
+                  caption={accessSummary(permissionsOf(user.id), flagsOf(user.id))}
+                  avatar={<AvatarUser size="xl" content="image" imageSrc={user.avatar} />}
+                />
+              ))}
             </ItemGroup>
           }
         />
       </FormModule>
+
+      {/* One member's permissions (Daniel, 2026-12-14): a side panel with one
+          tab per object, so the list stays short as objects are added. */}
+      {openUser != null && (
+        <SidePanel
+          open={panelOpen}
+          onClose={() => setPanelOpen(false)}
+          title={memberName(openUser.id)}
+          caption={accessSummary(permissionsOf(openUser.id), flagsOf(openUser.id))}
+          avatar={<AvatarUser size="xl" content="image" imageSrc={openUser.avatar} />}
+          breakpoint={mobile ? "mobile" : "desktop"}
+          nav={
+            <SidePanelNavigation value={tab} onChange={(value) => setTab(value as keyof ViewerPermissions)}>
+              {PERMISSION_SECTIONS.map((section) => (
+                <TabItem key={section.object} value={section.object}>
+                  {section.label}
+                </TabItem>
+              ))}
+            </SidePanelNavigation>
+          }
+        >
+          {/* One module, one divided row per setting, no group label
+              (Daniel, 2026-12-16; compact rows without dividers were tried
+              and reverted). */}
+          <DisplayModule
+            variant="bodyOnly"
+            bodyPadded={false}
+            content={
+              <ItemGroup separated>
+                {activeSection.actions.map((def) => (
+                  <PermissionRow
+                    key={`${activeSection.object}-${def.action}`}
+                    def={def}
+                    level={shownLevel(def, permissionsOf(openUser.id)[activeSection.object][def.action])}
+                    onChange={(level) => setLevel(openUser.id, activeSection.object, def.action, level)}
+                    mobile={mobile}
+                  />
+                ))}
+                {PERMISSION_FLAGS.filter((def) => def.object === activeSection.object).map((def) => (
+                  <ListItem
+                    key={def.flag}
+                    variant="title"
+                    title={
+                      <PermissionTitle
+                        label={def.label}
+                        hints={[
+                          { name: "On", text: def.hint.on },
+                          { name: "Off", text: def.hint.off },
+                        ]}
+                      />
+                    }
+                    isClickable
+                    toggle
+                    checked={flagsOf(openUser.id)[def.flag]}
+                    onCheckedChange={(checked) => setFlag(openUser.id, def.flag, checked)}
+                  />
+                ))}
+              </ItemGroup>
+            }
+          />
+        </SidePanel>
+      )}
     </FormModuleGroup>
   );
+}
+
+/** "Full access" when every object, action and flag is Full, else "Custom". */
+function accessSummary(permissions: ViewerPermissions, flags: PermissionFlags) {
+  const allFull =
+    PERMISSION_SECTIONS.every((section) =>
+      section.actions.every((def) => shownLevel(def, permissions[section.object][def.action]) === "full"),
+    ) && PERMISSION_FLAGS.every(({ flag }) => flags[flag]);
+  return allFull ? "Full access" : "Custom";
 }
 
 // ---- Accounting ------------------------------------------------------------
@@ -1005,7 +1479,7 @@ export function SettingsSectionForm({
     case "company":
       return <CompanySettingsForm />;
     case "members":
-      return <MembersSettings />;
+      return <MembersSettings mobile={mobile} />;
     case "accounting":
       return <AccountingSettings mobile={mobile} />;
   }

@@ -1,4 +1,5 @@
 import { PricebookSubtype, QuickbooksAccount } from "../../data/db/types";
+import { PricebookName } from "../shared/pricebookNames";
 
 /** How a labor rate is billed — the form's "Rate type" (production `default_unit_type`). */
 export type LaborRateType = "hourly" | "flat";
@@ -79,11 +80,10 @@ export interface NewLaborRateFormProps {
   quickbooks?: { accounts: QuickbooksAccount[] };
 
   /**
-   * The names already taken, for the second Name error ("Labor rate with this
-   * name already exists"). Production checks it case-insensitively across the
-   * WHOLE pricebook, not just labor — so the caller passes whatever it knows.
+   * Every name in the pricebook, any type, inactive included (`pricebookNames`).
+   * The error names the EXISTING item's type.
    */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
 
   /**
    * Create. Return `false` (or a Promise of it) to say it FAILED: the form

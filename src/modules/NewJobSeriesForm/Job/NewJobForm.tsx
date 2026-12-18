@@ -61,6 +61,9 @@ import { NewJobDetails, NewJobFormProps, NewJobResult } from "./NewJobForm.types
 //   has no default; a missing one reads "Choose Type", the RadioGroup default — Daniel, 2026-12-03, copy 2026-12-04).
 //   "Save as draft" needs only the reason, so a draft may lack the others.
 // - Dismissing warns (Prompt) only while the form holds unsaved changes.
+// - `isDraftOnly` (Jobs Create below Full, 2026-12-15): Details + Service
+//   only, and the last step's primary action is "Save as draft" — a missing
+//   reason shows the field's error instead of the Hint.
 // - Created from an ESTIMATE (`origin`, Figma page 24587-37913): the form opens
 //   with the estimate's values, the "From estimate" card shows on Details, the
 //   location, the branch and the service are locked, and "Similar jobs" never
@@ -133,8 +136,12 @@ export default function NewJobForm({
   breakpoint = "auto",
   withJobWalk = false,
   origin,
+  isDraftOnly = false,
 }: NewJobFormProps) {
   const [step, setStep] = useState(0);
+  // Draft-only: Details + Service, no Schedule (see `isDraftOnly`).
+  const steps = isDraftOnly ? STEPS.slice(0, 2) : STEPS;
+  const [showReasonError, setShowReasonError] = useState(false);
   // The estimate or the job this job is created from, and the values the form
   // opens with: a draft's, or the parent's.
   const estimate = origin?.kind === "estimate" ? estimateById(origin.estimateId) : undefined;
@@ -278,6 +285,7 @@ export default function NewJobForm({
       setReasonForCall("");
       setServiceDetails(defaultServiceDetails());
       setShowServiceErrors(false);
+      setShowReasonError(false);
     }
   }, [open]);
 
@@ -364,7 +372,7 @@ export default function NewJobForm({
       setShowServiceErrors(true);
       return;
     }
-    setStep((current) => Math.min(STEPS.length - 1, current + 1));
+    setStep((current) => Math.min(steps.length - 1, current + 1));
   };
 
   // Everything else the form holds, as database job fields — so the caller
@@ -433,7 +441,7 @@ export default function NewJobForm({
 
   const stepGroup = (
     <StepItemGroup>
-      {STEPS.map((label, index) => (
+      {steps.map((label, index) => (
         <StepItem
           key={label}
           label={label}
@@ -452,8 +460,17 @@ export default function NewJobForm({
       Save as draft
     </Button>
   );
+  // Draft-only: "Save as draft" IS the final action, so it is a primary
+  // button, and a missing reason shows its error instead of the Hint.
+  const finishDraft = () => {
+    if (draftDisabled) {
+      setShowReasonError(true);
+      return;
+    }
+    saveDraft();
+  };
   const secondaryAction =
-    step === 1 ? (
+    step === 1 && !isDraftOnly ? (
       draftDisabled ? (
         <HoverHint caption='Provide "Reason for call" to save as draft' position="top" align="center">
           {draftButton}
@@ -480,11 +497,11 @@ export default function NewJobForm({
       breakpoint={breakpoint}
       stepGroup={stepGroup}
       currentStep={step}
-      stepCount={STEPS.length}
+      stepCount={steps.length}
       onBack={() => setStep((current) => Math.max(0, current - 1))}
       onNext={next}
-      onFinish={create}
-      finalActionLabel="Create"
+      onFinish={isDraftOnly ? finishDraft : create}
+      finalActionLabel={isDraftOnly ? "Save as draft" : "Create"}
       secondaryAction={secondaryAction}
       confirmOnDismiss={isDirty}
     >
@@ -547,6 +564,7 @@ export default function NewJobForm({
               locationId={location?.id}
               inheritedFrom={inheritedFrom}
               showErrors={showServiceErrors}
+              showReasonError={showReasonError}
               mobile={!isDesktop}
             />
             <Divider />

@@ -408,5 +408,6 @@ export const JobsTable = ({ jobs, columnsState, sort, onSortChange, mobile, onOp
     onSortChange={onSortChange}
     mobile={mobile}
     onRowClick={onOpenJob}
+    isRowClickable={onOpenJob != null}
   />
 );

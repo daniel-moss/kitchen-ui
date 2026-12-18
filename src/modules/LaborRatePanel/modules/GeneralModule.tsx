@@ -14,7 +14,7 @@ import { subtypeNameOf } from "../laborRateData";
 //
 // Status, Created by, Created at and Last modified moved to the SHARED "Info"
 // module at the bottom of the tab (Figma 3091-20086, 2026-11-20). The money
-// fields are the "Pricing" module below.
+// fields are the "Base price" module below.
 
 interface GeneralModuleProps {
   rate: LaborItem;

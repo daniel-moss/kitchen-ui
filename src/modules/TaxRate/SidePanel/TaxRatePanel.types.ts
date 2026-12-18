@@ -1,13 +1,11 @@
 import { TaxRateItem } from "../../../data/db";
+import { PricebookName } from "../../shared/pricebookNames";
 
 /** The panel's two tabs. Accounting exists only with `hasQuickbooksAccounting`. */
 export type TaxRatePanelTab = "details" | "accounting";
 
-/** What the "General" form hands back — a tax rate has a name and no subtype. */
-export type TaxRateGeneral = Pick<TaxRateItem, "name">;
-
-/** What the "Pricing" form hands back — the percent (production `default_price`). */
-export type TaxRatePricing = Pick<TaxRateItem, "rate">;
+/** What the "General" form hands back. `rate` is the percent (production `default_price`). */
+export type TaxRateGeneral = Pick<TaxRateItem, "name" | "rate">;
 
 /**
  * Which actions the signed-in user may take. A missing permission HIDES the
@@ -30,7 +28,6 @@ export interface TaxRatePermissions {
  */
 export interface TaxRatePanelActions {
   onSaveGeneral?: (edits: TaxRateGeneral) => void | boolean | Promise<void | boolean>;
-  onSavePricing?: (edits: TaxRatePricing) => void | boolean | Promise<void | boolean>;
   /** Save from the "Accounting" form — the QuickBooks vendor (tax collection agency) id. */
   onSaveAccounting?: (quickbooksVendorId: string) => void | boolean | Promise<void | boolean>;
   /** Label NAMES, in pick order. */
@@ -54,7 +51,7 @@ export interface TaxRatePanelProps extends TaxRatePanelActions {
   /** The workspace's tax-rate labels, by name. A label can also be created. */
   labelPool?: string[];
   /** Every other pricebook item's name, for the duplicate Name check. */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   /**
    * Whether the "Accounting" tab appears — a company on QuickBooks Desktop,
    * WHATEVER its line-item setup (a tax rate's agency does not depend on it).

@@ -3,10 +3,12 @@ import IconButton from "../../../../components/IconButton/IconButton";
 import ValueDisplay from "../../../../components/ValueDisplay/ValueDisplay";
 import ValueDisplayGroup from "../../../../components/ValueDisplay/ValueDisplayGroup";
 import { TaxRateItem } from "../../../../data/db";
+import { formatPercent } from "../../NewTaxRateForm/PercentageField";
 
 // The Tax rate panel's "General" module (the SHARED module, Figma "↳ Shared
-// Modules" → General 1-7275): the Name alone — a tax rate has no subtype, so
-// the shared module's Subtype row is not drawn (Daniel, 2026-11-23).
+// Modules" → General, the Tax Rate frame 3373-44278): Name and Percentage
+// ("10.00%", two to three decimals). A tax rate has no subtype, so that row is
+// not drawn (Daniel, 2026-11-23).
 
 interface GeneralModuleProps {
   rate: TaxRateItem;
@@ -28,6 +30,7 @@ export default function GeneralModule({ rate, onEdit, canEdit = true, isLoading 
       content={
         <ValueDisplayGroup>
           <ValueDisplay label="Name" value={rate.name} isLoading={isLoading} />
+          <ValueDisplay label="Percentage" value={formatPercent(rate.rate)} isLoading={isLoading} />
         </ValueDisplayGroup>
       }
     />

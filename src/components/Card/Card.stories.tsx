@@ -208,7 +208,7 @@ export const WhenToUse: Story = {
           <Row title="Invoice October.pdf" caption={joinWithSeparator("PDF", "248 KB")} />
         </Card>
       </Do>
-      <Dont caption="A read-only summary in a card — nothing to tap, so the shadow and the hover fill promise an action that is not there.">
+      <Dont caption="A read-only summary in a card — nothing to tap, so the shadow promises an action that is not there.">
         <Card padding="var(--size-4)" style={{ width: "100%" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "var(--size-1)" }}>
             <ValueDisplay label="Client" value="Wildwood Kitchen" />

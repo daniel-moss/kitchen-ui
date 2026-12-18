@@ -17,7 +17,7 @@ import { LaborRateType } from "./NewLaborRateForm.types";
 
 // The labor rate's pricing fields (Figma "Labor Rate" page → Fields, plus the
 // shared "Price strategy"): Type, Cost and Price strategy — shared by the
-// "Create" form and the side panel's "Pricing" dialog, so the rules live once.
+// "Create" form and the side panel's "Base price" dialog, so the rules live once.
 //
 //   Type            Hourly / Flat. Required, no default. "Picking an option
 //                   shows the Cost and the Price strategy inputs below it" (in

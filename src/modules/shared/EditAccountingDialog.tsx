@@ -22,10 +22,10 @@ import styles from "./EditAccountingDialog.module.scss";
 //                            is the item type (labor rate, product, charge,
 //                            discount). Dismissible, for this opening only.
 //   Revenue account          required (Shared Fields 3054-11652).
-//   Cost of goods account    "(optional)", Inventory products only; opens on
+//   Cost of goods account    required, Inventory products only; opens on
 //   Inventory asset account  the saved account — or, when there is none, the
 //                            company's default with "Pre-selected based on
-//                            company default account" (3225-69833 / -69867).
+//                            company default account" (3173-34825 / 3173-34859).
 //
 // A TAX RATE (`isTaxRate`, 2026-11-23) edits "Tax collection agency" — the
 // company's QuickBooks vendors, required — instead of the revenue account, and
@@ -97,13 +97,16 @@ export default function EditAccountingDialog({
 
   const revenue = accountValue(accounts.revenue, revenueId);
   const agency = accountValue(accounts.vendors, agencyId);
+  const cogs = accountValue(accounts.cogs, cogsId);
+  const asset = accountValue(accounts.asset, assetId);
   const dirty = isTaxRate
     ? agency !== (accounting.taxAgencyVendorId ?? null)
     : revenue !== (accounting.revenueAccountId ?? null) ||
       (showInventoryAccounts && (cogsId !== initial.cogs || assetId !== initial.asset));
 
   const save = async () => {
-    if (isTaxRate ? agency == null : revenue == null) {
+    const missingInventoryAccounts = showInventoryAccounts && (cogs == null || asset == null);
+    if (isTaxRate ? agency == null : revenue == null || missingInventoryAccounts) {
       setShowErrors(true);
       return;
     }
@@ -111,8 +114,8 @@ export default function EditAccountingDialog({
       ? { taxAgencyVendorId: agency ?? undefined }
       : {
           revenueAccountId: revenue ?? undefined,
-          cogsAccountId: showInventoryAccounts ? (cogsId ?? undefined) : accounting.cogsAccountId,
-          assetAccountId: showInventoryAccounts ? (assetId ?? undefined) : accounting.assetAccountId,
+          cogsAccountId: showInventoryAccounts ? (cogs ?? undefined) : accounting.cogsAccountId,
+          assetAccountId: showInventoryAccounts ? (asset ?? undefined) : accounting.assetAccountId,
         };
     if ((await onSave(edits)) === false) {
       toast({
@@ -185,7 +188,6 @@ export default function EditAccountingDialog({
               onChange={setCogsId}
               // The help text only while the field still holds the default it was pre-filled with.
               defaultId={accounting.cogsAccountId == null ? accounts.defaultCogsId : undefined}
-              optional
               showErrors={showErrors}
               mobile={mobile}
             />
@@ -195,7 +197,6 @@ export default function EditAccountingDialog({
               value={assetId}
               onChange={setAssetId}
               defaultId={accounting.assetAccountId == null ? accounts.defaultAssetId : undefined}
-              optional
               showErrors={showErrors}
               mobile={mobile}
             />

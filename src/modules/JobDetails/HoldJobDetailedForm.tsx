@@ -11,7 +11,7 @@ import StepItem from "../../components/StepItemGroup/StepItem";
 import StepItemGroup from "../../components/StepItemGroup/StepItemGroup";
 import { StepItemProgress } from "../../components/StepItemGroup/StepItem.types";
 import { toast } from "../../components/Toast/Toaster";
-import { COMPANY, EQUIPMENT_LABELS } from "../../data/db";
+import { COMPANY, EQUIPMENT_LABELS, hasPermission } from "../../data/db";
 import type { Equipment as EquipmentRecord, Job, LaborItem } from "../../data/db";
 import EquipmentPanel from "../EquipmentPanel/EquipmentPanel";
 import { ManagedFile } from "../AddFilesForm/files";
@@ -202,7 +202,7 @@ export default function HoldJobDetailedForm({
     }
     // Summary: the company's minimum attachments (full edit rights may skip it).
     if (current === "Summary" && filesShort) {
-      if (COMPANY.viewerPermissions.editJobsFull) setSkipFilesOpen(true);
+      if (hasPermission("jobs", "edit", "full")) setSkipFilesOpen(true);
       else setFilesError(true);
       return;
     }

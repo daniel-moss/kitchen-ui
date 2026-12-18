@@ -44,6 +44,13 @@ export interface NewJobFormProps {
    * (24213-35852).
    */
   origin?: JobOrigin;
+  /**
+   * The user may only save a draft (Jobs Create below Full — production
+   * creates a non-draft job only with Full). The form stops at the Service
+   * step and its primary action is "Save as draft"; there is no Schedule step,
+   * because a draft is never scheduled. Default false.
+   */
+  isDraftOnly?: boolean;
 }
 
 /**

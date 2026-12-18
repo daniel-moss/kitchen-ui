@@ -13,12 +13,12 @@ import { CostField } from "../../../shared/pricebookFields";
 import { CostStrategy, isBlank, money, numberOf, resolveCost } from "../../NewProductForm/productRules";
 import { moneyText, percentText } from "../productData";
 import { manualCostOf } from "../vendorCostRules";
-import { ProductPricing } from "../ProductPanel.types";
+import { ProductBasePrice } from "../ProductPanel.types";
 
 import styles from "../ProductPanel.module.scss";
 
-// The product's "Pricing" edit form (Figma 3167-22934: Desktop 3167-22935,
-// Mobile 3167-22954): a default Dialog titled "Pricing", pre-filled.
+// The product's "Base price" edit form (Figma 3167-22934: Desktop 3167-22935,
+// Mobile 3167-22954): a default Dialog titled "Base price", pre-filled.
 //
 //   Cost strategy   Manual (with its "Cost" field inside the card) · Min ·
 //                   Max · Avg vendor cost. The three vendor options are
@@ -30,9 +30,9 @@ import styles from "../ProductPanel.module.scss";
 //   Taxability      the shared field — only when the company uses taxes.
 //
 // Save "applies the changes, closes the Dialog, triggers the Toast"
-// ('"Pricing" module updated').
+// ('"Base price" module updated').
 
-interface EditPricingDialogProps {
+interface EditBasePriceDialogProps {
   open: boolean;
   onClose: () => void;
   product: ProductItem;
@@ -40,7 +40,7 @@ interface EditPricingDialogProps {
   vendorCosts?: number[];
   useTaxes?: boolean;
   /** Return `false` to say the save FAILED: the error toast shows and the form stays open. */
-  onSave: (edits: ProductPricing) => void | boolean | Promise<void | boolean>;
+  onSave: (edits: ProductBasePrice) => void | boolean | Promise<void | boolean>;
   breakpoint?: "auto" | "desktop" | "mobile";
 }
 
@@ -51,7 +51,7 @@ const priceValuesOf = (product: ProductItem): PriceStrategyValues => ({
   percentMarkup: percentText(product.percentMarkup),
 });
 
-export default function EditPricingDialog({
+export default function EditBasePriceDialog({
   open,
   onClose,
   product,
@@ -59,7 +59,7 @@ export default function EditPricingDialog({
   useTaxes = true,
   onSave,
   breakpoint = "auto",
-}: EditPricingDialogProps) {
+}: EditBasePriceDialogProps) {
   const hasVendorCosts = vendorCosts.length > 0;
 
   const [costStrategy, setCostStrategy] = useState<CostStrategy>(product.costStrategy ?? "manual");
@@ -103,7 +103,7 @@ export default function EditPricingDialog({
     }
 
     // Only the chosen strategy's markup travels; the other is cleared.
-    const edits: ProductPricing = {
+    const edits: ProductBasePrice = {
       costStrategy,
       cost: resolvedCost,
       priceStrategy: values.strategy,
@@ -117,13 +117,13 @@ export default function EditPricingDialog({
       toast({
         type: "error",
         variant: "detailed",
-        title: 'Couldn\'t update "Pricing" module',
+        title: 'Couldn\'t update "Base price" module',
         caption: "Something went wrong. Please try again.",
       });
       return;
     }
 
-    toast({ type: "success", title: '"Pricing" module updated' });
+    toast({ type: "success", title: '"Base price" module updated' });
     onClose();
   };
 
@@ -140,7 +140,7 @@ export default function EditPricingDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Pricing"
+      title="Base price"
       breakpoint={breakpoint}
       confirmOnDismiss={dirty}
       footer={

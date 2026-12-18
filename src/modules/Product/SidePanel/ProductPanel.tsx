@@ -27,6 +27,7 @@ import { slot } from "../../shared/helpers";
 import InfoModule from "../../shared/InfoModule";
 import LabelsModule from "../../shared/LabelsModule";
 import LabelsSelectList from "../../shared/LabelsSelectList";
+import useModifiers from "../../shared/Modifiers/useModifiers";
 import NotesModule from "../../shared/NotesModule";
 
 import { EMPTY_STOCK, StockFigures } from "../InventoryLevel/InventoryLevelCard";
@@ -36,15 +37,15 @@ import VendorsSelectList from "../../shared/VendorsSelectList";
 import EditDetailsDialog from "./forms/EditDetailsDialog";
 import EditGeneralDialog from "./forms/EditGeneralDialog";
 import EditInventoryLevelDialog from "./forms/EditInventoryLevelDialog";
-import EditPricingDialog from "./forms/EditPricingDialog";
+import EditBasePriceDialog from "./forms/EditBasePriceDialog";
 import EditVendorCostDialog from "./forms/EditVendorCostDialog";
 import DetailsModule from "./modules/DetailsModule";
 import GeneralModule from "./modules/GeneralModule";
 import InventoryLevelsTab from "./modules/InventoryLevelsTab";
-import PricingModule from "./modules/PricingModule";
+import BasePriceModule from "./modules/BasePriceModule";
 import VendorCostsTab from "./modules/VendorCostsTab";
 import { accountingOf, barcodeOwnersExcept, labelNamesOf, missingRequiredOf, productHistoryRows, productStatusOf } from "./productData";
-import { ProductDetails, ProductGeneral, ProductPanelProps, ProductPanelTab, ProductPricing } from "./ProductPanel.types";
+import { ProductDetails, ProductGeneral, ProductPanelProps, ProductPanelTab, ProductBasePrice } from "./ProductPanel.types";
 
 import { deleteOutcome, pricingAfter, vendorCostRowsOf, withPreferred } from "./vendorCostRules";
 
@@ -56,12 +57,14 @@ import styles from "./ProductPanel.module.scss";
 // "Shared Behavior" and "Shared Modules" pages). ONE module for every
 // product; the record is a prop.
 //
-// FIVE TABS (node 3167-22768): Details · Vendor costs · Inventory levels ·
+// SIX TABS: Details · Pricing · Vendor costs · Inventory levels ·
 // Accounting · History. Built so far:
 //
-//   Details            General · Pricing · Details (2026-11-20, Figma
+//   Details            General · Details (2026-11-20, Figma
 //                      3225-64197) · Labels · Description · Internal notes ·
 //                      Info (2026-11-17)
+//   Pricing            "Base price" and the SHARED "Modifiers"
+//                      (shared/Modifiers, 2026-12-18)
 //   Inventory levels   every active location's card (2026-11-18, Figma
 //                      3187-37507) — see InventoryLevelsTab. ONLY for an
 //                      Inventory product: a Non-inventory one has no tab.
@@ -69,7 +72,8 @@ import styles from "./ProductPanel.module.scss";
 //                      see VendorCostsTab and vendorCostRules. The footer's
 //                      "Add vendor cost" opens the Vendors list, then the
 //                      vendor cost Dialog; a card's ⋯ menu holds Edit and
-//                      Delete (one of three delete Prompts).
+//                      Delete (one of three delete Prompts). An inactive
+//                      product keeps the tab, without those actions.
 //
 //   Accounting         the SHARED pricebook Accounting module (2026-11-20,
 //                      Figma "Shared Tabs" 3091-22787) — only on QuickBooks
@@ -103,7 +107,8 @@ export default function ProductPanel({
   onBack,
   initialTab = "details",
   onSaveGeneral,
-  onSavePricing,
+  onSaveBasePrice,
+  onSaveModifiers,
   onSaveDetails,
   onSaveLabels,
   onSaveDescription,
@@ -129,7 +134,7 @@ export default function ProductPanel({
   const mobile = !useIsDesktop(breakpoint);
 
   const [editingGeneral, setEditingGeneral] = useState(false);
-  const [editingPricing, setEditingPricing] = useState(false);
+  const [editingBasePrice, setEditingBasePrice] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
   const [editingAccounting, setEditingAccounting] = useState(false);
   const [pickingLabels, setPickingLabels] = useState(false);
@@ -165,7 +170,7 @@ export default function ProductPanel({
   const barcodes = useMemo(() => registeredBarcodes ?? barcodeOwnersExcept(record.id), [registeredBarcodes, record.id]);
 
   // The "Vendor costs" tab: the product's vendor costs as a working copy. The
-  // Pricing form's three vendor strategies read the same list.
+  // Base price form's three vendor strategies read the same list.
   const vendorList = vendors ?? VENDORS;
   const nameOf = useCallback((vendorId: string) => vendorList.find((vendor) => vendor.id === vendorId)?.name ?? vendorId, [vendorList]);
   // The database fallback re-seeds only for ANOTHER product: the record itself
@@ -212,7 +217,7 @@ export default function ProductPanel({
     if (open) return;
     menu.close();
     setEditingGeneral(false);
-    setEditingPricing(false);
+    setEditingBasePrice(false);
     setEditingDetails(false);
     setEditingAccounting(false);
     setPickingLabels(false);
@@ -236,6 +241,9 @@ export default function ProductPanel({
   const canEdit = permissions.edit !== false;
   const canDeactivate = permissions.deactivate !== false;
   const canDelete = permissions.remove !== false;
+  // "Only shown if Vendor List ≥ Restricted" (Figma 3206-56361) — the whole
+  // tab. An inactive product keeps it, read-only: only its actions hide.
+  const showVendorCostsTab = permissions.listVendors !== false;
   const canEditModules = canEdit && !inactive;
 
   const missing = missingRequiredOf(record, { requireSubtypes, hasAccounting: hasQuickbooksAccounting });
@@ -252,7 +260,8 @@ export default function ProductPanel({
   useEffect(() => {
     if (!showInventoryTab && tab === "inventoryLevels") setTab("details");
     if (!hasQuickbooksAccounting && tab === "accounting") setTab("details");
-  }, [showInventoryTab, hasQuickbooksAccounting, tab]);
+    if (!showVendorCostsTab && tab === "vendorCosts") setTab("details");
+  }, [showInventoryTab, hasQuickbooksAccounting, showVendorCostsTab, tab]);
 
   // The ellipsis exists only in the Active state.
   const showMenu = !isLoading && !inReview && !inactive && canDeactivate;
@@ -262,11 +271,29 @@ export default function ProductPanel({
     setRecord((prev) => ({ ...prev, ...edits }));
   };
 
-  const savePricing = async (edits: ProductPricing) => {
-    if ((await onSavePricing?.(edits)) === false) return false;
+  const saveBasePrice = async (edits: ProductBasePrice) => {
+    if ((await onSaveBasePrice?.(edits)) === false) return false;
     // A cost typed under Manual is the one a later switch back to Manual restores.
     setRecord((prev) => ({ ...prev, ...edits, ...(edits.costStrategy === "manual" ? { manualCost: edits.cost } : {}) }));
   };
+
+  const modifiers = useModifiers({
+    modifiers: record.modifiers ?? [],
+    onSave: async (next) => {
+      if ((await onSaveModifiers?.(next)) === false) return false;
+      setRecord((prev) => ({ ...prev, modifiers: next }));
+    },
+    canEdit: canEditModules,
+    isLoading,
+    mobile,
+    breakpoint,
+  });
+
+  // Closing the panel closes the modifier forms too.
+  useEffect(() => {
+    if (!open) modifiers.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const saveAccounting = async (edits: AccountingEdits) => {
     if ((await onSaveAccounting?.(edits)) === false) return false;
@@ -284,8 +311,8 @@ export default function ProductPanel({
   };
 
   // Every vendor cost change goes through here: the caller gets the whole list
-  // and the Pricing module it leads to (a vendor strategy re-derives the cost).
-  const commitCosts = async (next: NewProductVendorCost[], pricing: ProductPricing) => {
+  // and the Base price module it leads to (a vendor strategy re-derives the cost).
+  const commitCosts = async (next: NewProductVendorCost[], pricing: ProductBasePrice) => {
     if ((await onSaveVendorCosts?.(next, pricing)) === false) return false;
     setCostRows(next);
     setRecord((prev) => ({ ...prev, ...pricing, preferredVendorId: next.find((row) => row.isPreferred)?.vendorId }));
@@ -460,8 +487,9 @@ export default function ProductPanel({
             <TabItem value="details" warning={!isLoading && missing.subtype}>
               Details
             </TabItem>
+            <TabItem value="pricing">Pricing</TabItem>
             {/* Vendor costs before Inventory levels (Daniel, 2026-11-20). */}
-            <TabItem value="vendorCosts">Vendor costs</TabItem>
+            {showVendorCostsTab && <TabItem value="vendorCosts">Vendor costs</TabItem>}
             {showInventoryTab && <TabItem value="inventoryLevels">Inventory levels</TabItem>}
             {hasQuickbooksAccounting && (
               <TabItem value="accounting" warning={!isLoading && missing.account}>
@@ -474,7 +502,7 @@ export default function ProductPanel({
         footer={
           !isLoading && inactive && canDeactivate ? (
             <PopoverFooter stretch>
-              <Button size="lg" variant="solid" leftIcon="refresh" onClick={reactivate}>
+              <Button size="lg" variant="subtle" leftIcon="refresh" onClick={reactivate}>
                 Reactivate
               </Button>
             </PopoverFooter>
@@ -491,7 +519,7 @@ export default function ProductPanel({
                 </Button>
               ) : undefined}
             </PopoverFooter>
-          ) : !isLoading && tab === "vendorCosts" && canEditModules && costRows.length > 0 ? (
+          ) : !isLoading && tab === "vendorCosts" && showVendorCostsTab && canEditModules && costRows.length > 0 ? (
             // "Add vendor cost" — only with edit permission, and only beside a
             // list: the empty state carries its own button.
             <PopoverFooter stretch>
@@ -516,14 +544,6 @@ export default function ProductPanel({
                 hasSubtypes={PRODUCT_SUBTYPES.length > 0}
                 hasInventory={hasInventory}
                 missingSubtype={missing.subtype}
-                isLoading={isLoading}
-              />
-
-              <PricingModule
-                product={record}
-                onEdit={() => setEditingPricing(true)}
-                canEdit={canEditModules}
-                useTaxes={useTaxes}
                 isLoading={isLoading}
               />
 
@@ -574,6 +594,20 @@ export default function ProductPanel({
             </>
           )}
 
+          {tab === "pricing" && (
+            <>
+              <BasePriceModule
+                product={record}
+                onEdit={() => setEditingBasePrice(true)}
+                canEdit={canEditModules}
+                useTaxes={useTaxes}
+                isLoading={isLoading}
+              />
+
+              {modifiers.module}
+            </>
+          )}
+
           {tab === "inventoryLevels" && showInventoryTab && (
             <InventoryLevelsTab
               // A different product starts with a fresh search and a closed group.
@@ -607,7 +641,7 @@ export default function ProductPanel({
             />
           )}
 
-          {tab === "vendorCosts" && (
+          {tab === "vendorCosts" && showVendorCostsTab && (
             <VendorCostsTab
               key={record.id}
               costs={costRows}
@@ -697,13 +731,13 @@ export default function ProductPanel({
         onSave={saveGeneral}
         breakpoint={breakpoint}
       />
-      <EditPricingDialog
-        open={editingPricing}
-        onClose={() => setEditingPricing(false)}
+      <EditBasePriceDialog
+        open={editingBasePrice}
+        onClose={() => setEditingBasePrice(false)}
         product={record}
         vendorCosts={costs}
         useTaxes={useTaxes}
-        onSave={savePricing}
+        onSave={saveBasePrice}
         breakpoint={breakpoint}
       />
       <EditInventoryLevelDialog
@@ -721,6 +755,7 @@ export default function ProductPanel({
         excludeIds={costRows.map((row) => row.vendorId)}
         onPick={(vendor) => addCost(vendor.id)}
       />
+      {modifiers.overlays}
       <EditAccountingDialog
         open={editingAccounting}
         onClose={() => setEditingAccounting(false)}
@@ -822,4 +857,4 @@ export default function ProductPanel({
   );
 }
 
-export type { ProductDetails, ProductGeneral, ProductPanelProps, ProductPermissions, ProductPricing } from "./ProductPanel.types";
+export type { ProductDetails, ProductGeneral, ProductPanelProps, ProductPermissions, ProductBasePrice } from "./ProductPanel.types";

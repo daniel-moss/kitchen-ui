@@ -21,6 +21,7 @@ import { ListTable, TableColumnDef, TableSort, viewMenuAttributes, viewMenuColum
 import { ObjectNoun } from "./listData";
 import { HiddenCounts, HiddenDataBar, NoObjectsExist, NoObjectsMatch, NoSearchResults } from "./viewStates";
 
+import { canCreate, canViewRecords } from "./shell/access";
 import styles from "./App.module.scss";
 
 // THE PRICEBOOK LIST — everything the five pricebook pages do the same way,
@@ -223,7 +224,7 @@ const PricebookTopBar = <TRow,>({
   mobile = false,
   branch,
   onBranchChange,
-  onCreate = noop,
+  onCreate,
 }: {
   config: PricebookListConfig<TRow>;
   mobile?: boolean;
@@ -353,11 +354,17 @@ export function PricebookPage<TRow>({
   breakpoint = "auto",
   onNavigate,
   rows = config.rows,
-  onCreate,
-  onRowClick,
+  onCreate: onCreateProp,
+  onRowClick: onRowClickProp,
   selectedKey = null,
   onDeselect,
 }: PricebookPageProps<TRow>) {
+  // Permissions (2026-12-15): "New" needs Pricebook Create = Full, opening a
+  // row needs Pricebook View = Full. Without them the button is not drawn and
+  // the rows do not open.
+  const onCreate = canCreate("pricebook") ? onCreateProp : undefined;
+  const mayView = canViewRecords("pricebook");
+  const onRowClick = mayView ? onRowClickProp : undefined;
   const isDesktop = useIsDesktop(breakpoint);
   // Desktop only: the mobile panel fills the screen, so there is nothing to
   // keep pressed and no arrow keys.
@@ -545,6 +552,7 @@ export function PricebookPage<TRow>({
       sort={sort}
       onSortChange={changeSort}
       onRowClick={clickRow}
+      isRowClickable={mayView}
       pressedKey={mobile ? null : activeKey}
       mobile={mobile}
     />

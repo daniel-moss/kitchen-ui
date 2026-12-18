@@ -3,16 +3,17 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../../components/Button/Button";
 import Toaster from "../../../components/Toast/Toaster";
-import { QUICKBOOKS_VENDORS, TAX_RATE_ITEMS } from "../../../data/db";
+import { QUICKBOOKS_VENDORS } from "../../../data/db";
 import { DeviceFrame } from "../../../stories/helpers";
 
 import NewTaxRateForm from "./NewTaxRateForm";
 import { NewTaxRateFormProps } from "./NewTaxRateForm.types";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The tax rate "Create" form (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "↳ Tax Rate" → "Create" Form 3254-79932): only the required fields, in a
 // Dialog. Type "SF sales tax" into Name to see the duplicate error, or 120 into
-// Percentage and leave the field for "Can't be greater than 100%".
+// Percentage and leave the field for "Must be 100% or less".
 const meta: Meta = {
   title: 'Modules/Pricebook Items/Tax Rate/"Create" Form',
   parameters: { controls: { disable: true } },
@@ -22,7 +23,7 @@ export default meta;
 
 type Story = StoryObj;
 
-const TAKEN_NAMES = TAX_RATE_ITEMS.map((item) => item.name);
+const TAKEN_NAMES = pricebookNames();
 const QUICKBOOKS: NewTaxRateFormProps["quickbooks"] = { vendors: QUICKBOOKS_VENDORS };
 
 const Demo = ({

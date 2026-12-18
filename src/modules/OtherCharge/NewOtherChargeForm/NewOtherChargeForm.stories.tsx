@@ -3,11 +3,12 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../../components/Button/Button";
 import Toaster from "../../../components/Toast/Toaster";
-import { COMPANY, OTHER_ITEMS, OTHER_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../../data/db";
+import { COMPANY, OTHER_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../../data/db";
 import { DeviceFrame } from "../../../stories/helpers";
 
 import NewOtherChargeForm from "./NewOtherChargeForm";
 import { NewOtherChargeFormProps } from "./NewOtherChargeForm.types";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The other charge "Create" form (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "↳ Other Charges" → "Create" Form 3249-72815): only the required fields, in a
@@ -27,7 +28,7 @@ export default meta;
 
 type Story = StoryObj;
 
-const TAKEN_NAMES = OTHER_ITEMS.map((item) => item.name);
+const TAKEN_NAMES = pricebookNames();
 /** The demo company's QuickBooks Desktop (Detailed Split) setup. */
 const QUICKBOOKS: NewOtherChargeFormProps["quickbooks"] = { accounts: QUICKBOOKS_ACCOUNTS };
 

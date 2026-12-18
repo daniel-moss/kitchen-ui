@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../../components/Button/Button";
 import Toaster from "../../../components/Toast/Toaster";
-import { INVENTORY_LOCATIONS, InventoryLevel, PRODUCT_ITEMS, PRODUCT_LABELS, ProductItem, productItemById, VENDORS } from "../../../data/db";
+import { INVENTORY_LOCATIONS, InventoryLevel, PRODUCT_LABELS, ProductItem, productItemById, VENDORS } from "../../../data/db";
 import { InventoryLocation } from "../../../data/db/types";
 import { cap, DeviceFrame, noop } from "../../../stories/helpers";
 import { createdByOf } from "../../LaborRatePanel/laborRateData";
@@ -13,11 +13,12 @@ import { NewProductVendorCost } from "../NewProductForm/NewProductForm.types";
 
 import DetailsModule from "./modules/DetailsModule";
 import GeneralModule from "./modules/GeneralModule";
-import PricingModule from "./modules/PricingModule";
+import BasePriceModule from "./modules/BasePriceModule";
 import { productStatusOf } from "./productData";
 import ProductPanel from "./ProductPanel";
 import { ProductPanelTab, ProductPermissions } from "./ProductPanel.types";
 import { vendorCostRowsOf } from "./vendorCostRules";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The "Product" side panel (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "↳ Product" → Side Panel → "Details" 3167-22730, "Inventory Levels"
@@ -166,14 +167,15 @@ const Demo = ({
         onClose={() => setOpen(false)}
         product={product}
         labelPool={LABEL_POOL}
-        existingNames={PRODUCT_ITEMS.map((row) => row.name)}
+        existingNames={pricebookNames()}
         requireSubtypes={requireSubtypes}
         permissions={permissions}
         isLoading={isLoading}
         simulatedScanner
         breakpoint={breakpoint}
         onSaveGeneral={(edits) => edit(edits)}
-        onSavePricing={(edits) => edit({ ...edits, ...(edits.costStrategy === "manual" ? { manualCost: edits.cost } : {}) })}
+        onSaveModifiers={(modifiers) => edit({ modifiers })}
+        onSaveBasePrice={(edits) => edit({ ...edits, ...(edits.costStrategy === "manual" ? { manualCost: edits.cost } : {}) })}
         vendorCosts={vendorCosts}
         onSaveVendorCosts={(next, pricing) => {
           if (fails) return false;
@@ -257,11 +259,11 @@ export const General: Story = {
 };
 
 /**
- * The "Pricing" module on its own (node 3167-22895). A markup strategy adds
+ * The "Base price" module on its own (node 3167-22895). A markup strategy adds
  * its own row above Price (frames 3167-22906 / 3167-22917).
  */
-export const Pricing: Story = {
-  name: '"Pricing" Module',
+export const BasePrice: Story = {
+  name: '"Base Price" Module',
   parameters: { layout: "centered" },
   render: () => (
     <ModuleColumn
@@ -270,7 +272,7 @@ export const Pricing: Story = {
         ["Fixed markup", FIXED_MARKUP],
         ["Percent markup", PERCENT_MARKUP],
       ]}
-      render={(record) => <PricingModule product={record} onEdit={noop} />}
+      render={(record) => <BasePriceModule product={record} onEdit={noop} />}
     />
   ),
 };

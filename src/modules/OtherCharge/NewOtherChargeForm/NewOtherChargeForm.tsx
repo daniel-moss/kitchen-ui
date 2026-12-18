@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import AlertBanner from "../../../components/AlertBanner/AlertBanner";
 import Button from "../../../components/Button/Button";
 import Dialog from "../../../components/Dialog/Dialog";
 import Input from "../../../components/Input/Input";
@@ -71,6 +72,8 @@ export default function NewOtherChargeForm({
   const [isTaxable, setIsTaxable] = useState<boolean>(defaultIsTaxable);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  // The QuickBooks sync notice; dismissing it lasts until the form reopens.
+  const [bannerOpen, setBannerOpen] = useState(true);
   // Bumped on every blocked Create, so pressing it twice scrolls again.
   const [submitAttempt, setSubmitAttempt] = useState(0);
   // Create is running: the button spins, Cancel and the ✕ are disabled, and
@@ -90,6 +93,7 @@ export default function NewOtherChargeForm({
     setIsTaxable(defaultIsTaxable);
     setAccountId(null);
     setShowErrors(false);
+    setBannerOpen(true);
     setSubmitAttempt(0);
     setSubmitting(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -208,11 +212,18 @@ export default function NewOtherChargeForm({
       }
     >
       <div ref={bodyRef} className={styles.fields}>
+        {/* "Only shown when a service company uses QuickBooks Desktop AND
+            chose the 'Detailed Split' line-item setup in settings." */}
+        {hasAccounting && bannerOpen && (
+          <AlertBanner type="card" status="info" orientation="vertical" onDismiss={() => setBannerOpen(false)}>
+            The other charge won't be available for use in invoice or estimate line items until it's been synced with
+            QuickBooks Desktop
+          </AlertBanner>
+        )}
         <NameField
           value={name}
           onChange={setName}
           existingNames={existingNames}
-          itemLabel="Other charge"
           showErrors={showErrors}
         />
 

@@ -141,14 +141,6 @@
   overscroll-behavior: contain;
 }
 
-// A member's permission switches, inside the open accordion row.
-.permissions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4);
-  padding: var(--size-4);
-}
-
 // ---- a page's section tabs (2026-12-03) ------------------------------------
 
 // The job details page's section tabs bar (JobDetails.module.scss
@@ -211,4 +203,29 @@
   display: flex;
   flex-direction: column;
   gap: 0;
+}
+
+// A permission row's title: the setting's name, then its info trigger in a
+// 20×20 box (the Label component's hint spacing).
+.permissionTitle {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--size-1);
+}
+
+// The row tooltip: one paragraph per option.
+.permissionHint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-1_5);
+  text-align: left;
+}
+
+.permissionHintBox {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
 }

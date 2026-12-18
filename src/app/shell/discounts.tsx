@@ -1,13 +1,14 @@
 import { ReactNode, createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 
-import { COMPANY, DISCOUNT_LABELS, DISCOUNT_SUBTYPES, LABOR_ITEMS, QUICKBOOKS_ACCOUNTS } from "../../data/db";
+import { canClassifySubtypes, COMPANY, DISCOUNT_LABELS, DISCOUNT_SUBTYPES, QUICKBOOKS_ACCOUNTS } from "../../data/db";
 import { Breakpoint } from "../../hooks/useIsDesktop";
 import NewDiscountForm from "../../modules/Discount/NewDiscountForm/NewDiscountForm";
 import DiscountPanel from "../../modules/Discount/SidePanel/DiscountPanel";
 import { pricebookHistoryRows } from "../../modules/shared/pricebookHistory";
-import { useAppStore, useDiscount } from "../store/AppStore";
+import { useAppStore, useDiscount, usePricebookNames } from "../store/AppStore";
 import { createListPanelContext, useListPanel, usePanelState } from "./listPanel";
 import { openHistoryRow } from "./pricebookHistory";
+import { pricebookPermissions } from "../../modules/shared/pricebookPermissions";
 
 // ONE "New discount" form and ONE "Discount" side panel for the whole app
 // (2026-11-23) — the shell/otherCharges.tsx arrangement.
@@ -45,7 +46,7 @@ export function DiscountsProvider({ breakpoint = "auto", children }: { breakpoin
   const [formOpen, setFormOpen] = useState(false);
   const { panelId, fromList, open: openPanel, close: closePanel, listPanel } = usePanelState();
   const createdId = useRef<string | null>(null);
-  const { discounts, createDiscount, updateDiscount, deleteDiscount, otherCharges, products, historySources } = useAppStore();
+  const { createDiscount, updateDiscount, deleteDiscount, historySources } = useAppStore();
 
   const openForm = useCallback(() => setFormOpen(true), []);
   const closeForm = useCallback(() => setFormOpen(false), []);
@@ -57,10 +58,7 @@ export function DiscountsProvider({ breakpoint = "auto", children }: { breakpoin
     [panelId, historySources],
   );
   // Production's uniqueness spans every pricebook item of the company.
-  const takenNames = useMemo(
-    () => [...discounts, ...otherCharges, ...products, ...LABOR_ITEMS].map((row) => row.name),
-    [discounts, otherCharges, products],
-  );
+  const takenNames = usePricebookNames();
 
   const update = (patch: Parameters<typeof updateDiscount>[1]) => {
     if (discount != null) updateDiscount(discount.id, patch);
@@ -77,6 +75,7 @@ export function DiscountsProvider({ breakpoint = "auto", children }: { breakpoin
           onClose={closeForm}
           subtypes={DISCOUNT_SUBTYPES}
           requireSubtypes={COMPANY.requireSubtypes}
+          cannotClassifySubtypes={!canClassifySubtypes()}
           quickbooks={hasQuickbooks() ? { accounts: QUICKBOOKS_ACCOUNTS } : undefined}
           existingNames={takenNames}
           onCreated={(input) => {
@@ -90,6 +89,7 @@ export function DiscountsProvider({ breakpoint = "auto", children }: { breakpoin
 
         {discount != null && (
           <DiscountPanel
+            permissions={pricebookPermissions()}
             open={panelId != null}
             onClose={closePanel}
             // Opened from its list: non-modal, the list stays usable.
@@ -102,7 +102,6 @@ export function DiscountsProvider({ breakpoint = "auto", children }: { breakpoin
             historyRows={historyRows}
             onOpenHistory={openHistoryRow}
             onSaveGeneral={(edits) => update(edits)}
-            onSavePricing={(edits) => update(edits)}
             onSaveAccounting={(quickbooksAccountId) => update({ quickbooksAccountId })}
             onSaveLabels={(labels) => update({ labelIds: labelIdsOf(labels) })}
             onSaveDescription={(summary) => update({ summary })}

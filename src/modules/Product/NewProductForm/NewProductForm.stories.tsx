@@ -3,19 +3,12 @@ import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../../components/Button/Button";
 import Toaster from "../../../components/Toast/Toaster";
-import {
-  COMPANY,
-  INVENTORY_LOCATIONS,
-  PRODUCT_ITEMS,
-  PRODUCT_SUBTYPES,
-  QUICKBOOKS_ACCOUNTS,
-  QUICKBOOKS_ASSET_ACCOUNTS,
-  QUICKBOOKS_COGS_ACCOUNTS,
-} from "../../../data/db";
+import { COMPANY, INVENTORY_LOCATIONS, PRODUCT_SUBTYPES, QUICKBOOKS_ACCOUNTS, QUICKBOOKS_ASSET_ACCOUNTS, QUICKBOOKS_COGS_ACCOUNTS } from "../../../data/db";
 import { DeviceFrame } from "../../../stories/helpers";
 
 import NewProductForm from "./NewProductForm";
 import { NewProductFormProps } from "./NewProductForm.types";
+import { pricebookNames } from "../../shared/pricebookNames";
 
 // The product "Create" form (Figma file qhebbfbPHDVnv8IF1EC7Zg, page
 // "Product" → "Create" Form 3167-7253): only the required fields, in a Dialog,
@@ -41,7 +34,7 @@ export default meta;
 
 type Story = StoryObj;
 
-const TAKEN_NAMES = PRODUCT_ITEMS.map((item) => item.name);
+const TAKEN_NAMES = pricebookNames();
 /** The demo company's inventory + QuickBooks Desktop (Detailed Split) setup. */
 const INVENTORY: NewProductFormProps["inventory"] = {
   locations: INVENTORY_LOCATIONS,

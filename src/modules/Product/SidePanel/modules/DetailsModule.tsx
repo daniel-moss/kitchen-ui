@@ -8,7 +8,7 @@ import { copyText } from "../../../shared/helpers";
 import { DIMENSION_UNITS, WEIGHT_UNITS } from "../../NewProductForm/productRules";
 
 // The Product panel's "Details" module (Figma 3225-64197, Overview
-// 3225-64940), between Pricing and Labels. Five label–value pairs:
+// 3225-64940), between General and Labels. Five label–value pairs:
 //
 //   Image URL   a LINK on one line with an ellipsis, no tooltip (Daniel,
 //               2026-11-20) — it opens the picture in a new tab — and a Copy

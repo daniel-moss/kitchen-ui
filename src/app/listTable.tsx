@@ -124,6 +124,12 @@ interface ListTableProps<TRow> {
    */
   onRowClick?: (row: TRow) => void;
   /**
+   * Whether rows look clickable (hover, pointer). Default true — set false
+   * when the user may not open the rows' records (View permission,
+   * 2026-12-15).
+   */
+  isRowClickable?: boolean;
+  /**
    * The key of the row whose object is open (the pricebook lists' side
    * panel) — that row keeps its pressed look. Default: none.
    */
@@ -150,6 +156,7 @@ function ListTableInner<TRow>({
   onSortChange,
   mobile = false,
   onRowClick,
+  isRowClickable = true,
   pressedKey = null,
 }: ListTableProps<TRow>) {
   // The three sorting props of a sortable header, from one place: the active
@@ -212,7 +219,7 @@ function ListTableInner<TRow>({
       {rows.map((row) => (
         <TableRow
           key={rowKey(row)}
-          isClickable
+          isClickable={isRowClickable}
           isPressed={pressedKey != null && rowKey(row) === pressedKey}
           onClick={onRowClick ? () => onRowClick(row) : noop}
         >

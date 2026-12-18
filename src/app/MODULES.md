@@ -2823,6 +2823,19 @@ the current data:
 
 Never kill Daniel's Storybook; reuse the running one on :6006.
 
+## Pricebook "Pricing" tab and Modifiers (2026-12-18)
+
+The Labor rate, Product and Other charge panels have a "Pricing" tab after
+"Details", with two modules: "Base price" (the old "Pricing" module, renamed)
+and "Modifiers" — ONE build, `modules/shared/Modifiers/`. `useModifiers`
+returns the module for the tab and the overlays that render beside the
+SidePanel; `modifierRules.ts` holds every limit and all the copy. Demo data:
+`data/db/modifiers.ts`, by item id. The shells save the item's WHOLE list
+through `onSaveModifiers`.
+
+Discount and Tax rate have no Pricing tab: their one value (Discount /
+Percentage) is a row and a field of "General".
+
 ## Pricebook History is live (2026-11-20)
 
 The Labor rate and Product side panels' "History" tab (the SHARED pricebook
@@ -2914,3 +2927,25 @@ it yet.
 - 2026-12-03: the per-status "Required" switches are REMOVED (setting `subStatuses` gone from the db, store and Jobs → Sub-statuses). Like production, a status asks for a sub-status — and requires it — when the Company "Job sub-statuses" switch is on and the status has at least one (`subStatusesAsked`). The overview caption shows the count only.
 
 - 2026-12-03: five COMPLETED sub-statuses in the db (Repaired = the default, Equipment replaced, No problem found, Temporary fix, Not repairable — the last three ask for a reason). An older browser save gets them added once (marker `kitchen-ui:demo-completed-substatuses-seeded-v2`).
+
+## Permissions — `shell/access.tsx` (2026-12-15)
+
+The signed-in user's permissions (Demo settings → Members) decide what the app
+shows, following production's rules:
+
+- **List = Full** — the object's pages are in the sidebar, the bottom bar and
+  the Menu page (a stack with no page left disappears). A page reached anyway
+  (a link, the start page) renders `NoAccessPage` — the page's title, a
+  "No access" EmptyState, the bottom bar on mobile.
+- **View = Full** — list rows open their record (Jobs → Job Details, the
+  pricebook lists → the side panel); without it `ListTable`'s
+  `isRowClickable` turns the rows' hover off. Job Details itself, and "View
+  pricebook item" on a charge, need it too.
+- **Create** — the Create menu entries and the lists' "New" buttons
+  (≥ Restricted; the pricebook needs Full).
+- **Vendors List** (2026-12-16) — Full: the Vendors page; ≥ Restricted: the
+  product panel's "Vendor costs" tab (`pricebookPermissions().listVendors`).
+  The vendors object has no other setting: the Demo reads nothing else of it.
+
+Not read yet: List Restricted vs No access (picking records in other places,
+the Service filters), and Estimates / Invoices Delete.

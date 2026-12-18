@@ -1,6 +1,7 @@
 import { MouseEvent, ReactNode } from "react";
 
 import SelectField from "../components/Fields/SelectField/SelectField";
+import { Icon } from "../components/Icon/Icon";
 import Input from "../components/Input/Input";
 import SelectListItem from "../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../components/SelectList/SelectListItemGroup";
@@ -22,7 +23,8 @@ export default function ChoiceField<T extends string>({
   label: string;
   helpText?: ReactNode;
   value: T | undefined;
-  options: { value: T; label: string }[];
+  /** `icon` (+ optional `iconColor`) puts an Icon in the row and in the field (2026-12-14). */
+  options: { value: T; label: string; icon?: string; iconColor?: string }[];
   onChange: (next: T | undefined) => void;
   mobile: boolean;
   /** Adds a first row that clears the value — for an optional setting. */
@@ -30,11 +32,16 @@ export default function ChoiceField<T extends string>({
 }) {
   const pop = useSelectPopover(mobile);
   const selected = options.find((option) => option.value === value);
+  const iconOf = (option: { icon?: string; iconColor?: string } | undefined) =>
+    option?.icon == null ? undefined : (
+      <Icon icon={option.icon} pack="solid" size={14} container="square" style={{ color: option.iconColor }} />
+    );
   return (
     <>
       <Input label={label} helpText={helpText}>
         <SelectField
           value={selected?.label ?? noneLabel}
+          slotLeft={iconOf(selected)}
           open={pop.open}
           onClick={(event: MouseEvent<HTMLDivElement>) => pop.toggle(event.currentTarget)}
         />
@@ -55,6 +62,7 @@ export default function ChoiceField<T extends string>({
             <SelectListItem
               key={option.value}
               label={option.label}
+              slotLeft={iconOf(option)}
               selected={option.value === value}
               onClick={() => {
                 onChange(option.value);

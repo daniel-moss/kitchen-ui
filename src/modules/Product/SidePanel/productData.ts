@@ -35,7 +35,7 @@ const COST_STRATEGY_NAMES: Record<CostStrategy, string> = {
   avgVendorCost: "Avg vendor cost",
 };
 
-/** The cost strategy, in the words the Pricing form's four options use. */
+/** The cost strategy, in the words the Base price form's four options use. */
 export const costStrategyOf = (product: ProductItem) => COST_STRATEGY_NAMES[product.costStrategy ?? "manual"];
 
 const PRICE_STRATEGY_NAMES: Record<PriceStrategy, string> = {
@@ -44,7 +44,7 @@ const PRICE_STRATEGY_NAMES: Record<PriceStrategy, string> = {
   percentMarkup: "Percent markup",
 };
 
-/** The price strategy, in the words the Pricing form's three options use. */
+/** The price strategy, in the words the Base price form's three options use. */
 export const priceStrategyOf = (product: ProductItem) => PRICE_STRATEGY_NAMES[product.priceStrategy ?? "manual"];
 
 /**

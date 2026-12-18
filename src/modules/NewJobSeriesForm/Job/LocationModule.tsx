@@ -90,6 +90,7 @@ export default function LocationModule({ value, onChange, updatedBy, isValid = t
   const selectedCard = value && (
     <Card
       padding={4}
+      onClick={() => {}}
       status={issues.length > 0 ? "warning" : undefined}
       banner={issues.length > 0 ? { children: "Your attention required", ctaLabel: "Review" } : undefined}
     >

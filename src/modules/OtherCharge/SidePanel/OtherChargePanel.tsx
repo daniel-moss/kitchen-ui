@@ -27,14 +27,15 @@ import { slot } from "../../shared/helpers";
 import InfoModule from "../../shared/InfoModule";
 import LabelsModule from "../../shared/LabelsModule";
 import LabelsSelectList from "../../shared/LabelsSelectList";
+import useModifiers from "../../shared/Modifiers/useModifiers";
 import NotesModule from "../../shared/NotesModule";
 
 import EditGeneralDialog from "./forms/EditGeneralDialog";
-import EditPricingDialog from "./forms/EditPricingDialog";
+import EditBasePriceDialog from "./forms/EditBasePriceDialog";
 import GeneralModule from "./modules/GeneralModule";
-import PricingModule from "./modules/PricingModule";
+import BasePriceModule from "./modules/BasePriceModule";
 import { accountingOf, labelNamesOf, missingRequiredOf, otherChargeHistoryRows, otherChargeStatusOf } from "./otherChargeData";
-import { OtherChargeGeneral, OtherChargePanelProps, OtherChargePanelTab, OtherChargePricing } from "./OtherChargePanel.types";
+import { OtherChargeGeneral, OtherChargePanelProps, OtherChargePanelTab, OtherChargeBasePrice } from "./OtherChargePanel.types";
 
 import styles from "./OtherChargePanel.module.scss";
 
@@ -44,8 +45,9 @@ import styles from "./OtherChargePanel.module.scss";
 // states, Deactivate / Reactivate / Confirm / Delete the "Shared Behavior"
 // page). The Labor rate panel's twin, without the labor-only "Type".
 //
-// THREE TABS:
-//   Details     General · Pricing · Labels · Description · Internal notes · Info.
+// FOUR TABS ("Pricing" 2026-12-18):
+//   Details     General · Labels · Description · Internal notes · Info.
+//   Pricing     "Base price" and the SHARED "Modifiers" (shared/Modifiers).
 //   Accounting  the shared "Accounting" module — only for QuickBooks Desktop
 //               with the "Detailed Split" setup. Revenue account only.
 //   History     the Equipment panel's History module, jobs and invoices only.
@@ -72,7 +74,8 @@ export default function OtherChargePanel({
   permissions = {},
   onBack,
   onSaveGeneral,
-  onSavePricing,
+  onSaveBasePrice,
+  onSaveModifiers,
   onSaveAccounting,
   onSaveLabels,
   onSaveDescription,
@@ -92,7 +95,7 @@ export default function OtherChargePanel({
   const mobile = !useIsDesktop(breakpoint);
 
   const [editingGeneral, setEditingGeneral] = useState(false);
-  const [editingPricing, setEditingPricing] = useState(false);
+  const [editingBasePrice, setEditingBasePrice] = useState(false);
   const [editingAccounting, setEditingAccounting] = useState(false);
   const [pickingLabels, setPickingLabels] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
@@ -122,7 +125,7 @@ export default function OtherChargePanel({
     if (open) return;
     menu.close();
     setEditingGeneral(false);
-    setEditingPricing(false);
+    setEditingBasePrice(false);
     setEditingAccounting(false);
     setPickingLabels(false);
     setEditingDescription(false);
@@ -154,10 +157,28 @@ export default function OtherChargePanel({
     setRecord((prev) => ({ ...prev, ...edits }));
   };
 
-  const savePricing = async (edits: OtherChargePricing) => {
-    if ((await onSavePricing?.(edits)) === false) return false;
+  const saveBasePrice = async (edits: OtherChargeBasePrice) => {
+    if ((await onSaveBasePrice?.(edits)) === false) return false;
     setRecord((prev) => ({ ...prev, ...edits }));
   };
+
+  const modifiers = useModifiers({
+    modifiers: record.modifiers ?? [],
+    onSave: async (next) => {
+      if ((await onSaveModifiers?.(next)) === false) return false;
+      setRecord((prev) => ({ ...prev, modifiers: next }));
+    },
+    canEdit: canEditModules,
+    isLoading,
+    mobile,
+    breakpoint,
+  });
+
+  // Closing the panel closes the modifier forms too.
+  useEffect(() => {
+    if (!open) modifiers.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const saveAccounting = async ({ revenueAccountId }: AccountingEdits) => {
     if (revenueAccountId == null) return false;
@@ -269,6 +290,7 @@ export default function OtherChargePanel({
             <TabItem value="details" warning={!isLoading && missing.subtype}>
               Details
             </TabItem>
+            <TabItem value="pricing">Pricing</TabItem>
             {hasQuickbooksAccounting && (
               <TabItem value="accounting" warning={!isLoading && missing.account}>
                 Accounting
@@ -280,7 +302,7 @@ export default function OtherChargePanel({
         footer={
           !isLoading && inactive && canDeactivate ? (
             <PopoverFooter stretch>
-              <Button size="lg" variant="solid" leftIcon="refresh" onClick={reactivate}>
+              <Button size="lg" variant="subtle" leftIcon="refresh" onClick={reactivate}>
                 Reactivate
               </Button>
             </PopoverFooter>
@@ -323,14 +345,6 @@ export default function OtherChargePanel({
                 isLoading={isLoading}
               />
 
-              <PricingModule
-                charge={record}
-                onEdit={() => setEditingPricing(true)}
-                canEdit={canEditModules}
-                useTaxes={useTaxes}
-                isLoading={isLoading}
-              />
-
               <LabelsModule
                 labels={labels}
                 emptyCaption="No labels"
@@ -368,6 +382,20 @@ export default function OtherChargePanel({
                 lastModifiedAt={record.lastModifiedAt}
                 isLoading={isLoading}
               />
+            </>
+          )}
+
+          {tab === "pricing" && (
+            <>
+              <BasePriceModule
+                charge={record}
+                onEdit={() => setEditingBasePrice(true)}
+                canEdit={canEditModules}
+                useTaxes={useTaxes}
+                isLoading={isLoading}
+              />
+
+              {modifiers.module}
             </>
           )}
 
@@ -435,14 +463,15 @@ export default function OtherChargePanel({
         onSave={saveGeneral}
         breakpoint={breakpoint}
       />
-      <EditPricingDialog
-        open={editingPricing}
-        onClose={() => setEditingPricing(false)}
+      <EditBasePriceDialog
+        open={editingBasePrice}
+        onClose={() => setEditingBasePrice(false)}
         charge={record}
         useTaxes={useTaxes}
-        onSave={savePricing}
+        onSave={saveBasePrice}
         breakpoint={breakpoint}
       />
+      {modifiers.overlays}
       <EditAccountingDialog
         open={editingAccounting}
         onClose={() => setEditingAccounting(false)}
@@ -516,4 +545,4 @@ export default function OtherChargePanel({
 }
 
 // Re-exported so a consumer can type its handlers without reaching inside.
-export type { OtherChargeGeneral, OtherChargePanelProps, OtherChargePermissions, OtherChargePricing } from "./OtherChargePanel.types";
+export type { OtherChargeGeneral, OtherChargePanelProps, OtherChargePermissions, OtherChargeBasePrice } from "./OtherChargePanel.types";

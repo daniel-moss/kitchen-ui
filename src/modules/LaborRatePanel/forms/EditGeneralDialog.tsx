@@ -10,6 +10,7 @@ import { NameField, nameIssues, SubtypeField, subtypeRules } from "../../shared/
 import { LaborRateGeneral } from "../LaborRatePanel.types";
 
 import styles from "../LaborRatePanel.module.scss";
+import { PricebookName } from "../../shared/pricebookNames";
 
 // The labor rate's "General" edit form (Figma 1-7284): a default Dialog titled
 // "General" — the module's own name — with the module's two editable fields,
@@ -26,7 +27,7 @@ interface EditGeneralDialogProps {
   onClose: () => void;
   rate: LaborItem;
   /** Every labor rate's name — production's `description` is unique. */
-  existingNames?: string[];
+  existingNames?: PricebookName[];
   /** The company requires a subtype. */
   requireSubtypes?: boolean;
   /**
@@ -114,7 +115,6 @@ export default function EditGeneralDialog({
           onChange={setName}
           existingNames={existingNames}
           ownName={rate.name}
-          itemLabel="Labor rate"
           showErrors={showErrors}
         />
         <SubtypeField
