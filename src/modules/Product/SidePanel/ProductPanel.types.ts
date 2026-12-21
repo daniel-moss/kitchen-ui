@@ -1,4 +1,4 @@
-import { InventoryLevel, PricebookModifier, ProductItem } from "../../../data/db";
+import { InventoryLevel, PricebookModifier, ProductItem, StockChange, StockDocumentKind } from "../../../data/db";
 import { InventoryLocation, Vendor } from "../../../data/db/types";
 import { HistoryRow } from "../../EquipmentPanel/equipmentData";
 import { AccountingEdits } from "../../shared/EditAccountingDialog";
@@ -8,12 +8,11 @@ import { StockFigures } from "../InventoryLevel/InventoryLevelCard";
 import { PricebookName } from "../../shared/pricebookNames";
 
 /**
- * The panel's six tabs (Figma 3167-22768). "Inventory levels" exists only for
+ * The panel's six tabs (Figma 3167-22768). "Inventory" exists only for
  * an Inventory product, "Accounting" only on QuickBooks Desktop with the
  * "Detailed Split" setup.
- * "Inventory levels" exists only for an Inventory product.
  */
-export type ProductPanelTab = "details" | "pricing" | "vendorCosts" | "inventoryLevels" | "accounting" | "history";
+export type ProductPanelTab = "details" | "pricing" | "vendorCosts" | "inventory" | "accounting" | "history";
 
 /** What the "General" form hands back — the editable half of that module. */
 export type ProductGeneral = Pick<ProductItem, "name" | "subtypeId" | "manufacturer" | "partNumber" | "barcode" | "trackInventory">;
@@ -48,6 +47,19 @@ export interface ProductPermissions {
   remove?: boolean;
   /** `vendors_list_permission` ≥ RESTRICTED — the whole "Vendor costs" tab (Figma 3206-56361). */
   listVendors?: boolean;
+  /**
+   * `pricebook_view_permission` FULL — the "Inventory" tab's "History"
+   * segment. Without it the SegmentedControl is hidden too and the tab shows
+   * "Levels" only (Figma 3392-48355). Production gates the timeline the same way.
+   */
+  viewHistory?: boolean;
+  /**
+   * Which documents the user can OPEN from a History log (production: Jobs /
+   * Invoices / Purchase orders / Bills View = Full; credit notes go with
+   * invoices, vendor credits with bills). A kind set to false reads "via a
+   * job", without the id. Default: every kind.
+   */
+  viewDocuments?: Partial<Record<StockDocumentKind, boolean>>;
 }
 
 type Result = void | boolean | Promise<void | boolean>;
@@ -85,7 +97,7 @@ export interface ProductPanelActions {
   onSaveAccounting?: (edits: AccountingEdits) => Result;
   /** Opens a History row (a job or an invoice). */
   onOpenHistory?: (row: HistoryRow) => void;
-  /** Save from a location's "Inventory levels" Dialog — the product's whole level there. */
+  /** Save from a location's "Inventory" tab Dialog — the product's whole level there. */
   onSaveInventoryLevel?: (locationId: string, level: StockFigures) => Result;
   /**
    * Any change on the "Vendor costs" tab — an add, an edit, a new preferred
@@ -150,16 +162,24 @@ export interface ProductPanelProps extends ProductPanelActions {
   hasInventory?: boolean;
   /**
    * The company's ACTIVE inventory locations — every one is a row of the
-   * "Inventory levels" tab. Default: the demo company's live list.
+   * "Inventory" tab's "Levels" segment. Default: the demo company's live list.
    */
   inventoryLocations?: InventoryLocation[];
   /** The product's levels (any order). Default: the demo database. */
   inventoryLevels?: InventoryLevel[];
+  /**
+   * The product's stock changes (any order) — the "Inventory" tab's "History"
+   * segment. Default: the demo database. A level saved in the panel adds its
+   * own logs on top, as the viewer.
+   */
+  stockChanges?: StockChange[];
   /** Which actions this user may take. See `ProductPermissions`. */
   permissions?: ProductPermissions;
 
   /** The tab the panel opens on, and returns to for a new product. Default "details". */
   initialTab?: ProductPanelTab;
+  /** The "Inventory" tab's segment the panel opens on, and returns to for a new product. Default "levels". */
+  initialInventoryView?: "levels" | "history";
 
   /** Shown as the header's back arrow, when this panel replaces another's content. */
   onBack?: () => void;

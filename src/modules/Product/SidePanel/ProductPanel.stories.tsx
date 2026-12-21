@@ -131,6 +131,7 @@ const Demo = ({
   permissions,
   fails = false,
   initialTab,
+  initialInventoryView,
   locations,
   levels,
   costs,
@@ -144,6 +145,7 @@ const Demo = ({
   /** Every action reports failure — the designed error toasts. */
   fails?: boolean;
   initialTab?: ProductPanelTab;
+  initialInventoryView?: "levels" | "history";
   /** The company's active locations. Default: the demo company's. */
   locations?: InventoryLocation[];
   levels?: InventoryLevel[];
@@ -171,6 +173,7 @@ const Demo = ({
         requireSubtypes={requireSubtypes}
         permissions={permissions}
         isLoading={isLoading}
+        initialInventoryView={initialInventoryView}
         simulatedScanner
         breakpoint={breakpoint}
         onSaveGeneral={(edits) => edit(edits)}
@@ -344,7 +347,7 @@ export const ActionsFail: Story = {
   render: () => <Demo record={ACTIVE} breakpoint="desktop" fails />,
 };
 
-// ---- the "Inventory levels" tab (Figma 3187-37507) ---------------------------
+// ---- the "Inventory" tab, "Levels" segment (Figma 3392-44840) ---------------------------
 
 /**
  * A company with MORE than 8 locations: the search field, the stocked
@@ -352,53 +355,108 @@ export const ActionsFail: Story = {
  * collapsed "Not stocked" group. Type "v#12" to search across both parts.
  */
 export const InventoryLevels: Story = {
-  name: '"Inventory Levels" Tab',
+  name: '"Inventory" Tab',
   parameters: { layout: "centered" },
-  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventoryLevels" locations={MANY_LOCATIONS} levels={MANY_LEVELS} />,
+  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventory" locations={MANY_LOCATIONS} levels={MANY_LEVELS} />,
 };
 
 export const InventoryLevelsMobile: Story = {
-  name: '"Inventory Levels" Tab — Mobile',
+  name: '"Inventory" Tab — Mobile',
   parameters: { layout: "centered" },
   render: () => (
     <DeviceFrame statusBar homeIndicator>
-      <Demo record={ACTIVE} breakpoint="mobile" initialTab="inventoryLevels" locations={MANY_LOCATIONS} levels={MANY_LEVELS} />
+      <Demo record={ACTIVE} breakpoint="mobile" initialTab="inventory" locations={MANY_LOCATIONS} levels={MANY_LEVELS} />
     </DeviceFrame>
+  ),
+};
+
+/**
+ * The stock changes log (Figma 3392-45388): newest first, one group per month.
+ * R-404A carries every case — a document with an id, a deleted job ("via a
+ * job"), a person's change (their avatar), a stocked purchase order (two logs
+ * at once), a decimal change, and a truck with and without a plate. Save a
+ * level on "Levels" and its log tops the list as "Just now".
+ */
+export const InventoryHistory: Story = {
+  name: '"Inventory" — History',
+  parameters: { layout: "centered" },
+  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventory" initialInventoryView="history" />,
+};
+
+export const InventoryHistoryMobile: Story = {
+  name: '"Inventory" — History — Mobile',
+  parameters: { layout: "centered" },
+  render: () => (
+    <DeviceFrame statusBar homeIndicator>
+      <Demo record={ACTIVE} breakpoint="mobile" initialTab="inventory" initialInventoryView="history" />
+    </DeviceFrame>
+  ),
+};
+
+/** No stock change yet: the caption-only empty state (Figma 3408-19396). */
+export const InventoryNoHistory: Story = {
+  name: '"Inventory" — No History',
+  parameters: { layout: "centered" },
+  render: () => <Demo record={NOT_STOCKED} breakpoint="desktop" initialTab="inventory" initialInventoryView="history" />,
+};
+
+/**
+ * "Pricebook View" below Full: no SegmentedControl and no History — the tab is
+ * "Levels" only (Figma 3392-48355 annotation).
+ */
+export const InventoryNoHistoryPermission: Story = {
+  name: '"Inventory" — No History Permission',
+  parameters: { layout: "centered" },
+  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventory" permissions={{ viewHistory: false }} />,
+};
+
+/** No Jobs / Invoices View Full: those logs read "via a job" / "via an invoice", without the id. */
+export const InventoryHistoryHiddenDocuments: Story = {
+  name: '"Inventory" — History, Hidden Documents',
+  parameters: { layout: "centered" },
+  render: () => (
+    <Demo
+      record={ACTIVE}
+      breakpoint="desktop"
+      initialTab="inventory"
+      initialInventoryView="history"
+      permissions={{ viewDocuments: { job: false, invoice: false, creditNote: false } }}
+    />
   ),
 };
 
 /** The demo company's 5 locations: ONE list, no group, no search. */
 export const InventoryUpToEight: Story = {
-  name: '"Inventory Levels" — Up To 8 Locations',
+  name: '"Inventory" — Up To 8 Locations',
   parameters: { layout: "centered" },
-  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventoryLevels" />,
+  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventory" />,
 };
 
 /** Stocked nowhere: the group would hold everything, so it is one A–Z list (search stays above 8). */
 export const InventoryNoStocked: Story = {
-  name: '"Inventory Levels" — No Stocked Locations',
+  name: '"Inventory" — No Stocked Locations',
   parameters: { layout: "centered" },
-  render: () => <Demo record={NOT_STOCKED} breakpoint="desktop" initialTab="inventoryLevels" locations={MANY_LOCATIONS} levels={[]} />,
+  render: () => <Demo record={NOT_STOCKED} breakpoint="desktop" initialTab="inventory" locations={MANY_LOCATIONS} levels={[]} />,
 };
 
 /** The company has no active location (staff make them in Django): the EmptyState. */
 export const InventoryNoLocations: Story = {
-  name: '"Inventory Levels" — No Active Locations',
+  name: '"Inventory" — No Active Locations',
   parameters: { layout: "centered" },
-  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventoryLevels" locations={[]} />,
+  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventory" locations={[]} />,
 };
 
 export const InventoryLoading: Story = {
-  name: '"Inventory Levels" — Loading',
+  name: '"Inventory" — Loading',
   parameters: { layout: "centered" },
-  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventoryLevels" isLoading />,
+  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventory" isLoading />,
 };
 
 /** Every save reports failure — "Couldn't update inventory level", the form stays open. */
 export const InventorySaveFails: Story = {
-  name: '"Inventory Levels" — Save Fails',
+  name: '"Inventory" — Save Fails',
   parameters: { layout: "centered" },
-  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventoryLevels" fails />,
+  render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="inventory" fails />,
 };
 
 const CARD_CASES: [string, InventoryLocation, StockFigures][] = [
@@ -541,7 +599,7 @@ export const AccountingLoading: Story = {
 
 /** The jobs and invoices this product was billed on. */
 export const HistoryTab: Story = {
-  name: "History",
+  name: "Usage",
   parameters: { layout: "centered" },
   render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="history" />,
 };

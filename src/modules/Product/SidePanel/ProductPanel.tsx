@@ -11,11 +11,21 @@ import PopoverFooter from "../../../components/Popover/PopoverFooter";
 import PopoverHeaderContent from "../../../components/Popover/PopoverHeaderContent";
 import PopoverHeaderText from "../../../components/Popover/PopoverHeaderText";
 import Prompt from "../../../components/Prompt/Prompt";
+import Segment from "../../../components/SegmentedControl/Segment";
+import SegmentedControl from "../../../components/SegmentedControl/SegmentedControl";
 import SidePanel from "../../../components/SidePanel/SidePanel";
 import SidePanelNavigation from "../../../components/SidePanel/SidePanelNavigation";
 import TabItem from "../../../components/Tabs/TabItem";
 import { toast } from "../../../components/Toast/Toaster";
-import { activeInventoryLocations, inventoryLevelsOf, PRODUCT_SUBTYPES, ProductItem, VENDORS } from "../../../data/db";
+import {
+  activeInventoryLocations,
+  inventoryLevelsOf,
+  PRODUCT_SUBTYPES,
+  ProductItem,
+  StockChange,
+  stockChangesOf,
+  VENDORS,
+} from "../../../data/db";
 import useIsDesktop from "../../../hooks/useIsDesktop";
 import { createdByOf } from "../../LaborRatePanel/laborRateData";
 import HistoryModule from "../../EquipmentPanel/modules/HistoryModule";
@@ -41,6 +51,7 @@ import EditBasePriceDialog from "./forms/EditBasePriceDialog";
 import EditVendorCostDialog from "./forms/EditVendorCostDialog";
 import DetailsModule from "./modules/DetailsModule";
 import GeneralModule from "./modules/GeneralModule";
+import InventoryHistoryTab from "./modules/InventoryHistoryTab";
 import InventoryLevelsTab from "./modules/InventoryLevelsTab";
 import BasePriceModule from "./modules/BasePriceModule";
 import VendorCostsTab from "./modules/VendorCostsTab";
@@ -57,7 +68,7 @@ import styles from "./ProductPanel.module.scss";
 // "Shared Behavior" and "Shared Modules" pages). ONE module for every
 // product; the record is a prop.
 //
-// SIX TABS: Details · Pricing · Vendor costs · Inventory levels ·
+// SIX TABS: Details · Pricing · Vendor costs · Inventory ·
 // Accounting · History. Built so far:
 //
 //   Details            General · Details (2026-11-20, Figma
@@ -65,9 +76,14 @@ import styles from "./ProductPanel.module.scss";
 //                      Info (2026-11-17)
 //   Pricing            "Base price" and the SHARED "Modifiers"
 //                      (shared/Modifiers, 2026-12-18)
-//   Inventory levels   every active location's card (2026-11-18, Figma
-//                      3187-37507) — see InventoryLevelsTab. ONLY for an
-//                      Inventory product: a Non-inventory one has no tab.
+//   Inventory          a SegmentedControl "Levels" · "History" on top
+//                      (2026-12-21, Figma 3392-44840). Levels = every
+//                      active location's card (2026-11-18) — see
+//                      InventoryLevelsTab. "History" = the stock changes
+//                      log (2026-12-21, Figma 3392-45388) — see
+//                      InventoryHistoryTab. ONLY
+//                      for an Inventory product: a Non-inventory one has
+//                      no tab.
 //   Vendor costs       one card per vendor (2026-11-19, Figma 3200-51187) —
 //                      see VendorCostsTab and vendorCostRules. The footer's
 //                      "Add vendor cost" opens the Vendors list, then the
@@ -88,6 +104,10 @@ import styles from "./ProductPanel.module.scss";
 //             for a required subtype.
 //   Inactive  read-only — no pens, no menu, the footer offers Reactivate. The
 //             copy buttons stay: reading is not editing.
+
+// The demo's viewer (users.ts id 1, Lorne Riddle, an admin) — the person
+// behind a level saved in the panel.
+const VIEWER_ID = 1;
 
 export default function ProductPanel({
   open,
@@ -124,6 +144,8 @@ export default function ProductPanel({
   historyRows,
   inventoryLocations,
   inventoryLevels,
+  stockChanges,
+  initialInventoryView = "levels",
   simulatedScanner = false,
   isLoading = false,
   state = "content",
@@ -143,6 +165,8 @@ export default function ProductPanel({
   const [deactivating, setDeactivating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<ProductPanelTab>(initialTab);
+  // The "Inventory" tab's segment. Every opening, and every product, starts on "Levels" (or `initialInventoryView`).
+  const [inventoryView, setInventoryView] = useState<"levels" | "history">(initialInventoryView);
   // The location being edited stays set while its Dialog animates out, so the
   // title does not blank mid-close; `levelOpen` is what opens and closes it.
   const [editingLevel, setEditingLevel] = useState<string | null>(null);
@@ -161,6 +185,7 @@ export default function ProductPanel({
   useEffect(() => setRecord(product), [product]);
   // A different product starts on Details (or `initialTab`), like every opening.
   useEffect(() => setTab(initialTab), [product.id, initialTab]);
+  useEffect(() => setInventoryView(initialInventoryView), [product.id, initialInventoryView]);
 
   // Labels are held by NAME: the picker can create one, which has no id yet.
   const [labels, setLabels] = useState<string[]>(() => labelNamesOf(product));
@@ -192,7 +217,7 @@ export default function ProductPanel({
   const costMenu = useAnchoredMenu(!mobile, "end");
   const [menuVendor, setMenuVendor] = useState<string | null>(null);
 
-  // The "Inventory levels" tab: the company's active locations (read LIVE —
+  // The "Inventory" tab's "Levels" segment: the company's active locations (read LIVE —
   // the Demo settings page edits them) and the product's level at each, as a
   // working copy like the record.
   const locations = inventoryLocations ?? activeInventoryLocations();
@@ -211,6 +236,13 @@ export default function ProductPanel({
   }, [inventoryLevels, product.id]);
   const [levels, setLevels] = useState(seedLevels);
   useEffect(() => setLevels(seedLevels), [seedLevels]);
+
+  // The "History" segment: the product's stock changes, plus the logs of the
+  // levels saved in this panel (production writes one per changed quantity,
+  // under the person who saved).
+  const seedChanges = useMemo(() => stockChanges ?? stockChangesOf(product.id), [stockChanges, product.id]);
+  const [changes, setChanges] = useState<StockChange[]>(seedChanges);
+  useEffect(() => setChanges(seedChanges), [seedChanges]);
 
   // Closing the panel closes everything it opened.
   useEffect(() => {
@@ -231,6 +263,7 @@ export default function ProductPanel({
     setDeleteOpen(false);
     costMenu.close();
     setTab(initialTab);
+    setInventoryView(initialInventoryView);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -244,6 +277,7 @@ export default function ProductPanel({
   // "Only shown if Vendor List ≥ Restricted" (Figma 3206-56361) — the whole
   // tab. An inactive product keeps it, read-only: only its actions hide.
   const showVendorCostsTab = permissions.listVendors !== false;
+  const showInventoryHistory = permissions.viewHistory !== false;
   const canEditModules = canEdit && !inactive;
 
   const missing = missingRequiredOf(record, { requireSubtypes, hasAccounting: hasQuickbooksAccounting });
@@ -258,7 +292,7 @@ export default function ProductPanel({
   // Non-inventory and back shows every location's data as it was.
   // Switching the product to Non-inventory while on the tab lands on Details.
   useEffect(() => {
-    if (!showInventoryTab && tab === "inventoryLevels") setTab("details");
+    if (!showInventoryTab && tab === "inventory") setTab("details");
     if (!hasQuickbooksAccounting && tab === "accounting") setTab("details");
     if (!showVendorCostsTab && tab === "vendorCosts") setTab("details");
   }, [showInventoryTab, hasQuickbooksAccounting, showVendorCostsTab, tab]);
@@ -400,7 +434,24 @@ export default function ProductPanel({
   const saveInventoryLevel = async (level: StockFigures) => {
     if (editingLevel == null) return;
     if ((await onSaveInventoryLevel?.(editingLevel, level)) === false) return false;
+    const before = levels[editingLevel] ?? EMPTY_STOCK;
+    // Local time, like the db rows — "Just now" in the log.
+    const now = new Date();
+    const at = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
+    const logs = (["onHand", "onOrder"] as const)
+      .filter((quantity) => (before[quantity] ?? 0) !== (level[quantity] ?? 0))
+      .map<StockChange>((quantity) => ({
+        id: `stock-panel-${Date.now()}-${quantity}`,
+        productId: record.id,
+        locationId: editingLevel,
+        quantity,
+        from: before[quantity] ?? 0,
+        to: level[quantity] ?? 0,
+        at,
+        source: { kind: "user", userId: VIEWER_ID },
+      }));
     setLevels((prev) => ({ ...prev, [editingLevel]: level }));
+    if (logs.length > 0) setChanges((prev) => [...prev, ...logs]);
   };
 
   const saveDescription = async (summary: string) => {
@@ -488,15 +539,16 @@ export default function ProductPanel({
               Details
             </TabItem>
             <TabItem value="pricing">Pricing</TabItem>
-            {/* Vendor costs before Inventory levels (Daniel, 2026-11-20). */}
+            {/* Vendor costs before Inventory (Daniel, 2026-11-20). */}
             {showVendorCostsTab && <TabItem value="vendorCosts">Vendor costs</TabItem>}
-            {showInventoryTab && <TabItem value="inventoryLevels">Inventory levels</TabItem>}
+            {showInventoryTab && <TabItem value="inventory">Inventory</TabItem>}
             {hasQuickbooksAccounting && (
               <TabItem value="accounting" warning={!isLoading && missing.account}>
                 Accounting
               </TabItem>
             )}
-            <TabItem value="history">History</TabItem>
+            {/* "Usage", was "History" (Daniel, 2026-12-21, Figma "Shared Tabs"). */}
+            <TabItem value="history">Usage</TabItem>
           </SidePanelNavigation>
         }
         footer={
@@ -608,15 +660,36 @@ export default function ProductPanel({
             </>
           )}
 
-          {tab === "inventoryLevels" && showInventoryTab && (
-            <InventoryLevelsTab
-              // A different product starts with a fresh search and a closed group.
-              key={record.id}
-              locations={locations}
-              levels={levels}
-              onEdit={canEditModules ? editLevel : undefined}
-              isLoading={isLoading}
-            />
+          {tab === "inventory" && showInventoryTab && (
+            <>
+              {/* Shown in every state, the loading one too (Figma 3392-44840). */}
+              {showInventoryHistory && (
+                <SegmentedControl
+                  isFullWidth
+                  value={inventoryView}
+                  onChange={(value) => setInventoryView(value as "levels" | "history")}
+                  aria-label="Inventory view"
+                >
+                  <Segment value="levels">Levels</Segment>
+                  <Segment value="history">History</Segment>
+                </SegmentedControl>
+              )}
+              {inventoryView === "levels" || isLoading || !showInventoryHistory ? (
+                <InventoryLevelsTab
+                  // A different product starts with a fresh search and a closed group.
+                  key={record.id}
+                  locations={locations}
+                  levels={levels}
+                  onEdit={canEditModules ? editLevel : undefined}
+                  isLoading={isLoading}
+                />
+              ) : (
+                <InventoryHistoryTab
+                  changes={changes}
+                  canView={(kind) => permissions.viewDocuments?.[kind] !== false}
+                />
+              )}
+            </>
           )}
 
           {tab === "accounting" && hasQuickbooksAccounting && (
@@ -633,6 +706,7 @@ export default function ProductPanel({
 
           {tab === "history" && (
             <HistoryModule
+              title="Usage"
               rows={history}
               kinds={["job", "invoice"]}
               mobile={mobile}

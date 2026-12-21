@@ -256,6 +256,8 @@ export type { JobHistory, JobSession, JobTransition } from "./jobHistory";
 export { chargesOf, chargesTotal, discountsOf, editingLocksOf, inventoryProductsOf } from "./jobCharges";
 export { activeInventoryLocations, INVENTORY_LEVELS, inventoryLevelsOf, inventoryLocationOf, inventoryLocations, onHandAt } from "./inventoryLevels";
 export type { InventoryLevel } from "./inventoryLevels";
+export { stockChangesOf } from "./stockChanges";
+export type { StockChange, StockChangeSource, StockDocumentKind, StockQuantity } from "./stockChanges";
 export type { Charge, ChargeGroup, DiscountLine, LaborLine, OtherLine, ProductLine } from "./jobCharges";
 
 // The modifiers of the demo pricebook items, by item id (2026-12-18).

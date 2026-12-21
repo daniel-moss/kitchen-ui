@@ -59,6 +59,8 @@ interface HistoryModuleProps {
   /** Initial filter. Default "all" — set it to show the filtered state. */
   defaultFilter?: HistoryFilter;
   isLoading?: boolean;
+  /** The module title. Default "History"; the pricebook panels call it "Usage" (Daniel, 2026-12-21). */
+  title?: string;
 }
 
 /** The Loading frame shows five rows — the count is not known in advance. */
@@ -71,6 +73,7 @@ export default function HistoryModule({
   onOpen,
   defaultFilter = "all",
   isLoading = false,
+  title = "History",
 }: HistoryModuleProps) {
   const [filter, setFilter] = useState<HistoryFilter>(defaultFilter);
   // "belowEnd": the trigger is a small ghost Button, so the list must hug its
@@ -159,7 +162,7 @@ export default function HistoryModule({
   return (
     <>
       <DisplayModule
-        title="History"
+        title={title}
         slotRight={
           isLoading ? undefined : (
             <Button

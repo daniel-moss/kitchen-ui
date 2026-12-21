@@ -184,7 +184,7 @@ export const ReviewMobile: Story = {
  * invoiced, and every non-draft invoice, newest first, filterable to one kind.
  */
 export const History: Story = {
-  name: '"History" Tab',
+  name: '"Usage" Tab',
   parameters: { layout: "centered" },
   render: () => <Demo record={DIAGNOSTIC} breakpoint="desktop" />,
 };

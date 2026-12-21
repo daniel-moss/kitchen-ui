@@ -1,0 +1,21 @@
+// The "Inventory" tab's "History" segment (Figma 3392-45388).
+
+// A document id in a log sentence — strong and underlined, like the Job
+// Details log's ids (Figma 24592-40478). It keeps the sentence's colour.
+.link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+
+a.link {
+  cursor: pointer;
+}
+
+// "No history" centers in the whole body, like the "Levels" empty state.
+.empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}

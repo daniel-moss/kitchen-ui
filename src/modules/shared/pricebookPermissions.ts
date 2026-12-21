@@ -17,5 +17,14 @@ export function pricebookPermissions() {
     deactivate: hasPermission("pricebook", "delete", "restricted"),
     // Read by the Product panel only: its "Vendor costs" tab.
     listVendors: hasPermission("vendors", "list", "restricted"),
+    // Read by the Product panel only: its "Inventory" → "History" segment.
+    viewHistory: hasPermission("pricebook", "view", "full"),
+    // …and which documents its logs may link to. The Demo holds no PO or
+    // bill permissions, so those stay open.
+    viewDocuments: {
+      job: hasPermission("jobs", "view", "full"),
+      invoice: hasPermission("invoices", "view", "full"),
+      creditNote: hasPermission("invoices", "view", "full"),
+    },
   };
 }

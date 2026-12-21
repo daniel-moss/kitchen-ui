@@ -296,7 +296,8 @@ export default function OtherChargePanel({
                 Accounting
               </TabItem>
             )}
-            <TabItem value="history">History</TabItem>
+            {/* "Usage", was "History" (Daniel, 2026-12-21, Figma "Shared Tabs"). */}
+            <TabItem value="history">Usage</TabItem>
           </SidePanelNavigation>
         }
         footer={
@@ -411,6 +412,7 @@ export default function OtherChargePanel({
 
           {tab === "history" && (
             <HistoryModule
+              title="Usage"
               rows={history}
               kinds={["job", "invoice"]}
               mobile={mobile}

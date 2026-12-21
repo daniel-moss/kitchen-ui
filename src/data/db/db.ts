@@ -108,7 +108,7 @@ function shiftIso(iso: string): string {
  * Every ISO string inside a record, shifted. Ids and names are untouched —
  * nothing else in this file has the shape of a date.
  */
-function shiftDates<T>(value: T): T {
+export function shiftDates<T>(value: T): T {
   if (typeof value === "string") return (LOCAL_ISO.test(value) ? shiftIso(value) : value) as T;
   if (Array.isArray(value)) return value.map(shiftDates) as T;
   if (value != null && typeof value === "object") {
@@ -2424,8 +2424,9 @@ export const JOB_SUB_STATUSES: JobSubStatusRecord[] = [
   // They say what stage the WORK is in; the tech's own check-in status
   // (Travelling / Working…) says what the tech is doing, so the names do not
   // repeat those. Each one decides whether the Start reason is required and,
-  // optionally, the help text the reason field shows. Work and collecting
-  // parts are billable time (2026-12-03); breaks and holds are not.
+  // optionally, the help text the reason field shows. Every Active
+  // sub-status is billable time; Paused and On hold ones are not (Daniel,
+  // 2026-12-21).
   { id: "sub-diagnosing", name: "Diagnosing", status: "active", reasonRequired: false, billableTime: true },
   { id: "sub-repairing", name: "Repairing", status: "active", reasonRequired: false, reasonLabel: "What are you repairing first?", billableTime: true },
   { id: "sub-return-visit", name: "Return visit", status: "active", reasonRequired: true, reasonLabel: "What is left from the last visit?", billableTime: true },
@@ -2435,7 +2436,7 @@ export const JOB_SUB_STATUSES: JobSubStatusRecord[] = [
   { id: "sub-break", name: "Break", status: "quickPaused" },
   { id: "sub-lunch", name: "Lunch break", status: "quickPaused" },
   { id: "sub-another-call", name: "Pulled to another call", status: "quickPaused" },
-  { id: "sub-getting-parts", name: "Collecting parts", status: "quickPaused", reasonRequired: true, reasonLabel: "Which parts are you collecting?", billableTime: true },
+  { id: "sub-getting-parts", name: "Collecting parts", status: "quickPaused", reasonRequired: true, reasonLabel: "Which parts are you collecting?" },
 
   { id: "sub-parts", name: "Waiting for parts", status: "onHoldExternal", reasonRequired: true, reasonLabel: "Which parts are you waiting for?" },
   { id: "sub-client-approval", name: "Waiting for client approval", status: "onHoldExternal" },

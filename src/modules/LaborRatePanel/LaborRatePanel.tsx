@@ -327,7 +327,8 @@ export default function LaborRatePanel({
                 Accounting
               </TabItem>
             )}
-            <TabItem value="history">History</TabItem>
+            {/* "Usage", was "History" (Daniel, 2026-12-21, Figma "Shared Tabs"). */}
+            <TabItem value="history">Usage</TabItem>
           </SidePanelNavigation>
         }
         footer={
@@ -453,6 +454,7 @@ export default function LaborRatePanel({
               History module as it is (its empty, loading and mobile states). */}
           {tab === "history" && (
             <HistoryModule
+              title="Usage"
               rows={history}
               kinds={["job", "invoice"]}
               mobile={mobile}
