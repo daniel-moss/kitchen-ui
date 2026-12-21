@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { BadgeJobStatusStatus } from "../../components/Badge/BadgeJobStatus";
+import { COMPANY } from "../../data/db";
 import { LIFECYCLE_META, LIFECYCLE_ORDER, LifecyclePeriod, LifecycleRow } from "./JobLifecycleModule/lifecycleData";
 import { isInternalOnHold } from "./PauseJobForm";
 import { isPastDue, Scheduling } from "./SchedulingForm";
@@ -87,8 +88,11 @@ export const SUBSTATUS_ROWS = ["active", "quickPaused", "onHold", "completed"];
 /**
  * Tracks how long the job spends in each status, live.
  *
- * `billableSec` is the time in "Active" — what the module's "Billable time"
- * highlight shows for now (Daniel, 2026-08-06). `lifecycleSec` runs from the
+ * `billableSec` is what the module's "Billable time" highlight shows: the time
+ * in every sub-status whose "Billable time" switch is on (Daniel, 2026-12-21;
+ * production `billable_time`). A row without a sub-status, or whose sub-status
+ * is no longer in the settings, counts only when it is Active, as production
+ * does when an event carries no sub-status. `lifecycleSec` runs from the
  * job's creation until it is cancelled (or finalized, once that status
  * exists); while the job is open it counts to now.
  */
@@ -177,9 +181,18 @@ export function useJobLifecycle(
 
   return {
     breakdown,
-    // Every "Active" row counts — the job can hold several active sub-statuses.
     billableSec: breakdown
-      .filter((r) => r.key.split(":")[0] === "active")
+      .filter((r) => {
+        const [kind, subName] = r.key.split(":");
+        // The sub-status's own parent: both hold kinds share the hold sub-statuses.
+        const subStatus =
+          subName == null
+            ? undefined
+            : COMPANY.jobSubStatuses.find(
+                (sub) => sub.name === subName && (kind.startsWith("onHold") ? sub.status.startsWith("onHold") : sub.status === kind),
+              );
+        return subStatus != null ? subStatus.billableTime === true : kind === "active";
+      })
       .reduce((acc, r) => acc + r.totalSec, 0),
     lifecycleSec: Math.max(0, (endedAt ?? now) - createdAt) / 1000,
   };

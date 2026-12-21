@@ -15,7 +15,7 @@ import styles from "./shared.module.scss";
 
 /** Props every concept takes, so any of them can be dropped into the job. */
 export interface LifecycleConceptProps {
-  /** Seconds the job has spent in "Active" — the Billable time highlight. */
+  /** Seconds the job has spent in billable sub-statuses — the Billable time highlight. */
   billableSec: number;
   /** Seconds from the job's creation until it ended (or now). */
   lifecycleSec: number;

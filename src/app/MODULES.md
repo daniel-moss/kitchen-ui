@@ -235,7 +235,7 @@ Two rules the seeding follows, both learned from getting them wrong first:
 seeded session is never left running — the live check-in owns that, and a
 "→ now" session contradicts the action bar's "Not tracking your time".
 
-FLAGGED: "Billable time" (the lifecycle's Active span) and a tech's "Total
+FLAGGED: "Billable time" (the lifecycle time in billable sub-statuses) and a tech's "Total
 tracked" (their summed sessions) measure different things and will not match.
 
 ## Sub-statuses (2026-09-28)
@@ -2901,8 +2901,10 @@ sub-status has `billableTime` and `travelling` (production `billable_time`,
 `travelling`). The add/edit dialog shows them with "Reason required" in one
 body-only DisplayModule, General-tab build (each row its own ItemGroup,
 default divider). Completed has only "Reason required"; "Travelling time" shows on ACTIVE
-only, as in production. Not
-yet read by the time tracker or the list captions.
+only, as in production. The
+Activity tab's "Billable time" reads `billableTime` (2026-12-21); the list
+captions do not yet. Demo data: every Active sub-status is billable, Paused
+and On hold ones are not (Daniel, 2026-12-21).
 On hold "Type" in the add/edit dialog (2026-12-03): a horizontal RadioGroup,
 "External" / "Internal", each with a solid circle-stop in its badge color
 (crimson-a9 / brown-a9) — it was a SelectField.
