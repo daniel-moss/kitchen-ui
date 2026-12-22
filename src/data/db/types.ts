@@ -819,6 +819,13 @@ export interface Vendor {
    * "Payment terms" column and filter read it the same way.
    */
   paymentTerms: number | null;
+  /**
+   * The connected store catalog this vendor sells through — production
+   * `Vendor.catalog` (the vendor form's optional "Catalog" field; one catalog
+   * at most, several vendors may share one). Products linked to that catalog
+   * get this vendor's cost row synced from the store. Unset = none.
+   */
+  catalogName?: string;
   /** The company's account number WITH the vendor (production `account_id`,
    *  max 30 chars, blank-able there). */
   accountId?: string;

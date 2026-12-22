@@ -19,6 +19,9 @@ import TabItem from "../../../components/Tabs/TabItem";
 import { toast } from "../../../components/Toast/Toaster";
 import {
   activeInventoryLocations,
+  catalogLinksOf,
+  CatalogLink,
+  syncedCatalogOf,
   inventoryLevelsOf,
   PRODUCT_SUBTYPES,
   ProductItem,
@@ -46,6 +49,7 @@ import VendorsSelectList from "../../shared/VendorsSelectList";
 
 import EditDetailsDialog from "./forms/EditDetailsDialog";
 import EditGeneralDialog from "./forms/EditGeneralDialog";
+import { codeSuggestionsOf } from "../CodeSuggestions/CodeSuggestions";
 import EditInventoryLevelDialog from "./forms/EditInventoryLevelDialog";
 import EditBasePriceDialog from "./forms/EditBasePriceDialog";
 import EditVendorCostDialog from "./forms/EditVendorCostDialog";
@@ -54,7 +58,7 @@ import GeneralModule from "./modules/GeneralModule";
 import InventoryHistoryTab from "./modules/InventoryHistoryTab";
 import InventoryLevelsTab from "./modules/InventoryLevelsTab";
 import BasePriceModule from "./modules/BasePriceModule";
-import VendorCostsTab from "./modules/VendorCostsTab";
+import VendorsTab, { VendorCostRow } from "./modules/VendorsTab";
 import { accountingOf, barcodeOwnersExcept, labelNamesOf, missingRequiredOf, productHistoryRows, productStatusOf } from "./productData";
 import { ProductDetails, ProductGeneral, ProductPanelProps, ProductPanelTab, ProductBasePrice } from "./ProductPanel.types";
 
@@ -145,6 +149,8 @@ export default function ProductPanel({
   inventoryLocations,
   inventoryLevels,
   stockChanges,
+  catalogLinks,
+  onSaveCatalogLink,
   initialInventoryView = "levels",
   simulatedScanner = false,
   isLoading = false,
@@ -193,6 +199,12 @@ export default function ProductPanel({
 
   // The demo database stands in when the caller passes nothing.
   const barcodes = useMemo(() => registeredBarcodes ?? barcodeOwnersExcept(record.id), [registeredBarcodes, record.id]);
+  // The product's catalog links — a working copy: Disconnect / Reconnect on
+  // the "Vendors" tab change it, and the barcode chips follow.
+  const seedLinks = useMemo(() => catalogLinks ?? catalogLinksOf(record.id), [catalogLinks, record.id]);
+  const [links, setLinks] = useState(seedLinks);
+  useEffect(() => setLinks(seedLinks), [seedLinks]);
+  const codeSuggestions = useMemo(() => codeSuggestionsOf(links), [links]);
 
   // The "Vendor costs" tab: the product's vendor costs as a working copy. The
   // Base price form's three vendor strategies read the same list.
@@ -205,6 +217,15 @@ export default function ProductPanel({
   const [costRows, setCostRows] = useState(seedCosts);
   useEffect(() => setCostRows(seedCosts), [seedCosts]);
   const costs = useMemo(() => costRows.map((row) => row.cost), [costRows]);
+  // Which rows a CONNECTED catalog writes (through the vendor's "Catalog" field).
+  const vendorRows: VendorCostRow[] = useMemo(
+    () =>
+      costRows.map((row) => ({
+        ...row,
+        syncedFrom: syncedCatalogOf(links, vendorList.find((vendor) => vendor.id === row.vendorId)?.catalogName),
+      })),
+    [costRows, links, vendorList],
+  );
 
   // The vendor cost Dialog (edit or add), its ⋯ menu and the delete Prompt.
   // Each keeps its subject while it animates out, like the level Dialog.
@@ -216,6 +237,7 @@ export default function ProductPanel({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const costMenu = useAnchoredMenu(!mobile, "end");
   const [menuVendor, setMenuVendor] = useState<string | null>(null);
+  const menuRow = vendorRows.find((row) => row.vendorId === menuVendor);
 
   // The "Inventory" tab's "Levels" segment: the company's active locations (read LIVE —
   // the Demo settings page edits them) and the product's level at each, as a
@@ -276,7 +298,9 @@ export default function ProductPanel({
   const canDelete = permissions.remove !== false;
   // "Only shown if Vendor List ≥ Restricted" (Figma 3206-56361) — the whole
   // tab. An inactive product keeps it, read-only: only its actions hide.
-  const showVendorCostsTab = permissions.listVendors !== false;
+  const showCostsModule = permissions.listVendors !== false;
+  // The "Vendors" tab: hidden only when BOTH its modules are (Figma 3206-56361).
+  const showVendorCostsTab = showCostsModule || links.length > 0;
   const showInventoryHistory = permissions.viewHistory !== false;
   const canEditModules = canEdit && !inactive;
 
@@ -388,18 +412,43 @@ export default function ProductPanel({
     costMenu.onActions(event);
   };
 
+  // "Make preferred" moves the vendor to the top (Figma 3212-59355).
+  const makePreferred = async (vendorId: string) => {
+    const next = costRows.map((row) => ({ ...row, isPreferred: row.vendorId === vendorId }));
+    if ((await commitCosts(next, pricingAfter(record, next))) === false) {
+      toast({ type: "error", variant: "detailed", title: "Couldn't update vendor cost", caption: "Something went wrong. Please try again." });
+      return;
+    }
+    toast({ type: "success", title: "Preferred vendor updated" });
+  };
+
+  // A SYNCED row offers Make preferred only: its cost and part # come from
+  // the catalog, and the next sync would bring a deleted row back.
   const costMenuBody = (
     <>
       <MenuItemGroup>
-        <MenuItem
-          label="Edit"
-          slotLeft={slot("pen")}
-          onClick={() => {
-            costMenu.close();
-            if (menuVendor != null) editCost(menuVendor);
-          }}
-        />
+        {menuRow?.syncedFrom == null && (
+          <MenuItem
+            label="Edit"
+            slotLeft={slot("pen")}
+            onClick={() => {
+              costMenu.close();
+              if (menuVendor != null) editCost(menuVendor);
+            }}
+          />
+        )}
+        {menuRow != null && !menuRow.isPreferred && (
+          <MenuItem
+            label="Make preferred"
+            slotLeft={slot("crown", "solid", "var(--amber-9)")}
+            onClick={() => {
+              costMenu.close();
+              void makePreferred(menuRow.vendorId);
+            }}
+          />
+        )}
       </MenuItemGroup>
+      {menuRow?.syncedFrom == null && (
       <MenuItemGroup>
         <MenuItem
           danger
@@ -413,8 +462,26 @@ export default function ProductPanel({
           }}
         />
       </MenuItemGroup>
+      )}
     </>
   );
+
+  // Figma 3427-28978 / 3427-29004: a processing toast, then success — or the
+  // error toast when the save fails.
+  const setLinkConnected = (link: CatalogLink, isConnected: boolean) => {
+    const verb = isConnected ? "reconnect" : "disconnect";
+    const id = toast({ type: "processing", title: isConnected ? "Reconnecting the catalog" : "Disconnecting the catalog" });
+    window.setTimeout(() => {
+      if (onSaveCatalogLink?.(link, isConnected) === false) {
+        toast.update(id, { type: "error", variant: "detailed", title: `Couldn't ${verb} the catalog`, caption: "Something went wrong. Please try again." });
+        return;
+      }
+      setLinks((prev) => prev.map((item) => (item.catalogName === link.catalogName ? { ...item, isConnected } : item)));
+      toast.update(id, { type: "success", title: isConnected ? "Catalog reconnected" : "Catalog disconnected" });
+    }, 1000);
+  };
+  const disconnectLink = (link: CatalogLink) => setLinkConnected(link, false);
+  const reconnectLink = (link: CatalogLink) => setLinkConnected(link, true);
 
   const saveLabels = async (picked: string[]) => {
     setPickingLabels(false);
@@ -540,7 +607,7 @@ export default function ProductPanel({
             </TabItem>
             <TabItem value="pricing">Pricing</TabItem>
             {/* Vendor costs before Inventory (Daniel, 2026-11-20). */}
-            {showVendorCostsTab && <TabItem value="vendorCosts">Vendor costs</TabItem>}
+            {showVendorCostsTab && <TabItem value="vendorCosts">Vendors</TabItem>}
             {showInventoryTab && <TabItem value="inventory">Inventory</TabItem>}
             {hasQuickbooksAccounting && (
               <TabItem value="accounting" warning={!isLoading && missing.account}>
@@ -570,14 +637,6 @@ export default function ProductPanel({
                   Confirm
                 </Button>
               ) : undefined}
-            </PopoverFooter>
-          ) : !isLoading && tab === "vendorCosts" && showVendorCostsTab && canEditModules && costRows.length > 0 ? (
-            // "Add vendor cost" — only with edit permission, and only beside a
-            // list: the empty state carries its own button.
-            <PopoverFooter stretch>
-              <Button size="lg" variant="ghost" leftIcon="plus" onClick={() => setPickingVendor(true)}>
-                Add vendor cost
-              </Button>
             </PopoverFooter>
           ) : undefined
         }
@@ -716,15 +775,22 @@ export default function ProductPanel({
           )}
 
           {tab === "vendorCosts" && showVendorCostsTab && (
-            <VendorCostsTab
+            <VendorsTab
               key={record.id}
-              costs={costRows}
+              links={links}
+              showCosts={showCostsModule}
+              costs={vendorRows}
               nameOf={nameOf}
-              onEdit={canEditModules ? editCost : undefined}
-              onMenu={canEditModules ? openCostMenu : undefined}
+              mobile={mobile}
+              breakpoint={mobile ? "mobile" : "desktop"}
+              canViewCatalogItem={permissions.viewCatalogItem !== false && !inactive}
+              canEdit={canEditModules}
+              onAdd={() => setPickingVendor(true)}
+              onEdit={editCost}
+              onMenu={openCostMenu}
               menuVendorId={costMenu.open ? menuVendor : null}
-              onAdd={canEditModules ? () => setPickingVendor(true) : undefined}
-              noPermission={!canEdit}
+              onDisconnect={disconnectLink}
+              onReconnect={reconnectLink}
               isLoading={isLoading}
             />
           )}
@@ -799,6 +865,7 @@ export default function ProductPanel({
         product={record}
         existingNames={existingNames}
         registeredBarcodes={barcodes}
+        codeSuggestions={codeSuggestions}
         requireSubtypes={requireSubtypes}
         hasInventory={hasInventory}
         simulatedScanner={simulatedScanner}

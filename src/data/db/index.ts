@@ -257,6 +257,8 @@ export { chargesOf, chargesTotal, discountsOf, editingLocksOf, inventoryProducts
 export { activeInventoryLocations, INVENTORY_LEVELS, inventoryLevelsOf, inventoryLocationOf, inventoryLocations, onHandAt } from "./inventoryLevels";
 export type { InventoryLevel } from "./inventoryLevels";
 export { stockChangesOf } from "./stockChanges";
+export { CATALOG_LINKS, catalogLinksOf, syncedCatalogOf } from "./catalogLinks";
+export type { CatalogLink } from "./catalogLinks";
 export type { StockChange, StockChangeSource, StockDocumentKind, StockQuantity } from "./stockChanges";
 export type { Charge, ChargeGroup, DiscountLine, LaborLine, OtherLine, ProductLine } from "./jobCharges";
 

@@ -1,9 +1,17 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 
 import Button from "../../../components/Button/Button";
 import Toaster from "../../../components/Toast/Toaster";
-import { INVENTORY_LOCATIONS, InventoryLevel, PRODUCT_LABELS, ProductItem, productItemById, VENDORS } from "../../../data/db";
+import {
+  catalogLinksOf,
+  INVENTORY_LOCATIONS,
+  InventoryLevel,
+  PRODUCT_LABELS,
+  ProductItem,
+  productItemById,
+  VENDORS,
+} from "../../../data/db";
 import { InventoryLocation } from "../../../data/db/types";
 import { cap, DeviceFrame, noop } from "../../../stories/helpers";
 import { createdByOf } from "../../LaborRatePanel/laborRateData";
@@ -14,7 +22,9 @@ import { NewProductVendorCost } from "../NewProductForm/NewProductForm.types";
 import DetailsModule from "./modules/DetailsModule";
 import GeneralModule from "./modules/GeneralModule";
 import BasePriceModule from "./modules/BasePriceModule";
-import { productStatusOf } from "./productData";
+import EditGeneralDialog from "./forms/EditGeneralDialog";
+import { codeSuggestionsOf } from "../CodeSuggestions/CodeSuggestions";
+import { barcodeOwnersExcept, productStatusOf } from "./productData";
 import ProductPanel from "./ProductPanel";
 import { ProductPanelTab, ProductPermissions } from "./ProductPanel.types";
 import { vendorCostRowsOf } from "./vendorCostRules";
@@ -94,7 +104,8 @@ const MANUAL_COSTS = productItemById("prod-evap-fan-motor")!;
 /** No vendor costs at all. */
 const NO_COSTS = productItemById("prod-oven-door-spring")!;
 /**
- * Ten vendor costs — above 8, so the tab shows its search. One is from an
+ * Ten vendor costs (the "Vendors" tab lost its search with the 2026-12-21
+ * redesign — no search in the Figma). One is from an
  * INACTIVE vendor (production keeps those), and every active vendor is taken,
  * so "Add vendor cost" opens a list with "No active vendors".
  */
@@ -185,6 +196,7 @@ const Demo = ({
           setVendorCosts(next);
           setProduct((prev) => ({ ...prev, ...pricing, preferredVendorId: next.find((cost) => cost.isPreferred)?.vendorId }));
         }}
+        onSaveCatalogLink={() => (fails ? false : undefined)}
         onSaveDetails={(edits) => edit(edits)}
         onSaveAccounting={(edits) =>
           edit({
@@ -425,6 +437,76 @@ export const InventoryHistoryHiddenDocuments: Story = {
   ),
 };
 
+/**
+ * The "General" form with its catalog code chips (Figma 3167-27861) — the
+ * chips only show while "Barcode or QR code" is empty. Click a chip to fill the
+ * field; clear it to bring them back.
+ */
+const CodeSuggestionsDemo = ({ productId, breakpoint }: { productId: string; breakpoint: "desktop" | "mobile" }) => {
+  const product = productItemById(productId)!;
+  // Opened after mount: a Dialog that STARTS open skips its enter transition and stays hidden.
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(true), []);
+  return (
+    <>
+      <Button size="lg" variant="subtle" onClick={() => setOpen(true)}>
+        Edit "General"
+      </Button>
+      <EditGeneralDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        product={product}
+        existingNames={pricebookNames()}
+        registeredBarcodes={barcodeOwnersExcept(product.id)}
+        codeSuggestions={codeSuggestionsOf(catalogLinksOf(product.id))}
+        simulatedScanner
+        onSave={() => setOpen(false)}
+        breakpoint={breakpoint}
+      />
+      <Toaster />
+    </>
+  );
+};
+
+/** Two catalogs carry the same code: ONE chip, both catalog names in its tooltip. */
+export const CodeSuggestionsOneCode: Story = {
+  name: '"General" Form — Code Suggestion',
+  parameters: { layout: "centered" },
+  render: () => <CodeSuggestionsDemo productId="prod-start-relay" breakpoint="desktop" />,
+};
+
+/** Two different codes; the long one truncates at the chip's 160px. */
+export const CodeSuggestionsSeveral: Story = {
+  name: '"General" Form — Several Code Suggestions',
+  parameters: { layout: "centered" },
+  render: () => <CodeSuggestionsDemo productId="prod-condenser-fan-blade" breakpoint="desktop" />,
+};
+
+/** The code belongs to "Walk-in door gasket, 36 in": the chip is disabled, the tooltip says why. */
+export const CodeSuggestionsRegistered: Story = {
+  name: '"General" Form — Code Already Registered',
+  parameters: { layout: "centered" },
+  render: () => <CodeSuggestionsDemo productId="prod-txv-valve" breakpoint="desktop" />,
+};
+
+/** The product's OWN saved code: clear the field — its chip stays enabled, with no message. */
+export const CodeSuggestionsOwnCode: Story = {
+  name: '"General" Form — Own Code Suggested',
+  parameters: { layout: "centered" },
+  render: () => <CodeSuggestionsDemo productId="prod-r404a" breakpoint="desktop" />,
+};
+
+/** Mobile: the same chips, no tooltip (Daniel, 2026-12-21). */
+export const CodeSuggestionsMobile: Story = {
+  name: '"General" Form — Code Suggestions — Mobile',
+  parameters: { layout: "centered" },
+  render: () => (
+    <DeviceFrame statusBar homeIndicator>
+      <CodeSuggestionsDemo productId="prod-condenser-fan-blade" breakpoint="mobile" />
+    </DeviceFrame>
+  ),
+};
+
 /** The demo company's 5 locations: ONE list, no group, no search. */
 export const InventoryUpToEight: Story = {
   name: '"Inventory" — Up To 8 Locations',
@@ -487,7 +569,42 @@ export const InventoryCard: Story = {
   ),
 };
 
-// ---- "Vendor costs" tab (Figma 3200-51187) ----------------------------------
+// ---- "Vendors" tab (Figma 3200-51187; was "Vendor costs") ------------------
+
+const TWO_CATALOGS = productItemById("prod-start-relay")!;
+const DISCONNECTED = productItemById("prod-defrost-timer")!;
+const ONE_CATALOG = productItemById("prod-txv-valve")!;
+
+/** Two catalogs, newest first. Each vendor pointing at one gets a SYNCED cost row: "from <catalog>", no edit, no delete. */
+export const VendorsTwoCatalogs: Story = {
+  name: "Vendors / Two Catalogs",
+  parameters: { layout: "centered" },
+  render: () => <Demo record={TWO_CATALOGS} breakpoint="desktop" initialTab="vendorCosts" />,
+};
+
+/** A disconnected catalog: ban add-on, Reconnect in its menu — and its vendor's row is editable again. */
+export const VendorsDisconnected: Story = {
+  name: "Vendors / Disconnected Catalog",
+  parameters: { layout: "centered" },
+  render: () => <Demo record={DISCONNECTED} breakpoint="desktop" initialTab="vendorCosts" />,
+};
+
+/** "Vendor List" < Restricted: the Costs module is gone, the Catalogs module stays. */
+export const VendorsCatalogsOnly: Story = {
+  name: "Vendors / No Vendor List Permission",
+  parameters: { layout: "centered" },
+  render: () => <Demo record={ONE_CATALOG} breakpoint="desktop" initialTab="vendorCosts" permissions={{ listVendors: false }} />,
+};
+
+export const VendorsTwoCatalogsMobile: Story = {
+  name: "Vendors / Two Catalogs / Mobile",
+  parameters: { layout: "centered" },
+  render: () => (
+    <DeviceFrame statusBar homeIndicator>
+      <Demo record={TWO_CATALOGS} breakpoint="mobile" initialTab="vendorCosts" />
+    </DeviceFrame>
+  ),
+};
 
 /**
  * The R-404A: three vendor costs under "Min vendor cost". The preferred vendor
@@ -496,13 +613,13 @@ export const InventoryCard: Story = {
  * moves to Manual and the cost back to the last manual cost, $250.00.
  */
 export const VendorCosts: Story = {
-  name: "Vendor Costs",
+  name: "Vendors",
   parameters: { layout: "centered" },
   render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="vendorCosts" />,
 };
 
 export const VendorCostsMobile: Story = {
-  name: "Vendor Costs / Mobile",
+  name: "Vendors / Mobile",
   parameters: { layout: "centered" },
   render: () => (
     <DeviceFrame statusBar homeIndicator>
@@ -513,47 +630,47 @@ export const VendorCostsMobile: Story = {
 
 /** "Manual" cost: deleting a vendor cost never moves the product's cost — the purchase order Prompt. */
 export const VendorCostsManual: Story = {
-  name: 'Vendor Costs / "Manual" Cost',
+  name: 'Vendors / "Manual" Cost',
   parameters: { layout: "centered" },
   render: () => <Demo record={MANUAL_COSTS} breakpoint="desktop" initialTab="vendorCosts" />,
 };
 
-/** More than 8 vendor costs: the search appears. It matches the vendor name, results A → Z. */
-export const VendorCostsSearch: Story = {
-  name: "Vendor Costs / Search",
+/** Ten vendor costs, one long list. */
+export const VendorsManyCosts: Story = {
+  name: "Vendors / Ten Costs",
   parameters: { layout: "centered" },
   render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="vendorCosts" costs={MANY_COSTS} />,
 };
 
-/** No vendor costs: the centered EmptyState with its own "Add vendor cost". */
+/** No vendor costs and no catalogs: "No vendor costs" in the Vendor costs module. */
 export const VendorCostsEmpty: Story = {
-  name: "Vendor Costs / Empty",
+  name: "Vendors / Empty",
   parameters: { layout: "centered" },
   render: () => <Demo record={NO_COSTS} breakpoint="desktop" initialTab="vendorCosts" />,
 };
 
-/** Without the edit permission: no "Add vendor cost", no ⋯ menu, and the cards do not respond. */
+/** Without the edit permission: no "+", no ⋯ menus, and the rows do not respond. */
 export const VendorCostsNoPermission: Story = {
-  name: "Vendor Costs / No Edit Permissions",
+  name: "Vendors / No Edit Permissions",
   parameters: { layout: "centered" },
   render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="vendorCosts" permissions={{ edit: false }} />,
 };
 
 export const VendorCostsEmptyNoPermission: Story = {
-  name: "Vendor Costs / Empty / No Edit Permissions",
+  name: "Vendors / Empty / No Edit Permissions",
   parameters: { layout: "centered" },
   render: () => <Demo record={NO_COSTS} breakpoint="desktop" initialTab="vendorCosts" permissions={{ edit: false }} />,
 };
 
 export const VendorCostsLoading: Story = {
-  name: "Vendor Costs / Loading",
+  name: "Vendors / Loading",
   parameters: { layout: "centered" },
   render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="vendorCosts" isLoading />,
 };
 
 /** Every save and delete fails: the error toasts, and the Dialog stays open with its values. */
 export const VendorCostsSaveFails: Story = {
-  name: "Vendor Costs / Save Fails",
+  name: "Vendors / Save Fails",
   parameters: { layout: "centered" },
   render: () => <Demo record={ACTIVE} breakpoint="desktop" initialTab="vendorCosts" fails />,
 };

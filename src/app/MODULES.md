@@ -2946,7 +2946,7 @@ shows, following production's rules:
 - **Create** — the Create menu entries and the lists' "New" buttons
   (≥ Restricted; the pricebook needs Full).
 - **Vendors List** (2026-12-16) — Full: the Vendors page; ≥ Restricted: the
-  product panel's "Vendor costs" tab (`pricebookPermissions().listVendors`).
+  product panel's "Vendors" tab → "Vendor costs" module (`pricebookPermissions().listVendors`).
   The vendors object has no other setting: the Demo reads nothing else of it.
 
 Not read yet: List Restricted vs No access (picking records in other places,

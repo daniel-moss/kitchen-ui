@@ -17,6 +17,7 @@ import useIsDesktop from "../../../../hooks/useIsDesktop";
 import { NameField, nameIssues, SubtypeField, subtypeRules } from "../../../shared/pricebookFields";
 import { MAX_BARCODE, MAX_TEXT, NO_SUGGESTIONS, overLimitError, stripControlCharacters } from "../../NewProductForm/productRules";
 import ScanCodeDialog from "../../NewProductForm/ScanCodeDialog";
+import CodeSuggestions, { CodeSuggestion, useCodeCheck } from "../../CodeSuggestions/CodeSuggestions";
 import { ProductGeneral } from "../ProductPanel.types";
 
 import styles from "../ProductPanel.module.scss";
@@ -35,6 +36,8 @@ import { PricebookName } from "../../../shared/pricebookNames";
 //                         registered to …" while typing; control characters
 //                         are dropped. The scan button opens the "Scan code"
 //                         dialog (3167-27874), the one the Create form had.
+//                         While empty, the product's catalog codes show as
+//                         chips below (CodeSuggestions, Figma 3167-27861).
 //   Stock type            "Only shown if the feature is enabled in a service
 //                         company settings (Django)."
 //
@@ -47,6 +50,8 @@ interface EditGeneralDialogProps {
   product: ProductItem;
   existingNames?: PricebookName[];
   registeredBarcodes?: Record<string, string>;
+  /** The barcodes the product's connected catalog items suggest — chips under the field while it is empty. */
+  codeSuggestions?: CodeSuggestion[];
   requireSubtypes?: boolean;
   hasInventory?: boolean;
   simulatedScanner?: boolean;
@@ -61,6 +66,7 @@ export default function EditGeneralDialog({
   product,
   existingNames = [],
   registeredBarcodes = {},
+  codeSuggestions = [],
   requireSubtypes = false,
   hasInventory = true,
   simulatedScanner = false,
@@ -77,6 +83,7 @@ export default function EditGeneralDialog({
   const [barcode, setBarcode] = useState(product.barcode ?? "");
   const [trackInventory, setTrackInventory] = useState(product.trackInventory);
   const [scanning, setScanning] = useState(false);
+  const checkingCodes = useCodeCheck(open);
   const [showErrors, setShowErrors] = useState(false);
 
   // Re-read the record every time the form opens — the panel may have changed
@@ -210,17 +217,28 @@ export default function EditGeneralDialog({
           </div>
 
           <Input label="Barcode or QR code" labelCondition="optional" helpText="Scan or type the code printed on the product">
-            <div className={styles.barcodeRow}>
-              <TextField
-                value={barcode}
-                onChange={(event) => setBarcode(stripControlCharacters(event.target.value))}
-                {...NO_SUGGESTIONS}
-                isValid={barcodeTooLong == null && barcodeOwner == null}
-                errorMessage={barcodeTooLong ?? (barcodeOwner != null ? `Already registered to ${barcodeOwner}` : undefined)}
-              />
-              <HoverTooltip text="Scan">
-                <IconButton icon="qrcode-read" variant="ghost" size="lg" aria-label="Scan" onClick={() => setScanning(true)} />
-              </HoverTooltip>
+            <div className={styles.barcodeField}>
+              <div className={styles.barcodeRow}>
+                <TextField
+                  value={barcode}
+                  onChange={(event) => setBarcode(stripControlCharacters(event.target.value))}
+                  {...NO_SUGGESTIONS}
+                  isValid={barcodeTooLong == null && barcodeOwner == null}
+                  errorMessage={barcodeTooLong ?? (barcodeOwner != null ? `Already registered to ${barcodeOwner}` : undefined)}
+                />
+                <HoverTooltip text="Scan">
+                  <IconButton icon="qrcode-read" variant="ghost" size="lg" aria-label="Scan" onClick={() => setScanning(true)} />
+                </HoverTooltip>
+              </div>
+              {/* The catalog's codes, only while the field is empty (Figma 3167-27861). */}
+              {barcode.trim() === "" && (
+                <CodeSuggestions
+                  suggestions={codeSuggestions}
+                  registered={registeredBarcodes}
+                  isChecking={checkingCodes}
+                  onSelect={setBarcode}
+                />
+              )}
             </div>
           </Input>
 

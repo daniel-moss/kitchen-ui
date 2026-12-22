@@ -15,7 +15,7 @@ export function pricebookPermissions() {
     edit: hasPermission("pricebook", "edit", "full"),
     remove: hasPermission("pricebook", "delete", "full"),
     deactivate: hasPermission("pricebook", "delete", "restricted"),
-    // Read by the Product panel only: its "Vendor costs" tab.
+    // Read by the Product panel only: its "Vendors" tab ("Vendor costs" module).
     listVendors: hasPermission("vendors", "list", "restricted"),
     // Read by the Product panel only: its "Inventory" → "History" segment.
     viewHistory: hasPermission("pricebook", "view", "full"),

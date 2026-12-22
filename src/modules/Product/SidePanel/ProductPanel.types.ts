@@ -1,4 +1,4 @@
-import { InventoryLevel, PricebookModifier, ProductItem, StockChange, StockDocumentKind } from "../../../data/db";
+import { CatalogLink, InventoryLevel, PricebookModifier, ProductItem, StockChange, StockDocumentKind } from "../../../data/db";
 import { InventoryLocation, Vendor } from "../../../data/db/types";
 import { HistoryRow } from "../../EquipmentPanel/equipmentData";
 import { AccountingEdits } from "../../shared/EditAccountingDialog";
@@ -45,8 +45,13 @@ export interface ProductPermissions {
   deactivate?: boolean;
   /** `pricebook_delete_permission` FULL — Delete, which only Review offers. */
   remove?: boolean;
-  /** `vendors_list_permission` ≥ RESTRICTED — the whole "Vendor costs" tab (Figma 3206-56361). */
+  /** `vendors_list_permission` ≥ RESTRICTED — the "Vendor costs" module of the "Vendors" tab (Figma 3206-56361). */
   listVendors?: boolean;
+  /**
+   * "View catalog item" in a "Vendors" → "Catalogs" row menu — production:
+   * Pricebook View = Full AND Settings View ≥ Restricted. Default true.
+   */
+  viewCatalogItem?: boolean;
   /**
    * `pricebook_view_permission` FULL — the "Inventory" tab's "History"
    * segment. Without it the SegmentedControl is hidden too and the tab shows
@@ -173,6 +178,17 @@ export interface ProductPanelProps extends ProductPanelActions {
    * own logs on top, as the viewer.
    */
   stockChanges?: StockChange[];
+  /**
+   * The product's links to vendor store catalogs — their barcodes are the
+   * chips under the "General" form's "Barcode or QR code" field while it is
+   * empty. Default: the demo database.
+   */
+  catalogLinks?: CatalogLink[];
+  /**
+   * Disconnect / Reconnect on the "Vendors" tab. Return `false` to say it
+   * FAILED: the error toast shows and the link stays as it was.
+   */
+  onSaveCatalogLink?: (link: CatalogLink, isConnected: boolean) => boolean | void;
   /** Which actions this user may take. See `ProductPermissions`. */
   permissions?: ProductPermissions;
 

@@ -1923,6 +1923,16 @@ export const VENDOR_PART_COSTS: VendorPartCost[] = [
   { id: "vpc-gasket-golden-gate", vendorId: "golden-gate-supply", productId: "prod-door-gasket-36", cost: 48, partNumber: "GGR-1855-36" },
   { id: "vpc-txv-pacific", vendorId: "pacific-refrigeration", productId: "prod-txv-valve", cost: 96, partNumber: "PRP-EBSVE1" },
   { id: "vpc-ice-pump-peninsula", vendorId: "peninsula-parts", productId: "prod-ice-water-pump", cost: 118, partNumber: "PAP-7601773" },
+  // The catalog-linked parts (catalogLinks.ts, 2026-12-21): a connected
+  // catalog writes its vendor's row — cost = the store's price, part # = the
+  // store's SKU. Defrost timer's Pacific row outlived its DISCONNECTED link,
+  // so it is an ordinary, editable row now.
+  { id: "vpc-relay-pacific", vendorId: "pacific-refrigeration", productId: "prod-start-relay", cost: 18, partNumber: "PRP-RCO410" },
+  { id: "vpc-relay-golden-gate", vendorId: "golden-gate-supply", productId: "prod-start-relay", cost: 19.5, partNumber: "GGRS-RCO410" },
+  { id: "vpc-fan-blade-pacific", vendorId: "pacific-refrigeration", productId: "prod-condenser-fan-blade", cost: 21, partNumber: "PRP-FB1015" },
+  { id: "vpc-fan-blade-golden-gate", vendorId: "golden-gate-supply", productId: "prod-condenser-fan-blade", cost: 22.4, partNumber: "GGRS-CFB10" },
+  { id: "vpc-defrost-pacific", vendorId: "pacific-refrigeration", productId: "prod-defrost-timer", cost: 44, partNumber: "PRP-8145-20" },
+  { id: "vpc-defrost-golden-gate", vendorId: "golden-gate-supply", productId: "prod-defrost-timer", cost: 46.25, partNumber: "" },
 ];
 
 /**
@@ -2929,10 +2939,10 @@ const JOB_SERIES_AT_ANCHOR: JobSeries[] = [
 // vendors joined so that phase holds more than one row — both without POs or
 // bills, so their number columns are the zero case.
 const VENDORS_AT_ANCHOR: Vendor[] = [
-  { id: "pacific-refrigeration", name: "Pacific Refrigeration Parts", isActive: true, paymentTerms: 30, accountId: "ACCT-20114", billingStreet: "1215 Illinois St", billingCity: "San Francisco", billingState: "CA", billingPostalCode: "94107", labelIds: ["preferred", "oem-parts"], website: "pacificrefparts.com", createdAt: "2023-03-14T10:00:00", lastModifiedAt: "2026-09-02T14:30:00" },
+  { id: "pacific-refrigeration", name: "Pacific Refrigeration Parts", isActive: true, paymentTerms: 30, catalogName: "Pacific Refrigeration Parts", accountId: "ACCT-20114", billingStreet: "1215 Illinois St", billingCity: "San Francisco", billingState: "CA", billingPostalCode: "94107", labelIds: ["preferred", "oem-parts"], website: "pacificrefparts.com", createdAt: "2023-03-14T10:00:00", lastModifiedAt: "2026-09-02T14:30:00" },
   // One of the two RECIPIENT stories (production `billing_address_recipient`,
   // added 2026-09-15): a department addressee on the billing address.
-  { id: "golden-gate-supply", name: "Golden Gate Restaurant Supply", isActive: true, paymentTerms: 30, accountId: "RS-88210", billingRecipient: "Accounts Receivable", billingStreet: "355 Bayshore Blvd", billingCity: "San Francisco", billingState: "CA", billingPostalCode: "94124", labelIds: ["preferred", "local"], website: "ggrsupply.com", createdAt: "2023-06-02T11:30:00", lastModifiedAt: "2026-08-30T09:15:00" },
+  { id: "golden-gate-supply", name: "Golden Gate Restaurant Supply", isActive: true, paymentTerms: 30, catalogName: "Golden Gate Restaurant Supply", accountId: "RS-88210", billingRecipient: "Accounts Receivable", billingStreet: "355 Bayshore Blvd", billingCity: "San Francisco", billingState: "CA", billingPostalCode: "94124", labelIds: ["preferred", "local"], website: "ggrsupply.com", createdAt: "2023-06-02T11:30:00", lastModifiedAt: "2026-08-30T09:15:00" },
   // The one billing address with a UNIT — the Billing address filter's
   // "Suite, unit, etc." field has something to match.
   { id: "bayview-hood", name: "Bayview Hood & Filter Co.", isActive: true, paymentTerms: 15, accountId: "BH-0042", billingStreet: "2298 Jerrold Ave", billingUnit: "Unit B", billingCity: "San Francisco", billingState: "CA", billingPostalCode: "94124", labelIds: ["local"], billsViaId: "golden-gate-supply", website: "bayviewhood.com", createdAt: "2024-02-20T09:45:00", lastModifiedAt: "2026-09-03T16:20:00" },

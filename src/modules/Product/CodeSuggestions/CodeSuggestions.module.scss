@@ -1,0 +1,33 @@
+// Barcode suggestions under the "Barcode or QR code" field (Figma 3167-27861).
+
+// Chips 8px apart, wrapping onto new lines ("Gap: Chips").
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-2); // 8px
+}
+
+// The tooltip trigger carries the chip's 160px cap, so a long code truncates
+// inside the chip (the Chip's own max-width is 100% of its box).
+.trigger {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 160px;
+}
+
+// A disabled <button> swallows the pointer, so the hover would never reach the
+// tooltip wrapper: let it pass through to the wrapper instead.
+.disabled {
+  pointer-events: none;
+}
+
+// One part per line — catalog name(s), the full code, the message (Figma
+// "Code Chip"). The Tooltip body gives the font and the centering.
+.lines {
+  display: flex;
+  flex-direction: column;
+
+  span {
+    overflow-wrap: anywhere;
+  }
+}

@@ -19,6 +19,14 @@
 // Barcode: the field fills the row and the scan button hugs the end (the
 // node's 8px gap). TOP aligned: the field and the button are both 36px, and an
 // error message under the field must not pull the button down with it.
+// The barcode row, then the catalog code chips 12px below ("Gap: Input <>
+// Chips", Figma 3167-27861).
+.barcodeField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-3); // 12px
+}
+
 .barcodeRow {
   display: flex;
   gap: var(--size-2); // 8px
@@ -47,10 +55,4 @@
 .fieldRowStacked {
   flex-direction: column;
   gap: var(--size-6); // 24px, the form's own rhythm
-}
-
-// "Make preferred": the crown in the preferred add-on's amber (the same glyph
-// the "Create" form's vendor card uses).
-.preferredIcon {
-  color: var(--amber-9);
 }

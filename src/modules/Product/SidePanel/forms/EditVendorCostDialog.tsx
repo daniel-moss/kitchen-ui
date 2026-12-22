@@ -14,17 +14,14 @@ import { isBlank, MAX_TEXT, NO_SUGGESTIONS, numberOf, overLimitError, padMoneyOn
 import styles from "../ProductPanel.module.scss";
 
 // One vendor cost's edit form (Figma "Edit" 3212-58378: Desktop 3212-60860,
-// Mobile 3212-60870, Preferred 3212-61857 / 3212-61997) — a default Dialog
-// with the vendor's avatar and name in the header; "Preferred vendor" under
-// the name and the crown on the avatar when it is the preferred one.
+// Mobile 3212-60870) — a default Dialog with the vendor's avatar (the crown
+// when it is the preferred one) and name in the header. No "Make preferred"
+// here since 2026-12-22 (Daniel): it lives in the row's ⋯ menu.
 //
 //   Cost             the shared Cost field: digits and a dot, 3 decimals, 7
 //                    digits, no minus, padded to 2 on blur. Required.
 //   Vendor part #    100 characters, counted while typing; autocorrect and
 //                    capitalisation off. Required.
-//   Make preferred   ghost, crown — hidden on the preferred vendor. It marks
-//                    the DRAFT only: the crown and the caption appear at once,
-//                    and the change applies on Save (Daniel, 2026-11-19).
 //
 // The same Dialog ADDS a vendor cost: the vendors list picks the vendor, and
 // the form opens empty. The first vendor cost added is preferred by default.
@@ -111,7 +108,6 @@ export default function EditVendorCostDialog({
       open={open}
       onClose={onClose}
       title={vendorName}
-      caption={draft.isPreferred ? "Preferred vendor" : undefined}
       avatar={<AvatarVendor size="xl" addOn={draft.isPreferred ? "preferred" : "none"} />}
       breakpoint={breakpoint}
       confirmOnDismiss={dirty}
@@ -123,18 +119,6 @@ export default function EditVendorCostDialog({
             </Button>
           }
         >
-          {!draft.isPreferred && (
-            <Button
-              size="lg"
-              variant="ghost"
-              leftIcon="crown"
-              leftIconPack="solid"
-              leftIconClassName={styles.preferredIcon}
-              onClick={() => setDraft({ ...draft, isPreferred: true })}
-            >
-              Make preferred
-            </Button>
-          )}
           <Button size="lg" variant="solid" onClick={save}>
             Save
           </Button>
