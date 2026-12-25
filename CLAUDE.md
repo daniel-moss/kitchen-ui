@@ -639,7 +639,7 @@ but flag them). Check `src/**/*.mdx` for the current list of built pages —
   the node's jade-1/tomato-1 would flip to near-black in dark). The block
   owns its padding: do NOT wrap it in `docsFrame`.
 - **Translating a Figma doc page into an mdx** is the
-  `storybook-component-doc` skill (`.claude/skills/` one level up) — the
+  `storybook-component-doc` skill (in Daniel's Claude account) — the
   procedure, the block-by-block mapping, and the rule that Figma prose carries
   no numbers while mdx prose carries token + px.
 - **Docs spacing is padding, not margin:** `storybook-docs.css` zeroes every

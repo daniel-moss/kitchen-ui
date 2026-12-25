@@ -268,8 +268,9 @@ export function LaborWorkFields({
   /** The Subtype field — right after Name, so first on a pricebook line (Daniel 2026-12-25: production keeps it at the top). */
   subtypeField?: ReactNode;
 }) {
-  // The Hours field has lost the focus once: from then on a 0 shows its error.
-  const [hoursBlurred, setHoursBlurred] = useState(false);
+  // The 0 error is a SNAPSHOT taken when Hours loses the focus: typing never
+  // shows, hides or updates it; the next focus loss re-checks (the DS focus-loss rule).
+  const [hoursZeroShown, setHoursZeroShown] = useState(false);
   const scheduled = dayOf(job.scheduledFor);
   // "Help text hides when a user changes pre-selected date(s)." Only Start
   // is pre-selected — End starts empty.
@@ -351,11 +352,11 @@ export function LaborWorkFields({
           label="Hours"
           value={values.hours}
           onChange={(hours) => set({ hours })}
-          onBlur={() => setHoursBlurred(true)}
+          onBlur={() => setHoursZeroShown(problems.zeroHours)}
           // "0 Value — validates when the field loses the focus"; "Missing value —
           // validates when submitting the form" (Figma 3479-48968, 2026-12-25).
-          isValid={!((showErrors || hoursBlurred) && problems.zeroHours) && !(showErrors && problems.missingHours)}
-          errorMessage={problems.zeroHours ? "Must be greater than 0" : undefined}
+          isValid={!(hoursZeroShown || (showErrors && (problems.zeroHours || problems.missingHours)))}
+          errorMessage={hoursZeroShown || problems.zeroHours ? "Must be greater than 0" : undefined}
           helpText={hoursHelpText(job)}
         />
       )}

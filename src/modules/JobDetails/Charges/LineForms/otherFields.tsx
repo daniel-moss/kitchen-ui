@@ -103,8 +103,9 @@ interface PricingFieldsProps extends FieldsProps {
 /** Cost + Price + Quantity. */
 export function OtherPricingFields({ charge, values, set, showErrors, costChanged, onCostChanged }: PricingFieldsProps) {
   const problems = otherProblems(values);
-  // The Quantity field has lost the focus once: from then on a 0 shows its error.
-  const [quantityBlurred, setQuantityBlurred] = useState(false);
+  // The 0 error is a SNAPSHOT taken when Quantity loses the focus: typing never
+  // shows, hides or updates it; the next focus loss re-checks (the DS focus-loss rule).
+  const [quantityZeroShown, setQuantityZeroShown] = useState(false);
   const costMismatch = costChanged && !problems.missingCost && numberOf(values.cost) !== charge.cost;
   const belowCost = !problems.missingCost && !problems.missingPrice && numberOf(values.price) < numberOf(values.cost);
 
@@ -145,10 +146,10 @@ export function OtherPricingFields({ charge, values, set, showErrors, costChange
         label="Quantity"
         value={values.quantity}
         onChange={(quantity) => set({ quantity })}
-        onBlur={() => setQuantityBlurred(true)}
+        onBlur={() => setQuantityZeroShown(problems.zeroQuantity)}
         // "0 Value — validates when the field loses the focus"; missing — on submit (Daniel, 2026-12-25: same as Hours).
-        isValid={!((showErrors || quantityBlurred) && problems.zeroQuantity) && !(showErrors && problems.missingQuantity)}
-        errorMessage={problems.zeroQuantity ? "Must be greater than 0" : undefined}
+        isValid={!(quantityZeroShown || (showErrors && (problems.zeroQuantity || problems.missingQuantity)))}
+        errorMessage={quantityZeroShown || problems.zeroQuantity ? "Must be greater than 0" : undefined}
       />
     </>
   );
