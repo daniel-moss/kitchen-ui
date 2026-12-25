@@ -40,6 +40,7 @@ export default function DiscountSelectList({
   onSelect,
   selectedId,
   onAddDiscount,
+  showPrices = true,
   breakpoint = "auto",
 }: DiscountSelectListProps) {
   const options = pickableDiscounts(discounts);
@@ -83,7 +84,7 @@ export default function DiscountSelectList({
             avatar={<AvatarDiscount size="xl" />}
             label={discount.name}
             // The discount alone — a discount has no cost (Daniel, 2026-11-03).
-            rightTitle={money(discount.price)}
+            rightTitle={showPrices ? money(discount.price) : undefined}
             selected={discount.id === selectedId}
             onClick={() => {
               onSelect(discount);

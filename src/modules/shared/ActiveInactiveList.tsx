@@ -33,6 +33,9 @@ export interface ActiveInactiveOption {
   avatar: ReactNode;
   /** What the search matches. */
   searchText: string;
+  /** The row's right column (the pricebook lists' price + "Cost: …"). */
+  rightTitle?: ReactNode;
+  rightCaption?: ReactNode;
 }
 
 export interface ActiveInactiveGroup {
@@ -66,6 +69,12 @@ export interface ActiveInactiveListProps {
   onPick: (id: string) => void;
   /** The create footer. Undefined = the user cannot create (rule 4). */
   footer?: ReactNode;
+  /**
+   * The search bar shows only with MORE than this many active options (the
+   * Labor rates list: "Only shown when there are more than 8 items"). Unset =
+   * whenever there is an active option.
+   */
+  searchAbove?: number;
 }
 
 export default function ActiveInactiveList({
@@ -80,6 +89,7 @@ export default function ActiveInactiveList({
   selectedId,
   onPick,
   footer,
+  searchAbove,
 }: ActiveInactiveListProps) {
   const open = presentation.kind === "popover" ? presentation.pop.open : presentation.open;
   const close = presentation.kind === "popover" ? presentation.pop.close : presentation.onClose;
@@ -109,6 +119,8 @@ export default function ActiveInactiveList({
             label={option.label}
             caption={option.caption}
             avatar={option.avatar}
+            rightTitle={option.rightTitle}
+            rightCaption={option.rightCaption}
             disabled={!group.isActive}
             selected={option.id === selectedId}
             onClick={
@@ -148,7 +160,9 @@ export default function ActiveInactiveList({
     else onlyCaption = `No ${noun} match`;
   }
 
-  const header = hasActive ? (
+  const activeCount = activeGroups.reduce((sum, group) => sum + group.options.length, 0);
+  const searchable = hasActive && (searchAbove == null || activeCount > searchAbove);
+  const header = searchable ? (
     <SelectListHeader
       value={query}
       onChange={(event) => setQuery(event.target.value)}

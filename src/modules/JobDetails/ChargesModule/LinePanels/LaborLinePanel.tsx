@@ -66,7 +66,7 @@ export default function LaborLinePanel({ open, onClose, job, rate, title, line, 
       pricing={
         <>
           <ValueDisplay label="Type" value={hourly ? "Hourly" : "Flat"} />
-          <ValueDisplay label="Cost" value={perHour(line.cost)} />
+          <ValueDisplay label="Cost" value={perHour(line.cost ?? 0)} />
           <ValueDisplay label="Price" value={perHour(line.price)} />
           {hourly && <ValueDisplay label="Hours" value={`${line.hours} hr`} />}
           {hourly && <ValueDisplay label="Amount" value={formatCurrency(laborAmount(line))} />}

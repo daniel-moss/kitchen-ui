@@ -40,6 +40,7 @@ export default function OtherChargeSelectList({
   onSelect,
   selectedId,
   onAddCharge,
+  showPrices = true,
   breakpoint = "auto",
 }: OtherChargeSelectListProps) {
   const options = pickableOtherCharges(charges);
@@ -82,8 +83,8 @@ export default function OtherChargeSelectList({
             variant="object"
             avatar={<AvatarOther size="xl" />}
             label={charge.name}
-            rightTitle={money(charge.price)}
-            rightCaption={`Cost: ${money(charge.cost)}`}
+            rightTitle={showPrices ? money(charge.price) : undefined}
+            rightCaption={showPrices ? `Cost: ${money(charge.cost)}` : undefined}
             selected={charge.id === selectedId}
             onClick={() => {
               onSelect(charge);

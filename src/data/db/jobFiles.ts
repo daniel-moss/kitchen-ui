@@ -23,6 +23,8 @@ export interface JobFile {
   /** "Added on Aug 19, 2026 by Ismaeel L." — the row's caption. */
   meta: string;
   visibility: "public" | "private";
+  /** Who added it (→ users) — a "Jobs Edit" = Restricted user may delete only their own files. */
+  addedById?: number;
 }
 
 /**
@@ -75,7 +77,7 @@ export function filesOf(job: Job): JobFile[] {
 
   let id = 0;
   return [
-    ...pub.map((file) => ({ ...file, id: ++id, meta, visibility: "public" as const })),
-    ...priv.map((file) => ({ ...file, id: ++id, meta, visibility: "private" as const })),
+    ...pub.map((file) => ({ ...file, id: ++id, meta, visibility: "public" as const, addedById: job.assigneeIds[0] })),
+    ...priv.map((file) => ({ ...file, id: ++id, meta, visibility: "private" as const, addedById: job.assigneeIds[0] })),
   ];
 }

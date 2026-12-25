@@ -1,5 +1,6 @@
 import { ReactNode, useMemo, useRef, useState } from "react";
 
+import AlertBanner from "../../../components/AlertBanner/AlertBanner";
 import AvatarDiscount from "../../../components/Avatar/AvatarDiscount";
 import AvatarLaborRate from "../../../components/Avatar/AvatarLaborRate";
 import AvatarLive from "../../../components/Avatar/AvatarLive";
@@ -45,8 +46,8 @@ import {
   QUICKBOOKS_ASSET_ACCOUNTS,
   QUICKBOOKS_COGS_ACCOUNTS,
 } from "../../../data/db";
-import type { Charge, ChargeItem, Job, LaborItem, ProductItem } from "../../../data/db";
-import { canClassifySubtypes, hasPermission } from "../../../data/db";
+import type { Charge, ChargeItem, Job, LaborItem, LaborLine, ProductItem } from "../../../data/db";
+import { canClassifySubtypes, canViewJobFinancials, clientOfJob, hasPermission, laborOverridesOf } from "../../../data/db";
 import type { User } from "../../../data/users";
 import { usersById } from "../../../data/users";
 import { Breakpoint } from "../../../hooks/useIsDesktop";
@@ -75,6 +76,7 @@ import {
   discountAmount,
   formatAmount,
   laborAmount,
+  laborPriceDetails,
   negative,
   otherAmount,
   productAmount,
@@ -83,6 +85,7 @@ import {
 } from "./lineDisplay";
 import DiscountLineForm from "./LineForms/DiscountLineForm";
 import LaborLineForm from "./LineForms/LaborLineForm";
+import { customLaborTemplate } from "./LineForms/laborFields";
 import OtherLineForm from "./LineForms/OtherLineForm";
 import ProductLineForm from "./LineForms/ProductLineForm";
 import ProfitabilityModule from "./ProfitabilityModule";
@@ -173,12 +176,17 @@ interface LineRowProps {
   reorder: boolean;
   /** Injected by ItemGroup on the lifted drag copy — passed on to the ListItem. */
   isDragging?: boolean;
-  onEdit: () => void;
+  /** Unset → no Edit (a line whose pricebook item cannot be found has no form to open). */
+  onEdit?: () => void;
   onDelete: () => void;
   /** Opens the pricebook item. Unset → "View pricebook item" is inactive. */
   onPricebook?: () => void;
-  /** Finalized / Cancelled job: no Edit, no Delete. */
+  /** Read-only job (see `ChargesSegmentProps.readOnly`): no Edit, no Delete. */
   readOnly: boolean;
+  /** A Finalized job and "Jobs Edit" = Full: Edit comes back (a narrowed form), Delete does not. */
+  finalizedEdit?: boolean;
+  /** Shown first in the open body, above Edit — the Review rate's AlertBanner. */
+  banner?: ReactNode;
   /** Drawer (mobile) or anchored card (desktop) for the context menu. */
   mobile: boolean;
   /** Another user is editing this line — it is locked for the viewer. */
@@ -202,15 +210,18 @@ function LineRow(props: LineRowProps) {
 }
 
 /** A line outside re-order mode — its own component, as it owns the menu's state. */
-function MenuLineRow({ title, caption, avatar, right, details, onEdit, onDelete, onPricebook, readOnly, mobile, editingBy }: LineRowProps) {
+function MenuLineRow({ title, caption, avatar, right, details, banner, onEdit, onDelete, onPricebook, readOnly, finalizedEdit = false, mobile, editingBy }: LineRowProps) {
   const menu = useAnchoredMenu(!mobile);
   // Someone else editing the line locks it (Figma "Locked", 29733-54353): no
   // Edit in the body, and the menu keeps only "View pricebook item".
-  const canEdit = !readOnly && editingBy == null;
+  // Read-only (Figma "Read-Only", 31455-14175): only "View pricebook item" —
+  // except a Finalized job with "Jobs Edit" = Full, which keeps Edit (point 4).
+  const canEdit = onEdit != null && (!readOnly || finalizedEdit) && editingBy == null;
+  const canDelete = !readOnly && editingBy == null;
   // "View pricebook item" needs Pricebook View = Full (2026-12-15). With
   // nothing left in the menu, the ⋯ button goes too.
   const canViewPricebook = hasPermission("pricebook", "view", "full");
-  const hasMenu = canEdit || canViewPricebook;
+  const hasMenu = canEdit || canDelete || canViewPricebook;
   const item = (label: string, icon: string, onClick: (() => void) | undefined, danger = false) => {
     const shared = {
       label,
@@ -229,7 +240,7 @@ function MenuLineRow({ title, caption, avatar, right, details, onEdit, onDelete,
         {canEdit && item("Edit", "pen", onEdit)}
         {canViewPricebook && item("View pricebook item", "arrow-up-right", onPricebook)}
       </MenuItemGroup>
-      {canEdit && <MenuItemGroup>{item("Delete", "trash-can", onDelete, true)}</MenuItemGroup>}
+      {canDelete && <MenuItemGroup>{item("Delete", "trash-can", onDelete, true)}</MenuItemGroup>}
     </>
   );
   const menuButton = hasMenu && (
@@ -267,6 +278,7 @@ function MenuLineRow({ title, caption, avatar, right, details, onEdit, onDelete,
         isAccordion
       >
         <div className={styles.menuLineBody}>
+          {banner}
           {canEdit && (
             <Button size="lg" variant="subtle" leftIcon="pen" isFullWidth onClick={onEdit}>
               Edit
@@ -312,6 +324,8 @@ interface TypeModuleProps {
 }
 
 function TypeModule({ title, addLabel, empty, count, total, rows, reorder, readOnly, onAdd, onStartReorder, onDone, onReorder }: TypeModuleProps) {
+  // The type's total is money — hidden without "View financials".
+  const financials = canViewJobFinancials();
   const slotRight = readOnly ? undefined : reorder ? (
     <Button size="md" variant="ghost" onClick={onDone}>
       Done
@@ -333,7 +347,9 @@ function TypeModule({ title, addLabel, empty, count, total, rows, reorder, readO
     <DisplayModule
       title={title}
       titleSlotRight={count > 0 ? <Counter value={count} /> : undefined}
-      textRight={<ItemTextBlock align="right" variant="title" title={formatAmount(total)} titleColor={count === 0 ? "placeholder" : undefined} />}
+      textRight={
+        financials ? <ItemTextBlock align="right" variant="title" title={formatAmount(total)} titleColor={count === 0 ? "placeholder" : undefined} /> : undefined
+      }
       slotRight={slotRight}
       bodyPadded={false}
       content={
@@ -353,7 +369,9 @@ function TypeModule({ title, addLabel, empty, count, total, rows, reorder, readO
 
 /** Which line form is open — the pricebook item and, on an edit, the line. */
 type LineForm =
-  | { kind: "labor"; item: LaborItem; chargeId?: string }
+  // `custom`: the custom labor line form ("Add custom labor rate"). On an
+  // edit, a line whose rate is still in Review opens it again, like production.
+  | { kind: "labor"; item: LaborItem; chargeId?: string; custom?: boolean }
   | { kind: "product"; item: ProductItem; chargeId?: string }
   | { kind: "other"; item: ChargeItem; chargeId?: string }
   | { kind: "discount"; item: ChargeItem; chargeId?: string };
@@ -373,11 +391,27 @@ export interface ChargesSegmentProps {
   job: Job;
   /** Mobile: lists, forms and prompts are drawers. */
   mobile?: boolean;
-  /** Finalized / Cancelled job: no plus, no re-order, no Edit or Delete. */
+  /**
+   * Read-only (Figma "Read-Only", 31455-14175): "Jobs Edit" None, a job that
+   * is not Active / Paused / On hold / Completed (a started Scheduled job
+   * counts as editable), a Cancelled or a Finalized job. No plus, no
+   * re-order, no Edit or Delete; the menu keeps "View pricebook item". The
+   * caller decides it.
+   */
   readOnly?: boolean;
+  /**
+   * A Finalized job seen by a "Jobs Edit" = Full user (2026-12-25): on top of
+   * `readOnly`, each line keeps Edit, and its form changes only Subtype,
+   * Equipment / Technician attribution and Description. Every save is logged.
+   */
+  finalizedEdit?: boolean;
   /** The pricebook rates the Labor rates plus lists (the app's store). Default the database's. */
   laborRates?: LaborItem[];
-  /** The "Labor rates" list's footer action — the app's "New labor rate" form. */
+  /**
+   * UNUSED since 2026-12-24: the Labor rates list's footer now opens the
+   * custom labor line form, and the list cannot create a pricebook labor rate
+   * (Daniel). Kept so the callers still compile.
+   */
   onAddLaborRate?: () => void;
   /**
    * DRAFT mode (2026-11-14, the "Hold job" Detailed flow's Charges step): the
@@ -433,6 +467,7 @@ export default function ChargesSegment({
   job,
   mobile = false,
   readOnly = false,
+  finalizedEdit = false,
   laborRates = LABOR_ITEMS,
   onAddLaborRate = noop,
   lines: draftLines,
@@ -448,6 +483,7 @@ export default function ChargesSegment({
       initialLines={initialLines}
       mobile={mobile}
       readOnly={readOnly}
+      finalizedEdit={readOnly && finalizedEdit}
       laborRates={laborRates}
       onAddLaborRate={onAddLaborRate}
       lines={draftLines}
@@ -463,6 +499,7 @@ function ChargesSegmentBody({
   job,
   mobile,
   readOnly,
+  finalizedEdit,
   laborRates,
   onAddLaborRate,
   lines: draftLines,
@@ -470,7 +507,7 @@ function ChargesSegmentBody({
   showProfitability,
   editingLocks,
   initialLines,
-}: Required<Pick<ChargesSegmentProps, "job" | "mobile" | "readOnly" | "laborRates" | "onAddLaborRate" | "showProfitability" | "editingLocks">> &
+}: Required<Pick<ChargesSegmentProps, "job" | "mobile" | "readOnly" | "finalizedEdit" | "laborRates" | "onAddLaborRate" | "showProfitability" | "editingLocks">> &
   Pick<ChargesSegmentProps, "lines" | "onLinesChange" | "initialLines">) {
   const saved = useSavedLines(job, initialLines);
   const [lines, setLines]: [JobChargeLines, (update: (lines: JobChargeLines) => JobChargeLines) => void] =
@@ -512,6 +549,75 @@ function ChargesSegmentBody({
   const discounts = store?.discounts ?? [...DISCOUNT_ITEMS, ...localDiscounts];
   const createdDiscount = useRef<ChargeItem | null>(null);
 
+  // The CUSTOM labor line (2026-12-24): its save links the line to the labor
+  // rate with the same name — active, inactive or Review, case ignored; other
+  // types do not count — or mints a Review rate (production
+  // `get_or_create_pricebook_item`). The app store, or this segment's own
+  // list in a story.
+  const [localLaborRates, setLocalLaborRates] = useState<LaborItem[]>([]);
+  const laborList = store?.laborRates ?? [...laborRates, ...localLaborRates];
+  const canCreatePricebook = hasPermission("pricebook", "create", "restricted");
+  const saveCustomLabor = (line: LaborLine, name: string) => {
+    const key = name.trim().toLowerCase();
+    const match = laborList.find((rate) => rate.name.trim().toLowerCase() === key);
+    let rateId = match?.id;
+    if (match == null) {
+      const strategy = line.priceStrategy === "fixedMarkup" ? "fixed" : line.priceStrategy === "percentMarkup" ? "percent" : "manual";
+      const input = {
+        name: name.trim(),
+        subtypeId: line.subtypeId ?? undefined,
+        unitType: line.type,
+        cost: line.cost ?? 0,
+        priceStrategy: strategy,
+        rate: line.price,
+        fixedMarkup: line.fixedMarkup,
+        percentMarkup: line.percentMarkup,
+        isTaxable: COMPANY.pricebookDefaultTaxableLabor,
+        labels: [],
+        description: line.description,
+        notes: "",
+        review: true,
+      } as const;
+      let created: LaborItem | undefined;
+      if (store != null) {
+        rateId = store.createLaborRate({ ...input, labels: [] });
+      } else {
+        created = {
+          ...customLaborTemplate(),
+          id: `labor-custom-${Date.now()}`,
+          name: input.name,
+          subtypeId: line.subtypeId,
+          unitType: line.type === "hourly" ? "hourly" : "flatRate",
+          cost: input.cost,
+          rate: input.rate,
+          priceStrategy: strategy,
+          priceAdjustmentAmount: line.fixedMarkup,
+          priceAdjustmentPercent: line.percentMarkup,
+          description: line.description,
+          createdAt: new Date().toISOString(),
+          lastModifiedAt: new Date().toISOString(),
+          needsSyncing: true,
+        };
+        rateId = created.id;
+        setLocalLaborRates((previous) => [...previous, created!]);
+      }
+      // A matching name adds nothing to the pricebook, so it shows no toast.
+      const newId = rateId;
+      toast({
+        type: "success",
+        variant: "detailed",
+        title: "Labor rate added to the pricebook and needs review",
+        caption: input.name,
+        cta: {
+          children: "Review",
+          onClick: () => (store != null ? openLaborRate(newId!) : created != null && setLocalPanel({ kind: "labor", item: created })),
+        },
+      });
+    }
+    // A new pricebook rate already showed its own toast; a matching name shows the line's.
+    commit("labor", name.trim(), { labor: line, laborRateId: rateId, title: name.trim() }, match == null);
+  };
+
   // The three forms' duplicate-name check: the whole pricebook, any type.
   const takenNames = pricebookNames({
     laborRates: store?.laborRates,
@@ -548,10 +654,15 @@ function ChargesSegmentBody({
   // The activity log (Figma 30697-33457 / 35987 / 36034 / 36081): every add,
   // edit and delete, through the job page's writer.
   const log = useChargeLog();
-  const nameEquipment = equipmentNamer(useLineEquipment(job).equipment);
+  const lineEquipment = useLineEquipment(job);
+  // The location's pool: a line can name a piece that joins the job only as it saves.
+  const nameEquipment = equipmentNamer(lineEquipment.locationEquipment);
 
-  /** "Add" puts a new line at the end; "Save" puts the edited one back in its place. */
-  const commit = (kind: Kind, title: string, patch: Partial<Charge>) => {
+  /**
+   * "Add" puts a new line at the end; "Save" puts the edited one back in its place.
+   * `quiet`: the caller already showed a toast (a custom labor rate that went to the pricebook).
+   */
+  const commit = (kind: Kind, title: string, patch: Partial<Charge>, quiet = false) => {
     const before = form?.chargeId == null ? undefined : lines[LIST_OF[kind]].find((charge) => charge.id === form.chargeId);
     setList(kind, (list) =>
       form?.chargeId == null ? [...list, newCharge(title, patch)] : list.map((charge) => (charge.id === form.chargeId ? { ...charge, ...patch } : charge)),
@@ -562,6 +673,15 @@ function ChargesSegmentBody({
       const changes = diffChargeLine(kind, before, { ...before, ...patch }, nameEquipment);
       if (changes.length > 0) log({ action: "updated", kind, name: before.title, changes });
     }
+    // Figma Pricebook "Add Labor Rate" / "Update Labor Rate" toasts (3530-5189 /
+    // 3530-5279). Only labor rates have them so far.
+    if (kind === "labor" && !quiet) {
+      toast({ type: "success", variant: "detailed", title: before == null ? "Labor rate added" : "Labor rate updated", caption: patch.title ?? before?.title ?? title });
+    }
+    // Open equipment attribution: the line's piece joins the job as the line
+    // saves (production `_get_line_item_equipment_to_attach`), with the job's
+    // own "equipment added" log after the line's.
+    lineEquipment.attach((patch.labor ?? patch.product ?? patch.other ?? patch.discount)?.equipmentId);
   };
   const editing = <T,>(list: Charge[], pick: (charge: Charge) => T | undefined) =>
     form?.chargeId == null ? null : (pick(list.find((charge) => charge.id === form.chargeId)!) ?? null);
@@ -590,7 +710,7 @@ function ChargesSegmentBody({
     setList(kind, (list) => list.filter((row) => row.id !== charge.id));
     log({ action: "removed", kind, name: charge.title });
     const noun = NOUN[kind];
-    toast({ type: "success", title: `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted` });
+    toast({ type: "success", variant: "detailed", title: `${noun.charAt(0).toUpperCase()}${noun.slice(1)} deleted`, caption: charge.title });
   };
 
   /** What every row of a kind shares. The row key carries the mode, so entering or leaving re-order mode remounts the rows — collapsed. */
@@ -599,6 +719,7 @@ function ChargesSegmentBody({
     title: charge.title,
     reorder: reorderKind === kind,
     readOnly,
+    finalizedEdit,
     mobile,
     onDelete: askDelete(kind, charge),
     // Shared by every module: a line someone else is editing is locked.
@@ -607,12 +728,21 @@ function ChargesSegmentBody({
 
   // ---- the rows, per type ----
 
+  // "View financials" off (production `cannot_view_job_financials`): the rows
+  // drop their amounts on the right and the Cost / Price / Discount / Amount
+  // values in the details; Hours and Quantity stay (Daniel, 2026-12-23). The
+  // right side keeps the quantity, like production's list: "2 hr" on an hourly
+  // labor line, "× 3" on the others, nothing on a flat labor line.
+  const financials = canViewJobFinancials();
+  const quantityOnly = (text: string) => <ItemTextBlock align="right" variant="title" title={text} />;
+
   const laborRows = lines.labor.map((charge) => {
     const labor = charge.labor!;
     const hourly = labor.type === "hourly";
-    const perHour = (n: number) => (hourly ? `${formatAmount(n)}/hr` : formatAmount(n));
+    const perHour = (n: number | null) => (n == null ? undefined : hourly ? `${formatAmount(n)}/hr` : formatAmount(n));
     const dates = serviceDates(labor);
-    const rate = laborRates.find((row) => row.id === charge.laborRateId) ?? LABOR_ITEMS.find((row) => row.id === charge.laborRateId);
+    const rate = laborList.find((row) => row.id === charge.laborRateId) ?? LABOR_ITEMS.find((row) => row.id === charge.laborRateId);
+    const priceDetails = laborPriceDetails(labor, rate, rate != null ? laborOverridesOf(clientOfJob(job).id, rate) : {}, financials);
     return (
       <LineRow
         key={rowKey("labor", charge)}
@@ -621,24 +751,48 @@ function ChargesSegmentBody({
         avatar={<AvatarLaborRate size="xl" />}
         // Hourly: the Amount over "Price × Hours". Flat: the Price alone.
         right={
-          hourly ? (
+          !financials ? (
+            hourly ? quantityOnly(`${labor.hours} hr`) : undefined
+          ) : hourly ? (
             <ItemTextBlock align="right" variant="titleCaption" title={formatAmount(laborAmount(labor))} caption={`${perHour(labor.price)} × ${labor.hours} hr`} />
           ) : (
             <ItemTextBlock align="right" variant="title" title={formatAmount(labor.price)} />
           )
         }
-        onEdit={() => rate != null && openForm({ kind: "labor", item: rate, chargeId: charge.id })}
+        // A rate in Review — or a line with no pricebook rate at all — opens the
+        // custom labor rate form (Figma "Custom / Review" Edit, 2026-12-25).
+        onEdit={() =>
+          openForm(
+            rate != null
+              ? { kind: "labor", item: rate, chargeId: charge.id, custom: rate.status === "review" }
+              : { kind: "labor", item: customLaborTemplate(), chargeId: charge.id, custom: true },
+          )
+        }
         onPricebook={rate != null ? () => viewPricebook({ kind: "labor", item: rate }) : undefined}
+        // A rate in Review — a custom labor rate added from a job (Figma "Custom / Review").
+        banner={
+          rate?.status === "review" ? (
+            <AlertBanner type="card" orientation="vertical" status="info">
+              This labor rate needs review. An admin checks it in the pricebook.
+            </AlertBanner>
+          ) : undefined
+        }
+        // The order of Figma "Hourly" / "Price Details" (29380-42962, 2026-12-25):
+        // Subtype, the work, then the price in the order it is calculated, then the rest.
         details={
           <ValueDisplayGroup>
-            {/* The demo company has subtypes enabled, so the row always shows. */}
+            {/* Subtype first, like the form (Daniel, 2026-12-25 — production keeps it at the top).
+                The demo company has subtypes enabled, so the row always shows. */}
             <ValueDisplay label="Subtype" value={subtypeName(LABOR_SUBTYPES, labor.subtypeId)} />
             <ValueDisplay label={dates.plural ? "Service dates" : "Service date"} value={dates.text} />
             <ValueDisplay label="Type" value={hourly ? "Hourly" : "Flat"} />
-            <ValueDisplay label="Cost" value={perHour(labor.cost)} />
-            <ValueDisplay label="Price" value={perHour(labor.price)} />
             {hourly && <ValueDisplay label="Hours" value={`${labor.hours} hr`} />}
-            {hourly && <ValueDisplay label="Amount" value={formatAmount(laborAmount(labor))} />}
+            {financials && <ValueDisplay label="Cost" value={perHour(labor.cost)} />}
+            {priceDetails.strategy}
+            {priceDetails.override}
+            {priceDetails.modifiers}
+            {financials && <ValueDisplay label="Price" value={perHour(labor.price)} />}
+            {financials && hourly && <ValueDisplay label="Amount" value={formatAmount(laborAmount(labor))} />}
             <AttributionRows job={job} equipmentId={labor.equipmentId} technicianId={labor.technicianId} />
             <ValueDisplay label="Description" orientation="vertical" value={labor.description} lineLimit={4} />
           </ValueDisplayGroup>
@@ -660,9 +814,13 @@ function ChargesSegmentBody({
         // The product's photo when it has one, like the Products list, else the icon.
         avatar={item?.imageUrl != null ? <AvatarProduct size="xl" content="image" imageSrc={item.imageUrl} /> : <AvatarProduct size="xl" />}
         right={
-          <ItemTextBlock align="right" variant="titleCaption" title={formatAmount(productAmount(product))} caption={`${formatAmount(product.price)} × ${product.quantity}`} />
+          financials ? (
+            <ItemTextBlock align="right" variant="titleCaption" title={formatAmount(productAmount(product))} caption={`${formatAmount(product.price)} × ${product.quantity}`} />
+          ) : (
+            quantityOnly(`× ${product.quantity}`)
+          )
         }
-        onEdit={() => item != null && openForm({ kind: "product", item, chargeId: charge.id })}
+        onEdit={item != null ? () => openForm({ kind: "product", item, chargeId: charge.id }) : undefined}
         onPricebook={item != null ? () => viewPricebook({ kind: "product", item }) : undefined}
         details={
           <ValueDisplayGroup>
@@ -673,10 +831,10 @@ function ChargesSegmentBody({
             {location != null && (
               <ValueDisplay label="Inventory" value={locationTitle(location)} slotLeft={<Icon icon={LOCATION_TYPE_ICON[location.type]} size={14} />} />
             )}
-            <ValueDisplay label="Cost" value={formatAmount(product.cost)} />
-            <ValueDisplay label="Price" value={formatAmount(product.price)} />
+            {financials && <ValueDisplay label="Cost" value={formatAmount(product.cost)} />}
+            {financials && <ValueDisplay label="Price" value={formatAmount(product.price)} />}
             <ValueDisplay label="Quantity" value={String(product.quantity)} />
-            <ValueDisplay label="Amount" value={formatAmount(productAmount(product))} />
+            {financials && <ValueDisplay label="Amount" value={formatAmount(productAmount(product))} />}
             <AttributionRows job={job} equipmentId={product.equipmentId} technicianId={product.technicianId} />
             <ValueDisplay label="Description" orientation="vertical" value={product.description} lineLimit={4} />
           </ValueDisplayGroup>
@@ -693,16 +851,22 @@ function ChargesSegmentBody({
         key={rowKey("other", charge)}
         {...rowProps("other", charge)}
         avatar={<AvatarOther size="xl" />}
-        right={<ItemTextBlock align="right" variant="titleCaption" title={formatAmount(otherAmount(other))} caption={`${formatAmount(other.price)} × ${other.quantity}`} />}
-        onEdit={() => item != null && openForm({ kind: "other", item, chargeId: charge.id })}
+        right={
+          financials ? (
+            <ItemTextBlock align="right" variant="titleCaption" title={formatAmount(otherAmount(other))} caption={`${formatAmount(other.price)} × ${other.quantity}`} />
+          ) : (
+            quantityOnly(`× ${other.quantity}`)
+          )
+        }
+        onEdit={item != null ? () => openForm({ kind: "other", item, chargeId: charge.id }) : undefined}
         onPricebook={item != null ? () => viewPricebook({ kind: "other", item }) : undefined}
         details={
           <ValueDisplayGroup>
             <ValueDisplay label="Subtype" value={subtypeName(OTHER_SUBTYPES, other.subtypeId)} />
-            <ValueDisplay label="Cost" value={formatAmount(other.cost)} />
-            <ValueDisplay label="Price" value={formatAmount(other.price)} />
+            {financials && <ValueDisplay label="Cost" value={formatAmount(other.cost)} />}
+            {financials && <ValueDisplay label="Price" value={formatAmount(other.price)} />}
             <ValueDisplay label="Quantity" value={String(other.quantity)} />
-            <ValueDisplay label="Amount" value={formatAmount(otherAmount(other))} />
+            {financials && <ValueDisplay label="Amount" value={formatAmount(otherAmount(other))} />}
             <AttributionRows job={job} equipmentId={other.equipmentId} technicianId={other.technicianId} />
             <ValueDisplay label="Description" orientation="vertical" value={other.description} lineLimit={4} />
           </ValueDisplayGroup>
@@ -720,22 +884,26 @@ function ChargesSegmentBody({
         {...rowProps("discount", charge)}
         avatar={<AvatarDiscount size="xl" />}
         right={
-          <ItemTextBlock
-            align="right"
-            variant="titleCaption"
-            title={formatAmount(discountAmount(discount))}
-            // The node draws the unit WITHOUT a minus ("$150.00 × 1") under "−$150.00".
-            caption={`${formatAmount(discount.discount)} × ${discount.quantity}`}
-          />
+          financials ? (
+            <ItemTextBlock
+              align="right"
+              variant="titleCaption"
+              title={formatAmount(discountAmount(discount))}
+              // The node draws the unit WITHOUT a minus ("$150.00 × 1") under "−$150.00".
+              caption={`${formatAmount(discount.discount)} × ${discount.quantity}`}
+            />
+          ) : (
+            quantityOnly(`× ${discount.quantity}`)
+          )
         }
-        onEdit={() => item != null && openForm({ kind: "discount", item, chargeId: charge.id })}
+        onEdit={item != null ? () => openForm({ kind: "discount", item, chargeId: charge.id }) : undefined}
         onPricebook={item != null ? () => viewPricebook({ kind: "discount", item }) : undefined}
         details={
           <ValueDisplayGroup>
             <ValueDisplay label="Subtype" value={subtypeName(DISCOUNT_SUBTYPES, discount.subtypeId)} />
-            <ValueDisplay label="Discount" value={formatAmount(negative(discount.discount))} />
+            {financials && <ValueDisplay label="Discount" value={formatAmount(negative(discount.discount))} />}
             <ValueDisplay label="Quantity" value={String(discount.quantity)} />
-            <ValueDisplay label="Amount" value={formatAmount(discountAmount(discount))} />
+            {financials && <ValueDisplay label="Amount" value={formatAmount(discountAmount(discount))} />}
             <AttributionRows job={job} equipmentId={discount.equipmentId} technicianId={discount.technicianId} />
             <ValueDisplay label="Description" orientation="vertical" value={discount.description} lineLimit={4} />
           </ValueDisplayGroup>
@@ -771,21 +939,26 @@ function ChargesSegmentBody({
       <TypeModule title="Other charges" addLabel="Add charge" empty="No charges" {...moduleProps("other", otherRows, otherTotal)} />
       <TypeModule title="Discounts" addLabel="Add discount" empty="No discounts" {...moduleProps("discount", discountRows, discountTotal)} />
       {/* Discounts can take it below zero — allowed for now (Daniel, 2026-11-03). */}
-      <SubtotalModule subtotal={laborTotal + productTotal + otherTotal + discountTotal} />
+      {/* Both hidden without "View financials" (production hides the job
+          summary's Subtotal, Total cost and Profit breakdown). */}
+      {financials && <SubtotalModule subtotal={laborTotal + productTotal + otherTotal + discountTotal} />}
       {/* Below the Subtotal; both stay (Daniel, 2026-11-14). */}
-      {showProfitability && <ProfitabilityModule lines={lines} mobile={mobile} />}
+      {financials && showProfitability && <ProfitabilityModule lines={lines} mobile={mobile} />}
 
       {/* The four SelectLists. A pick opens the type's form with the item as the template. */}
       <LaborRateSelectList
+        showPrices={financials}
         open={listOpen === "labor"}
         onClose={() => setListOpen(null)}
-        rates={laborRates}
+        rates={laborList}
         onSelect={(item) => openForm({ kind: "labor", item })}
-        onAddLaborRate={onAddLaborRate}
+        // "Only shown when "Pricebook Create" ≥ "Restricted"" — it opens the custom form.
+        onAddCustom={canCreatePricebook ? () => openForm({ kind: "labor", item: customLaborTemplate(), custom: true }) : undefined}
         useTaxes={COMPANY.useTaxes}
         breakpoint={breakpoint}
       />
       <ProductSelectList
+        showPrices={financials}
         open={listOpen === "product"}
         onClose={() => setListOpen(null)}
         products={products}
@@ -831,6 +1004,7 @@ function ChargesSegmentBody({
         breakpoint={breakpoint}
       />
       <OtherChargeSelectList
+        showPrices={financials}
         open={listOpen === "other"}
         onClose={() => setListOpen(null)}
         charges={otherCharges}
@@ -865,6 +1039,7 @@ function ChargesSegmentBody({
         breakpoint={breakpoint}
       />
       <DiscountSelectList
+        showPrices={financials}
         open={listOpen === "discount"}
         onClose={() => setListOpen(null)}
         discounts={discounts}
@@ -901,11 +1076,16 @@ function ChargesSegmentBody({
       {form?.kind === "labor" && (
         <LaborLineForm
           open={formOpen}
+          finalized={finalizedEdit && form.chargeId != null}
           onClose={() => setFormOpen(false)}
           job={job}
           rate={form.item}
           line={editing(lines.labor, (charge) => charge.labor)}
-          onSubmit={(line) => commit("labor", form.item.name, { labor: line, laborRateId: form.item.id })}
+          custom={form.custom}
+          customName={form.chargeId == null ? undefined : lines.labor.find((charge) => charge.id === form.chargeId)?.title}
+          onSubmit={(line, name) =>
+            form.custom ? saveCustomLabor(line, name) : commit("labor", form.item.name, { labor: line, laborRateId: form.item.id })
+          }
           onOpenRate={() => viewPricebook({ kind: "labor", item: form.item })}
           breakpoint={breakpoint}
         />
@@ -913,6 +1093,7 @@ function ChargesSegmentBody({
       {form?.kind === "product" && (
         <ProductLineForm
           open={formOpen}
+          finalized={finalizedEdit && form.chargeId != null}
           onClose={() => setFormOpen(false)}
           job={job}
           product={form.item}
@@ -924,6 +1105,7 @@ function ChargesSegmentBody({
       {form?.kind === "other" && (
         <OtherLineForm
           open={formOpen}
+          finalized={finalizedEdit && form.chargeId != null}
           onClose={() => setFormOpen(false)}
           job={job}
           charge={form.item}
@@ -935,6 +1117,7 @@ function ChargesSegmentBody({
       {form?.kind === "discount" && (
         <DiscountLineForm
           open={formOpen}
+          finalized={finalizedEdit && form.chargeId != null}
           onClose={() => setFormOpen(false)}
           job={job}
           discount={form.item}

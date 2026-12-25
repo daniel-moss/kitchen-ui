@@ -248,7 +248,7 @@ function LaborLineItem({ job, charge, mobile, defaultOpen, readOnly, rowStyle, d
         <ValueDisplay label="Subtype" value={subtypeName(LABOR_SUBTYPES, labor.subtypeId)} />
         <ValueDisplay label={dates.plural ? "Service dates" : "Service date"} value={dates.text} />
         <ValueDisplay label="Type" value={hourly ? "Hourly" : "Flat"} />
-        <ValueDisplay label="Cost" value={perHour(labor.cost)} />
+        <ValueDisplay label="Cost" value={perHour(labor.cost ?? 0)} />
         <ValueDisplay label="Price" value={perHour(labor.price)} />
         {hourly && <ValueDisplay label="Hours" value={`${labor.hours} hr`} />}
         {hourly && <ValueDisplay label="Amount" value={formatCurrency(laborAmount(labor))} />}
@@ -669,7 +669,7 @@ export function useChargeLines({ job, groups, discounts = [], linesOpen = false,
         onClose={() => setListOpen(null)}
         rates={LABOR_ITEMS}
         onSelect={(item) => openForm({ kind: "labor", item })}
-        onAddLaborRate={noop}
+        onAddCustom={noop}
         useTaxes={COMPANY.useTaxes}
         breakpoint={breakpoint}
       />

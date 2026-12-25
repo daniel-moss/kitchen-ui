@@ -25,7 +25,7 @@ import PopoverHeaderText from "../../components/Popover/PopoverHeaderText";
 import HoverTooltip from "../../components/Tooltip/HoverTooltip";
 import ValueDisplay from "../../components/ValueDisplay/ValueDisplay";
 import ValueDisplayGroup from "../../components/ValueDisplay/ValueDisplayGroup";
-import { BRANCHES, COMPANY, JOB_LABELS, PURCHASE_ORDERS, TODAY, clientContactById, jobById, jobLabelsOf, locationContactById, parentEstimateOf, recallOf } from "../../data/db";
+import { BRANCHES, canViewJobFinancials, COMPANY, JOB_LABELS, PURCHASE_ORDERS, TODAY, clientContactById, jobById, jobLabelsOf, locationContactById, parentEstimateOf, recallOf } from "../../data/db";
 import { Client, Location } from "../../data/db/types";
 import { AvatarEstimateStatus } from "../../components/Avatar/AvatarEstimate.types";
 import type { AvatarInvoiceStatus } from "../../components/Avatar/AvatarInvoice.types";
@@ -55,7 +55,7 @@ import NewLocationForm from "../NewLocationForm/NewLocationForm";
 import { NewLocation } from "../NewLocationForm/NewLocationForm.types";
 import { fullAddress, JobLocation, locationCaption } from "./jobData";
 import JobPropertiesForm from "./JobPropertiesForm";
-import { DATE_RECEIVED_FORMAT, JobProperties, sourceRequiresId } from "../shared/jobProperties";
+import { DATE_RECEIVED_FORMAT, JobProperties, showsJobId, sourceRequiresId } from "../shared/jobProperties";
 import { jobSourceAvatar, jobSourceNameById } from "../shared/jobSources";
 import { displayStatus, formatStatusTimestamp, JobState, STATUS_TS } from "./jobState";
 import SchedulingForm, { durationLabel, Scheduling, scheduledForLabel } from "./SchedulingForm";
@@ -106,6 +106,11 @@ interface DetailsPanelProps {
   initialContacts?: { reporter: JobContact | null; supervisor: JobContact | null };
   /** Finalized or Cancelled job → read-only: every edit affordance is hidden. */
   locked?: boolean;
+  /**
+   * A Finalized job and "Jobs Edit" = Full (2026-12-25): Job properties keeps
+   * its Edit, and the dialog changes only the Job ID (Figma 31466-7810).
+   */
+  finalizedEdit?: boolean;
   /**
    * The job's PUBLIC view (Figma 26990-56723) — what a client opening the job's
    * link sees. Nothing is editable, internal fields drop out, a "Service
@@ -407,7 +412,7 @@ const LABEL_POOL: string[] = JOB_LABELS.map((label) => label.name);
 
 // ---- the panel ---------------------------------------------------------------
 
-export default function DetailsPanel({ mobile = false, scheduling, onSchedulingChange, onReschedule, assignees, onAssigneesChange, assigneeStats, job, locked = false, isPublicView = false, companyHasLogo = true, recallTo = null, location, onLocationChange, hasLocationForms = false, locations, onAddLocation, equipmentCount, jobProperties, onJobPropertiesChange, lastModified, onJobChange, onContactChange, onLabelsChange, billing, onBillingChange, onOpenJob, convertedInto = [], initialContacts }: DetailsPanelProps) {
+export default function DetailsPanel({ mobile = false, scheduling, onSchedulingChange, onReschedule, assignees, onAssigneesChange, assigneeStats, job, locked = false, finalizedEdit = false, isPublicView = false, companyHasLogo = true, recallTo = null, location, onLocationChange, hasLocationForms = false, locations, onAddLocation, equipmentCount, jobProperties, onJobPropertiesChange, lastModified, onJobChange, onContactChange, onLabelsChange, billing, onBillingChange, onOpenJob, convertedInto = [], initialContacts }: DetailsPanelProps) {
   // ---- job contacts ----
   const [reporter, setReporter] = useState<JobContact | null>(initialContacts?.reporter ?? (initialContacts ? null : INITIAL_REPORTER));
   const [supervisor, setSupervisor] = useState<JobContact | null>(initialContacts?.supervisor ?? (initialContacts ? null : INITIAL_SUPERVISOR));
@@ -638,8 +643,8 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
       <DisplayModule
         title="Scheduling"
         slotRight={
-          // Not editable on Completed either (Daniel, 2026-10-23).
-          readOnly || job.status === "completed" ? undefined : (
+          // Editable on Completed, like production's "Edit job details" (Daniel, 2026-12-25).
+          readOnly ? undefined : (
             <HoverTooltip text="Edit">
               <IconButton icon="pen" variant="ghost" size="md" aria-label="Edit scheduling" onClick={() => setSchedulingOpen(true)} />
             </HoverTooltip>
@@ -763,11 +768,12 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
 
   const billingBlock = (
     <>
-      {/* Billing intention — editable via the pencil (opens BillingForm). */}
+      {/* Billing intention — editable via the pencil (opens BillingForm).
+          Not on Completed either: production's edit form has no billing (Figma 2026-12-25). */}
       <DisplayModule
         title="Billing intention"
         slotRight={
-          readOnly ? undefined : (
+          readOnly || job.status === "completed" ? undefined : (
             <HoverTooltip text="Edit">
               <IconButton icon="pen" variant="ghost" size="md" aria-label="Edit billing intention" onClick={() => setBillingOpen(true)} />
             </HoverTooltip>
@@ -814,7 +820,13 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
           system values and are not in the form. */}
       <DisplayModule
         title="Job properties"
-        slotRight={readOnly ? undefined : <EditButton label="Edit job properties" onClick={() => setJobPropertiesOpen(true)} />}
+        // A Finalized job keeps it for a "Jobs Edit" = Full user when the company types its own
+        // job IDs — the Job ID is the only property it can change.
+        slotRight={
+          !readOnly || (finalizedEdit && !isPublicView && showsJobId()) ? (
+            <EditButton label="Edit job properties" onClick={() => setJobPropertiesOpen(true)} />
+          ) : undefined
+        }
         content={
           <ValueDisplayGroup>
             <ValueDisplay
@@ -894,6 +906,7 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
         onClose={() => setJobPropertiesOpen(false)}
         initial={jobProperties}
         onSave={onJobPropertiesChange}
+        finalized={readOnly && finalizedEdit}
         mobile={mobile}
       />
     </>
@@ -1034,11 +1047,18 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
   // created from and the job it recalls — never "Recall", the job that
   // recalls this one, nor what was made from the job or ordered for it. With
   // no parent, there is no module (the node's annotation).
+  //
+  // A signed-in user without "View financials" (production
+  // `cannot_view_job_financials`) loses the money objects: the estimate it was
+  // created from, what it was converted into and its purchase orders. The
+  // recall rows stay (Daniel, 2026-12-23). The public view keeps its own rule.
+  const financials = isPublicView || canViewJobFinancials();
+  const shownParentEstimate = financials ? parentEstimate : undefined;
   const shownRecalledBy = isPublicView ? undefined : recalledBy;
-  const shownConverted = isPublicView ? [] : convertedInto;
-  const shownPOs = isPublicView ? [] : PURCHASE_ORDERS.filter((po) => po.associatedJobIds.includes(jobId));
+  const shownConverted = isPublicView || !financials ? [] : convertedInto;
+  const shownPOs = isPublicView || !financials ? [] : PURCHASE_ORDERS.filter((po) => po.associatedJobIds.includes(jobId));
   const hasRelated =
-    parentEstimate != null || recallTo != null || shownRecalledBy != null || shownConverted.length > 0 || shownPOs.length > 0;
+    shownParentEstimate != null || recallTo != null || shownRecalledBy != null || shownConverted.length > 0 || shownPOs.length > 0;
   const relatedBlock =
     isPublicView && !hasRelated ? null : (
     <>
@@ -1055,12 +1075,12 @@ export default function DetailsPanel({ mobile = false, scheduling, onSchedulingC
         content={
           hasRelated ? (
             <div className={styles.listBody}>
-              {parentEstimate != null && (
+              {shownParentEstimate != null && (
                 <ListItem
                   variant="titleCaptionReversed"
-                  title={parentEstimate.id}
+                  title={shownParentEstimate.id}
                   caption="Created from"
-                  avatar={<AvatarEstimate size="xl" status={estimateAvatarStatus(parentEstimate.status)} />}
+                  avatar={<AvatarEstimate size="xl" status={estimateAvatarStatus(shownParentEstimate.status)} />}
                   slotRight={<ListItemSlotIcon icon="angle-right" />}
                   isClickable
                   // The Estimate page is not built — the row opens nothing yet.

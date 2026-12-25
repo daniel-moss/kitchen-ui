@@ -39,6 +39,7 @@ export function seedJobFiles(jobId: string): ModuleFile[] {
     size: file.size,
     visibility: file.visibility,
     meta: file.meta,
+    addedById: file.addedById,
   }));
 }
 

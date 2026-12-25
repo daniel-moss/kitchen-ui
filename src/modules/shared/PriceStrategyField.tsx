@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { ReactNode, useState } from "react";
+
+import { InputHelpTextStatus } from "../../components/InputHelpText/InputHelpText.types";
 
 import TextField from "../../components/Fields/TextField/TextField";
 import Input from "../../components/Input/Input";
@@ -77,6 +79,8 @@ export function priceStrategyCheck(values: PriceStrategyValues, cost: number) {
     missingMarkup: strategy !== "manual" && markupEmpty,
     negativePrice: strategy !== "manual" && !markupEmpty && computedPrice < 0,
     percentTooHigh: strategy === "percentMarkup" && percentValue > MAX_PERCENT,
+    /** "Percent markup can't be less than -100%" (Figma 3114-24472, 2026-12-23). */
+    percentTooLow: strategy === "percentMarkup" && !markupEmpty && percentValue < MIN_PERCENT,
     belowCost:
       strategy === "manual"
         ? !isBlank(price) && numberOf(price) < cost
@@ -86,15 +90,19 @@ export function priceStrategyCheck(values: PriceStrategyValues, cost: number) {
 
 export type PriceStrategyCheck = ReturnType<typeof priceStrategyCheck>;
 
+/** The lowest percent markup: −100% makes the price $0.00. */
+export const MIN_PERCENT = -100;
+
 /** True when the field stops Create / Save. "Less than cost" never does. */
 export const priceStrategyBlocks = (check: PriceStrategyCheck) =>
-  check.missingPrice || check.missingMarkup || check.negativePrice || check.percentTooHigh;
+  check.missingPrice || check.missingMarkup || check.negativePrice || check.percentTooHigh || check.percentTooLow;
 
 interface Verdict {
   strategy: PriceStrategy;
   belowCost: boolean;
   negative: boolean;
   tooHigh: boolean;
+  tooLow: boolean;
 }
 
 /**
@@ -113,6 +121,7 @@ export function usePriceStrategy(cost: number, initial: PriceStrategyValues = EM
       belowCost: check.belowCost,
       negative: check.negativePrice,
       tooHigh: check.percentTooHigh,
+      tooLow: check.percentTooLow,
     });
 
   const reset = (next: PriceStrategyValues = EMPTY_PRICE_STRATEGY) => {
@@ -141,18 +150,40 @@ interface PriceStrategyFieldProps {
    * "/hr" after the calculated one. Default false.
    */
   perHour?: boolean;
+  /**
+   * The caption under the label — the line-item form's "where the price comes
+   * from" ("From the pricebook item", "Price typed by hand · Reset" …).
+   */
+  caption?: ReactNode;
+  /** The caption's status: "neutral" for a source, "info" for a change. Default "neutral". */
+  captionStatus?: InputHelpTextStatus;
+  /**
+   * The Manual "Price" is optional — a JOB's line form (Figma "Price":
+   * "Optional only in a job's line form"). It shows "(optional)" and never
+   * reports a missing value; the owner leaves `missingPrice` out of its save
+   * check. Default false.
+   */
+  priceOptional?: boolean;
 }
 
-export default function PriceStrategyField({ state, showErrors, perHour = false }: PriceStrategyFieldProps) {
+export default function PriceStrategyField({
+  state,
+  showErrors,
+  perHour = false,
+  caption,
+  captionStatus = "neutral",
+  priceOptional = false,
+}: PriceStrategyFieldProps) {
   const { values, setValues, check, verdict, judge } = state;
   const { strategy, price, fixedMarkup, percentMarkup } = values;
 
   const showBelowCost = verdict?.belowCost === true;
   const showNegativePrice = verdict?.negative === true;
   const showPercentTooHigh = verdict?.tooHigh === true;
+  const showPercentTooLow = verdict?.tooLow === true;
   // An EMPTY value marks the input alone — the card turns red only for a
   // negative price or a percent over the top value.
-  const showMissingPrice = showErrors && check.missingPrice;
+  const showMissingPrice = !priceOptional && showErrors && check.missingPrice;
   const showMissingMarkup = showErrors && check.missingMarkup;
 
   const set = (patch: Partial<PriceStrategyValues>) => setValues({ ...values, ...patch });
@@ -179,7 +210,7 @@ export default function PriceStrategyField({ state, showErrors, perHour = false 
   );
 
   return (
-    <Input label="Price strategy">
+    <Input label="Price strategy" helpText={caption} helpTextStatus={captionStatus}>
       <RadioGroup
         orientation="vertical"
         value={strategy}
@@ -189,7 +220,12 @@ export default function PriceStrategyField({ state, showErrors, perHour = false 
           value="manual"
           label="Manual"
           content={
-            <Input label="Price" helpText={showBelowCost ? "Less than cost" : undefined} helpTextStatus="warning">
+            <Input
+              label="Price"
+              labelCondition={priceOptional ? "optional" : undefined}
+              helpText={showBelowCost ? "Less than cost" : undefined}
+              helpTextStatus="warning"
+            >
               <TextField
                 value={price}
                 onChange={(event) => isMoneyText(decimalText(event.target.value)) && set({ price: decimalText(event.target.value) })}
@@ -245,7 +281,7 @@ export default function PriceStrategyField({ state, showErrors, perHour = false 
         <RadioItem
           value="percentMarkup"
           label="Percent markup"
-          error={strategy === "percentMarkup" && (showNegativePrice || showPercentTooHigh)}
+          error={strategy === "percentMarkup" && (showNegativePrice || showPercentTooHigh || showPercentTooLow)}
           contentPadded={false}
           content={
             <div className={styles.cardContent}>
@@ -263,9 +299,15 @@ export default function PriceStrategyField({ state, showErrors, perHour = false 
                   {...NO_SUGGESTIONS}
                   suffix="%"
                   placeholder="0.00"
-                  isValid={!(showMissingMarkup || showNegativePrice || showPercentTooHigh)}
+                  isValid={!(showMissingMarkup || showNegativePrice || showPercentTooHigh || showPercentTooLow)}
                   errorMessage={
-                    showPercentTooHigh ? `Must be ${MAX_PERCENT}% or less` : showNegativePrice ? "" : "Enter Percent markup"
+                    showPercentTooLow
+                      ? "Must be -100% or higher"
+                      : showPercentTooHigh
+                        ? `Must be ${MAX_PERCENT}% or less`
+                        : showNegativePrice
+                          ? ""
+                          : "Enter Percent markup"
                   }
                 />
               </Input>

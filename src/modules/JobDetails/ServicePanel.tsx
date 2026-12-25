@@ -192,6 +192,7 @@ export default function ServicePanel({
   serviceLocked = false,
   isPublicView = false,
   readOnly = false,
+  filesReadOnly = readOnly,
   onOpenJob,
   onFilesLog,
   hasInventoryProducts = false,
@@ -234,6 +235,8 @@ export default function ServicePanel({
    * lose their menu, Files lose upload / visibility / delete. Default false.
    */
   readOnly?: boolean;
+  /** The Files module's own read-only — it stays editable on a Finalized job. Default `readOnly`. */
+  filesReadOnly?: boolean;
   /** Opens the recalled job — the "Recall to" link navigates to it, same tab. */
   onOpenJob?: (id: string) => void;
   /**
@@ -430,7 +433,7 @@ export default function ServicePanel({
 
       {/* Files — list/cards toggle, Public/Private groups, per-file menus,
           empty states, and the file-limit banner (Figma "Files" doc). */}
-      <FilesModule mobile={mobile} isPublicView={isPublicView} readOnly={readOnly} onLog={onFilesLog} />
+      <FilesModule mobile={mobile} isPublicView={isPublicView} readOnly={filesReadOnly} onLog={onFilesLog} />
     </div>
   );
 }

@@ -1981,18 +1981,21 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
     return equipment;
   };
 
-  // A line item's "Equipment attribution" list (Charges, Figma 29380-43809):
-  // its "Add equipment" creates the piece AND adds it to the job at once —
-  // the list only shows the job's equipment, so a piece outside the job could
-  // not be selected. One "equipment added" Activity log, like the Equipment form.
+  // A line item's "Equipment attribution" list (Charges, Figma 3434-36823).
+  // With Open equipment attribution on it lists the location's whole pool and
+  // can create a piece (it joins the pool); a piece outside the job JOINS the
+  // job when the line is saved — one "equipment added" Activity log, like the
+  // Equipment form. Off, it lists the job's equipment only (./Charges/lineEquipment).
   const lineEquipment: LineEquipment = {
     equipment: jobEquipment,
+    locationEquipment: equipmentPool,
     locationLabel: location.name,
-    onCreate: (values) => {
-      const created = createEquipment(values);
-      changeEquipmentIds([...equipmentIds, created.id], [...equipmentPool, created]);
-      return created;
+    onCreate: createEquipment,
+    onAttach: (id) => {
+      if (!equipmentIds.includes(id)) changeEquipmentIds([...equipmentIds, id]);
     },
+    // An edit from a line's equipment card updates the pool's row.
+    onEdit: (row) => setEquipmentPool((prev) => prev.map((piece) => (piece.id === row.id ? { ...piece, ...row } : piece))),
   };
 
   // A job-contact edit (Figma 24487-43383). The contacts live in DetailsPanel,
@@ -2086,7 +2089,23 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
   // A DRAFT is read-only too (Figma 21136-58071, 2026-12-03): every Edit / Add
   // button is hidden — the draft changes only in the "New job" form.
   const isDraft = job.status === "draft";
-  const readOnly = job.status === "finalized" || job.status === "cancelled" || isDraft;
+  // Every Edit / Add also needs "Jobs Edit" (Figma: "Only shown if the user
+  // has permissions to edit jobs", 2026-12-25).
+  const readOnly = job.status === "finalized" || job.status === "cancelled" || isDraft || !hasPermission("jobs", "edit");
+  // A FINALIZED job seen by a "Jobs Edit" = Full user (Daniel, 2026-12-25 —
+  // production's rule): a few internal records stay editable, each in its own
+  // module — the line items' Subtype / attribution / Description, Notes to
+  // dispatcher(s) and the Job ID. Every change goes to the activity log.
+  const finalizedEdit = job.status === "finalized" && hasPermission("jobs", "edit", "full");
+  // The line items can be edited on EVERY status but Finalized and Cancelled
+  // (and a Draft, which is read-only as a whole) — before the job starts too
+  // (Daniel, 2026-12-25). An Unscheduled job has no date, so a new labor
+  // line's Service date starts empty.
+  const chargesReadOnly = readOnly;
+  // Files stay editable on a Finalized job whenever the permissions allow
+  // (Daniel, 2026-12-25 — production lets a Restricted user manage their own
+  // files and a Full user anyone's).
+  const filesReadOnly = !(job.status === "finalized" ? hasPermission("jobs", "edit") : !readOnly);
   // A tech can log time only while the job is actively being worked — NOT while
   // upcoming, unscheduled or cancelled (item 11).
   // Time tracking is SEPARATE from the job lifecycle (Daniel 2026-07-28,
@@ -3169,6 +3188,11 @@ function useJobShell(isDesktop: boolean, record: ListJob, onResumeDraft?: () => 
     caption,
     locked,
     readOnly,
+    finalizedEdit,
+    chargesReadOnly,
+    filesReadOnly,
+    // Figma "Add Public / Private Form": not shown on Completed either.
+    formsAddLocked: job.status === "completed",
     assigneeUsers,
     canTrackTime,
     canAddSessions,
@@ -3521,7 +3545,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
                 the Service panel gets the same cap as the Placeholder. */}
             {tab === "service" ? (
               <div className={styles.mainContent}>
-                <ServicePanel isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} hasInventoryProducts={inventoryProductsOf(s.charges).length > 0} typeLockChild={s.convertedInto[0] ?? (s.hasRecall ? { kind: "recall", id: recallOf(s.jobId)?.id } : undefined)} />
+                <ServicePanel isPublicView={isPublicView} readOnly={s.readOnly} filesReadOnly={s.filesReadOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} hasInventoryProducts={inventoryProductsOf(s.charges).length > 0} typeLockChild={s.convertedInto[0] ?? (s.hasRecall ? { kind: "recall", id: recallOf(s.jobId)?.id } : undefined)} />
               </div>
             ) : tab === "timesheet" ? (
               <div className={styles.mainContent}>
@@ -3545,6 +3569,9 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
               <div className={styles.mainContent}>
                 <SummaryPanel
                   readOnly={s.readOnly}
+                  chargesReadOnly={s.chargesReadOnly}
+                  finalizedEdit={s.finalizedEdit}
+                  formsAddLocked={s.formsAddLocked}
                   isDraft={s.isDraft}
                   isPublicView={isPublicView}
                   charges={s.charges}
@@ -3605,7 +3632,7 @@ const DesktopShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate,
             <DetailsPanel isPublicView={isPublicView} companyHasLogo={companyHasLogo} scheduling={s.scheduling} onSchedulingChange={s.confirmSchedule} onReschedule={() => s.setRescheduleOpen(true)}
           assignees={s.assignees}
           onAssigneesChange={s.changeAssignees}
-          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
+          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} finalizedEdit={s.finalizedEdit} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
           </ScrollArea>
         </div>
       {/* The actions overflow menu card — it leads with Download PDF on every
@@ -3836,9 +3863,9 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
           <DetailsPanel mobile isPublicView={isPublicView} companyHasLogo={companyHasLogo} scheduling={s.scheduling} onSchedulingChange={s.confirmSchedule} onReschedule={() => s.setRescheduleOpen(true)}
           assignees={s.assignees}
           onAssigneesChange={s.changeAssignees}
-          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
+          assigneeStats={s.assigneeStats} job={s.job} locked={s.readOnly} finalizedEdit={s.finalizedEdit} recallTo={s.serviceValues.type === "recall" ? s.serviceValues.recallTo : null} location={s.location} onLocationChange={s.changeLocation} hasLocationForms={s.hasLocationForms} locations={s.locations} onAddLocation={s.addLocation} equipmentCount={s.jobEquipment.length} jobProperties={s.jobProperties} onJobPropertiesChange={s.changeJobProperties} billing={s.billing} onBillingChange={s.changeBilling} lastModified={s.lastModified} initialContacts={s.draftContacts} onJobChange={s.touchJob} onContactChange={s.logContactChange} onLabelsChange={s.logLabelsChange} onOpenJob={onOpenJob} convertedInto={s.convertedInto} />
             ) : t === "service" ? (
-              <ServicePanel mobile isPublicView={isPublicView} readOnly={s.readOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} hasInventoryProducts={inventoryProductsOf(s.charges).length > 0} typeLockChild={s.convertedInto[0] ?? (s.hasRecall ? { kind: "recall", id: recallOf(s.jobId)?.id } : undefined)} />
+              <ServicePanel mobile isPublicView={isPublicView} readOnly={s.readOnly} filesReadOnly={s.filesReadOnly} serviceValues={s.serviceValues} onServiceChange={s.changeServiceValues} equipmentIds={s.equipmentIds} isEquipmentRequired={s.isEquipmentRequired} onEquipmentSave={s.saveEquipment} equipmentPool={s.equipmentPool} onCreateEquipment={s.createEquipment} locationName={s.location.name} onOpenJob={onOpenJob} onFilesLog={s.logFiles} hasInventoryProducts={inventoryProductsOf(s.charges).length > 0} typeLockChild={s.convertedInto[0] ?? (s.hasRecall ? { kind: "recall", id: recallOf(s.jobId)?.id } : undefined)} />
             ) : t === "timesheet" ? (
           <TimesheetPanel
             assignees={s.assigneeUsers}
@@ -3859,6 +3886,9 @@ const MobileShell = ({ roundsTimeUp, record, onBack, onOpenJob, onAddLaborRate, 
             ) : t === "summary" ? (
               <SummaryPanel
                 readOnly={s.readOnly}
+                chargesReadOnly={s.chargesReadOnly}
+                finalizedEdit={s.finalizedEdit}
+                formsAddLocked={s.formsAddLocked}
                 isDraft={s.isDraft}
                 isPublicView={isPublicView}
                 charges={s.charges}

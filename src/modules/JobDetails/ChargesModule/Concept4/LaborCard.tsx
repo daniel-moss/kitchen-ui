@@ -28,7 +28,7 @@ export default function LaborCard({ line, ...card }: LineCardProps & { line: Lab
       amountCaption={hourly ? `${perHour(line.price)} × ${line.hours}` : undefined}
       numbers={
         <>
-          {!card.isPublic && <Detail label={hourly ? "Hourly cost" : "Cost"} value={perHour(line.cost)} />}
+          {!card.isPublic && <Detail label={hourly ? "Hourly cost" : "Cost"} value={perHour(line.cost ?? 0)} />}
           <Detail label="Price" value={perHour(line.price)} />
           {hourly && <Detail label="Hours" value={`${line.hours} hr`} />}
         </>

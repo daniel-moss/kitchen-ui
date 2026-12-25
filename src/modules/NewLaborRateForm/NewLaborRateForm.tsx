@@ -28,7 +28,7 @@ import styles from "./NewLaborRateForm.module.scss";
 // The inputs are the pricebook's "Shared Fields" (Name, Subtype, Price
 // strategy, Taxability, Revenue account) and the labor rate's own Fields
 // (Type, Cost) — each built once and shared with the side panel's edit
-// dialogs. Cost and Price strategy appear once a Type is picked. Which of them
+// dialogs. Type starts on Hourly, so Cost and Price strategy show at once. Which of them
 // this form shows is the "Create" form rule (Shared Behavior → Which Fields
 // Show): only the fields the user must fill in, and a required field with only
 // one option read-only, with that option selected.
@@ -36,8 +36,8 @@ import styles from "./NewLaborRateForm.module.scss";
 // Labels, Description and Internal notes are set later in the side panel.
 //
 // A LABOR RATE is today's "Service Charge" pricebook item (`PriceBookItem`,
-// type 1). The form before the 2026-10-21 redesign is kept, unwired, in
-// src/modules/NewLaborRateFormArchive.
+// type 1). The form before the 2026-10-21 redesign was deleted on
+// 2026-12-24 (Daniel); git history keeps it.
 
 export default function NewLaborRateForm({
   open,
@@ -62,7 +62,7 @@ export default function NewLaborRateForm({
 
   const [name, setName] = useState("");
   const [subtypeId, setSubtypeId] = useState<string | null>(null);
-  // Type has "No selection" by default; Price strategy opens on Manual.
+  // Type starts on Hourly; Price strategy opens on Manual.
   const pricing = useLaborPricing();
   // Pre-selected from the company default — never empty, so no error state.
   const [isTaxable, setIsTaxable] = useState<boolean>(defaultTaxable);
@@ -120,7 +120,7 @@ export default function NewLaborRateForm({
   const dirty =
     name.trim() !== "" ||
     (subtypeId != null && subtypeId !== subtype.lone?.id) ||
-    pricing.rateType != null ||
+    pricing.rateType !== "hourly" ||
     !isBlank(pricing.cost) ||
     isTaxable !== defaultTaxable ||
     accountId != null;

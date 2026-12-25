@@ -1,8 +1,9 @@
-import { MouseEvent } from "react";
+import { MouseEvent, ReactNode } from "react";
 
 import EmptyState from "../../components/EmptyState/EmptyState";
 import SelectField from "../../components/Fields/SelectField/SelectField";
 import TextField from "../../components/Fields/TextField/TextField";
+import { InputHelpTextStatus } from "../../components/InputHelpText/InputHelpText.types";
 import Input from "../../components/Input/Input";
 import SelectListItem from "../../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../../components/SelectList/SelectListItemGroup";
@@ -115,9 +116,15 @@ interface SubtypeFieldProps {
   /** Create/Save was pressed — "Choose Subtype" shows. */
   showErrors: boolean;
   mobile: boolean;
+  /**
+   * A help text on the EDITABLE field — the line form's "Doesn't match the
+   * pricebook". "You can't classify subtypes" and the single-subtype text win.
+   */
+  helpText?: ReactNode;
+  helpTextStatus?: InputHelpTextStatus;
 }
 
-export function SubtypeField({ subtypes, required, value, onChange, showErrors, mobile }: SubtypeFieldProps) {
+export function SubtypeField({ subtypes, required, value, onChange, showErrors, mobile, helpText, helpTextStatus }: SubtypeFieldProps) {
   const pop = useSelectPopover(mobile);
   const rules = subtypeRules(subtypes, required);
   if (!rules.applies) return null;
@@ -147,7 +154,7 @@ export function SubtypeField({ subtypes, required, value, onChange, showErrors, 
   const chosen = subtypes.find((row) => row.id === value);
   return (
     <>
-      <Input label="Subtype" labelCondition={rules.required ? undefined : "optional"}>
+      <Input label="Subtype" labelCondition={rules.required ? undefined : "optional"} helpText={helpText} helpTextStatus={helpTextStatus}>
         <SelectField
           value={chosen?.name}
           open={pop.open}

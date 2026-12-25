@@ -5,6 +5,8 @@ import EmptyState from "../../components/EmptyState/EmptyState";
 import DateField from "../../components/Fields/DateField/DateField";
 import SelectField from "../../components/Fields/SelectField/SelectField";
 import TextField from "../../components/Fields/TextField/TextField";
+import ValueDisplay from "../../components/ValueDisplay/ValueDisplay";
+import ValueDisplayGroup from "../../components/ValueDisplay/ValueDisplayGroup";
 import { Icon } from "../../components/Icon/Icon";
 import Input from "../../components/Input/Input";
 import MenuItem from "../../components/Menu/MenuItem";
@@ -61,6 +63,12 @@ interface JobPropertiesFieldsProps {
   branchMode?: BranchMode;
   /** A recall created from a job: Source and Source ID are that job's, read-only. Default false. */
   isSourceInherited?: boolean;
+  /**
+   * A FINALIZED job (Figma "Job Details" → Job Properties → Edit Form →
+   * "Finalized", 31466-7810): only the Job ID is an input; the other
+   * properties read as ValueDisplays. Default false.
+   */
+  jobIdOnly?: boolean;
   mobile: boolean;
 }
 
@@ -70,6 +78,7 @@ export default function JobPropertiesFields({
   showErrors,
   branchMode = "editable",
   isSourceInherited = false,
+  jobIdOnly = false,
   mobile,
 }: JobPropertiesFieldsProps) {
   const branchPop = useSelectPopover(mobile);
@@ -119,6 +128,20 @@ export default function JobPropertiesFields({
           </Input>
         )}
 
+        {jobIdOnly ? (
+          <ValueDisplayGroup>
+            {BRANCHES.length > 0 && <ValueDisplay label="Branch" value={branch?.name} />}
+            <ValueDisplay label="Source" value={source?.name} slotLeft={jobSourceAvatar(value.sourceId)} />
+            {needsSourceRef && <ValueDisplay label="Source ID" value={value.sourceRef} />}
+            <ValueDisplay label="Date received" value={value.dateReceived != null ? DATE_RECEIVED_FORMAT.format(value.dateReceived) : undefined} />
+            <ValueDisplay
+              label="Received by"
+              value={receivedBy?.name}
+              slotLeft={receivedBy != null ? <AvatarUser size="xs" imageSrc={receivedBy.avatar} /> : undefined}
+            />
+          </ValueDisplayGroup>
+        ) : (
+          <>
         {BRANCHES.length > 0 && branchMode !== "hidden" && (
           <Input
             label="Branch"
@@ -177,6 +200,8 @@ export default function JobPropertiesFields({
             />
           </Input>
         </div>
+          </>
+        )}
       </div>
 
       {/* Branches (Figma "Select Lists" 13058-22910): name + address, A→Z. */}

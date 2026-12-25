@@ -17,6 +17,8 @@ export interface ModuleFile {
   visibility: FileVisibility;
   /** The row's caption, e.g. "Added on Aug 12, 2026 by Lorne R.". */
   meta: string;
+  /** Who added the file (→ users). Unset on demo files that do not say. */
+  addedById?: number;
 }
 
 export interface FilesModuleProps {
@@ -39,6 +41,12 @@ export interface FilesModuleProps {
    *
    * Leave it out and the row's Delete item does nothing at all.
    */
+  /**
+   * May this file be deleted? Default: every file. Production tracks who
+   * added each file — a "Jobs Edit" = Restricted user deletes only their own,
+   * a Full user any (Daniel, 2026-12-25). No Delete in the menu when false.
+   */
+  canDelete?: (file: ModuleFile) => boolean;
   onDelete?: (file: ModuleFile) => void;
   /** Preview one file — the row click and the menu's "Preview". */
   onPreview?: (file: ModuleFile) => void;

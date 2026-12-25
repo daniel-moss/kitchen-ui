@@ -29,3 +29,26 @@
   gap: var(--size-3); // 12px
   align-items: stretch;
 }
+
+// The "Price breakdown" body: one ItemText row per step, 12px apart (Figma
+// 3479-48238, the module body's gap 12 inside its 16px padding).
+.breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-3); // 12px
+}
+
+// A breakdown row the line no longer uses: placeholder color (the ItemText
+// color) + struck through (Figma text decoration STRIKETHROUGH — the
+// ItemText line has no strike option of its own).
+.struck {
+  text-decoration: line-through;
+}
+
+// "Equipment attribution": the field and the picked piece's Card, 12px apart
+// (Figma 3434-36823, "Gap: Field <> Card" = --size-3).
+.attribution {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-3);
+}

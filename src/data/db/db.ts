@@ -1786,6 +1786,13 @@ const PRODUCT_ITEMS_BASE: ProductItemBase[] = [
   { id: "prod-range-burner-valve", name: "Range burner valve", status: "active", isActive: true, subtypeId: "cooking", summary: "Manual gas valve for open-top range burners.", cost: 52, price: 138, taxable: true, manufacturer: "Vulcan", partNumber: "00-410585", trackInventory: true, stock: "limited", quantity: 3, quantityDesired: 6, labelIds: ["oem"], lastModifiedAt: "2026-09-01T15:45:00" },
   { id: "prod-pilot-assembly", name: "Pilot burner assembly", status: "active", isActive: true, subtypeId: "cooking", summary: "", cost: 29, price: 78, taxable: true, manufacturer: "Vulcan", partNumber: "00-846568", trackInventory: true, stock: "full", quantity: 7, quantityDesired: 6, labelIds: ["truck-stock"], lastModifiedAt: "2026-06-28T10:00:00" },
   { id: "prod-thermocouple", name: "Thermocouple, 36 in", status: "active", isActive: true, subtypeId: "cooking", summary: "Universal 36 in thermocouple.", cost: 9, price: 28, taxable: true, manufacturer: "Robertshaw", partNumber: "1980-036", trackInventory: true, stock: "full", quantity: 31, quantityDesired: 24, labelIds: ["truck-stock", "aftermarket"], lastModifiedAt: "2026-08-11T11:00:00" },
+  // The parts the demo jobs bill that had no pricebook product (2026-12-25): without one a line has no form to open.
+  { id: "prod-burner-head", name: "Range burner head, cast iron", status: "active", isActive: true, subtypeId: "cooking", summary: "Cast burner head for a commercial range.", cost: 24, price: 64, taxable: true, manufacturer: "Vulcan", partNumber: "00-415376", trackInventory: false, stock: null, quantity: null, quantityDesired: null, labelIds: ["oem"], lastModifiedAt: "2026-08-12T10:00:00" },
+  { id: "prod-condenser-fan-motor", name: "Condenser fan motor, prep fridge", status: "active", isActive: true, subtypeId: "refrigeration", summary: "Replacement fan motor for a prep fridge condenser.", cost: 44, price: 118, taxable: true, manufacturer: "Fasco", partNumber: "D1140", trackInventory: false, stock: null, quantity: null, quantityDesired: null, labelIds: [], lastModifiedAt: "2026-08-12T10:00:00" },
+  { id: "prod-door-assembly", name: "Reach-in door assembly", status: "active", isActive: true, subtypeId: "refrigeration", summary: "Complete reach-in door with gasket and hinges.", cost: 210, price: 540, taxable: true, manufacturer: "True", partNumber: "870735", trackInventory: false, stock: null, quantity: null, quantityDesired: null, labelIds: ["oem"], lastModifiedAt: "2026-08-12T10:00:00" },
+  { id: "prod-group-head-gasket", name: "Espresso group head gasket", status: "active", isActive: true, subtypeId: "cooking", summary: "Group head gasket for a commercial espresso machine.", cost: 6, price: 18, taxable: true, manufacturer: "Cafelat", partNumber: "GH-85", trackInventory: false, stock: null, quantity: null, quantityDesired: null, labelIds: ["aftermarket"], lastModifiedAt: "2026-08-12T10:00:00" },
+  { id: "prod-rinse-aid-kit", name: "Rinse-aid line kit", status: "active", isActive: true, subtypeId: null, summary: "Tubing and fittings for a dish machine rinse-aid line.", cost: 14, price: 39, taxable: true, manufacturer: "Hobart", partNumber: "RA-KIT", trackInventory: false, stock: null, quantity: null, quantityDesired: null, labelIds: [], lastModifiedAt: "2026-08-12T10:00:00" },
+  { id: "prod-well-thermostat", name: "Thermostat, adjustable", status: "active", isActive: true, subtypeId: "cooking", summary: "Adjustable thermostat for steam table wells and proofers.", cost: 48, price: 130, taxable: true, manufacturer: "Robertshaw", partNumber: "4350-160", trackInventory: false, stock: null, quantity: null, quantityDesired: null, labelIds: ["truck-stock"], lastModifiedAt: "2026-08-12T10:00:00" },
   { id: "prod-oven-door-spring", name: "Oven door spring", status: "active", isActive: true, subtypeId: "hardware", summary: "", cost: 16, price: 44, taxable: true, manufacturer: "", partNumber: "", trackInventory: true, stock: "depleted", quantity: 0, quantityDesired: 6, labelIds: [], lastModifiedAt: "2026-06-05T14:00:00" },
   { id: "prod-combi-door-gasket", name: "Combi oven door gasket", status: "active", isActive: true, subtypeId: "hardware", summary: "Door seal for combi ovens; replaced at the quarterly PM.", cost: 88, price: 225, taxable: true, manufacturer: "Rational", partNumber: "40.00.394", trackInventory: true, stock: "limited", quantity: 2, quantityDesired: 4, labelIds: ["oem"], lastModifiedAt: "2026-08-27T11:25:00" },
   { id: "prod-contactor-30a", name: "Contactor, 30A 2-pole", status: "active", isActive: true, subtypeId: "electrical", summary: "", cost: 24, price: 68, taxable: true, manufacturer: "Packard", partNumber: "C230B", trackInventory: true, stock: "full", quantity: 12, quantityDesired: 10, labelIds: ["truck-stock"], lastModifiedAt: "2026-08-18T09:30:00" },
@@ -2637,7 +2644,7 @@ export const FORM_TEMPLATES: string[] = JOB_FORMS.map((form) => form.name).sort(
 /** Every object and action at Full access — the admin default (2026-12-14). */
 function allFullAccess(): ViewerPermissions {
   const full = { list: "full", create: "full", view: "full", edit: "full", delete: "full" } as const;
-  return { jobs: { ...full }, estimates: { ...full }, invoices: { ...full }, pricebook: { ...full }, vendors: { ...full } };
+  return { jobs: { ...full }, estimates: { ...full }, invoices: { ...full }, pricebook: { ...full }, vendors: { ...full }, equipment: { ...full } };
 }
 
 export const COMPANY: CompanySettings = {
@@ -2657,6 +2664,13 @@ export const COMPANY: CompanySettings = {
   // feature flag). This company has it on and requires a sub-status when a job
   // is active, paused or on hold (Daniel, 2026-11-12; one switch 2026-12-03).
   featureCustomSubStatusesEnabled: true,
+  // Production's open equipment attribution flag (2026-12-22): off by default,
+  // as in production.
+  featureOpenEquipmentAttributionEnabled: false,
+  // Production's default is none. The Demo requires the three the equipment
+  // rows already flag as missing, so the warning can be seen (Dough Mixer at
+  // Wildwood Downtown has none of them).
+  requiredEquipmentFields: ["manufacturer", "modelNumber", "serialNumber"],
   // The company's own sub-statuses, editable on the Demo settings page
   // (2026-11-14). Starts as the database table.
   jobSubStatuses: JOB_SUB_STATUSES.map((sub) => ({ ...sub })),
@@ -2722,9 +2736,9 @@ export const COMPANY: CompanySettings = {
       .map((user) => [String(user.id), allFullAccess()]),
   ),
   // Production's defaults: every member may classify subtypes.
-  viewerFlags: { canClassifySubtypes: true },
+  viewerFlags: { canClassifySubtypes: true, canViewJobFinancials: true },
   memberFlags: Object.fromEntries(
-    users.filter((user) => user.id !== 1).map((user) => [String(user.id), { canClassifySubtypes: true }]),
+    users.filter((user) => user.id !== 1).map((user) => [String(user.id), { canClassifySubtypes: true, canViewJobFinancials: true }]),
   ),
   quickbooksDefaultCogsAccountId: "qba-5010",
   quickbooksDefaultAssetAccountId: "qba-1300",

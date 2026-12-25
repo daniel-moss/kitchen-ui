@@ -868,6 +868,7 @@ export default function ProductPanel({
         codeSuggestions={codeSuggestions}
         requireSubtypes={requireSubtypes}
         hasInventory={hasInventory}
+        noActiveLocations={locations.every((location) => !location.isActive)}
         simulatedScanner={simulatedScanner}
         onSave={saveGeneral}
         breakpoint={breakpoint}

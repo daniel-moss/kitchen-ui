@@ -33,6 +33,8 @@ import {
   ViewerPermissions,
   PermissionAction,
   PermissionLevel,
+  REQUIRABLE_EQUIPMENT_FIELD_LABELS,
+  RequirableEquipmentField,
 } from "../data/db";
 import { users } from "../data/users";
 import { SelectPopoverList, useSelectPopover } from "../modules/shared/selectPopover";
@@ -41,6 +43,7 @@ import { joinWithSeparator } from "../utils/textSeparator";
 
 import SubStatusList, { GenericRulesFields, SUB_STATUS_PARENTS, SubStatusKind } from "./SubStatusesSettings";
 import ChoiceField from "./ChoiceField";
+import ToggleCard from "./ToggleCard";
 import InventoryLocationsSettings from "./InventoryLocationsSettings";
 import TechStatusesSettings from "./TechStatusesSettings";
 import { useCompanySettings } from "./store/CompanySettingsStore";
@@ -82,6 +85,8 @@ export const SETTINGS_GROUPS: { title: string; sections: SettingsSection[] }[] =
           "maxFileUploads",
           "maxFileUploadSizeMb",
           "featureCustomSubStatusesEnabled",
+          "featureOpenEquipmentAttributionEnabled",
+          "requiredEquipmentFields",
         ],
       },
       { id: "members", label: "Members", icon: "users", keys: ["viewerPermissions", "memberPermissions", "viewerFlags", "memberFlags"] },
@@ -500,6 +505,23 @@ const PERMISSION_SECTIONS: {
       },
     ],
   },
+  {
+    // Only "List" — the one equipment permission the Demo reads (2026-12-24).
+    object: "equipment",
+    label: "Equipment",
+    actions: [
+      {
+        action: "list",
+        label: "List",
+        levels: ALL_LEVELS,
+        hint: {
+          full: "With Open equipment attribution on, a line item can pick any equipment at the service location",
+          restricted: "With Open equipment attribution on, a line item can pick any equipment at the service location",
+          none: "A line item can pick only the job's equipment, even with Open equipment attribution on",
+        },
+      },
+    ],
+  },
 ];
 
 /** A two-level action shows a stored Restricted as the level production treats it as. */
@@ -874,11 +896,11 @@ function JobsSettings({
           request, so the list is READ-ONLY — no add, edit or remove. */}
       {tab === "forms" && (
       <div className={styles.tabBody}>
-        <ToggleItem
-          label="Forms"
+        <ToggleCard
+          title="Forms"
           caption="Forms are built on the backend on a customer's request, so the list below is read-only. Off: no Forms module on a job, no Forms step when completing or holding a job, and no Generate in Work summary"
           checked={settings.featureFormsEnabled}
-          onChange={(event) => update({ featureFormsEnabled: event.target.checked })}
+          onChange={(on) => update({ featureFormsEnabled: on })}
         />
         {settings.featureFormsEnabled && (
           <DisplayModule
@@ -898,19 +920,31 @@ function JobsSettings({
 
       {tab === "timeTracking" && (
       <div className={styles.tabBody}>
-        <ToggleItem
-          label="Round time up"
-          caption="Logged time rounds up to the rounding step, and the Timesheet shows the exact time on hover. Production does not have this setting yet"
-          checked={settings.roundsTimeUp}
-          onChange={(event) => update({ roundsTimeUp: event.target.checked })}
-        />
-        <ChoiceField
-          label="Rounding step"
-          helpText={settings.roundsTimeUp ? undefined : "Used only when Round time up is on"}
-          value={String(settings.timeRoundingStepMinutes)}
-          options={ROUNDING_STEPS}
-          onChange={(next) => next != null && update({ timeRoundingStepMinutes: Number(next) })}
-          mobile={mobile}
+        {/* Daniel, 2026-12-24: one body-only DisplayModule, ONE "separated"
+            ItemGroup — the Round time up toggle row, then the rounding step
+            as an ItemValue row (the row opens the list). */}
+        <DisplayModule
+          variant="bodyOnly"
+          bodyPadded={false}
+          content={
+            <ItemGroup separated>
+              <ListItem
+                isClickable
+                toggle
+                checked={settings.roundsTimeUp}
+                onCheckedChange={(on) => update({ roundsTimeUp: on })}
+                variant="titleCaption"
+                title="Round time up"
+                caption="Logged time rounds up to the rounding step, and the Timesheet shows the exact time on hover. Production does not have this setting yet"
+                captionLines="wrap"
+              />
+              <RoundingStepRow
+                minutes={settings.timeRoundingStepMinutes}
+                onChange={(minutes) => update({ timeRoundingStepMinutes: minutes })}
+                mobile={mobile}
+              />
+            </ItemGroup>
+          }
         />
       </div>
       )}
@@ -1097,7 +1131,7 @@ function CompanySettingsForm() {
           variant="bodyOnly"
           bodyPadded={false}
           content={
-            <ItemGroup>
+            <ItemGroup separated>
               <ListItem
                 isClickable
                 toggle
@@ -1108,6 +1142,47 @@ function CompanySettingsForm() {
                 caption="Jobs ask for a sub-status when they start, pause or go on hold. The statuses are set on the Jobs page."
                 captionLines="wrap"
               />
+              <ListItem
+                isClickable
+                toggle
+                checked={settings.featureOpenEquipmentAttributionEnabled}
+                onCheckedChange={(on) => update({ featureOpenEquipmentAttributionEnabled: on })}
+                variant="titleCaption"
+                title="Open equipment attribution"
+                caption="A line item can pick any equipment at the service location, not only the job's. Picked equipment is added to the job."
+                captionLines="wrap"
+              />
+            </ItemGroup>
+          }
+        />
+      </FormModule>
+
+      {/* Production `required_equipment_fields` (Django: Service company →
+          Equipment defaults). Only the fields the demo equipment carries. */}
+      <FormModule title="Required equipment fields" caption="Equipment missing one of these can't be added to a job from a line item">
+        <DisplayModule
+          variant="bodyOnly"
+          bodyPadded={false}
+          content={
+            <ItemGroup separated>
+              {(Object.keys(REQUIRABLE_EQUIPMENT_FIELD_LABELS) as RequirableEquipmentField[]).map((field) => (
+                <ListItem
+                  key={field}
+                  isClickable
+                  toggle
+                  checked={settings.requiredEquipmentFields.includes(field)}
+                  onCheckedChange={(on) =>
+                    update({
+                      // Kept in the list's own order, like production's settings.
+                      requiredEquipmentFields: (Object.keys(REQUIRABLE_EQUIPMENT_FIELD_LABELS) as RequirableEquipmentField[]).filter((key) =>
+                        key === field ? on : settings.requiredEquipmentFields.includes(key),
+                      ),
+                    })
+                  }
+                  variant="title"
+                  title={REQUIRABLE_EQUIPMENT_FIELD_LABELS[field]}
+                />
+              ))}
             </ItemGroup>
           }
         />
@@ -1164,6 +1239,18 @@ const PERMISSION_FLAGS: {
       off: "The Subtype field shows its value but cannot be changed. If the company requires subtypes, pricebook items cannot be created",
     },
   },
+  {
+    // Production `cannot_view_job_financials`, named positively like the
+    // others (Daniel, 2026-12-23). Jobs only — estimates, invoices and the
+    // pricebook keep their prices.
+    flag: "canViewJobFinancials",
+    object: "jobs",
+    label: "View financials",
+    hint: {
+      on: "See the cost, rate and amount of job charges, the job's subtotal and profit, and its linked estimates, invoices and purchase orders",
+      off: "Job charges show without cost, rate and amount. The subtotal, profit and links to estimates, invoices and purchase orders are hidden",
+    },
+  },
 ];
 
 /**
@@ -1199,6 +1286,48 @@ function PermissionTitle({ label, hints }: { label: string; hints: { name: strin
         </HoverTooltip>
       </span>
     </span>
+  );
+}
+
+/** The Time tracking tab's rounding step: a row with the step as an ItemValue (Daniel, 2026-12-24). */
+function RoundingStepRow({
+  minutes,
+  onChange,
+  mobile,
+}: {
+  minutes: number;
+  onChange: (minutes: number) => void;
+  mobile: boolean;
+}) {
+  // The ROW is the trigger (the ItemValue rule), like PermissionRow.
+  const pop = useSelectPopover(mobile, "belowEnd");
+  const selected = ROUNDING_STEPS.find((option) => option.value === String(minutes));
+  return (
+    <>
+      <ListItem
+        isClickable
+        isPressed={pop.open}
+        onClick={(event: MouseEvent<HTMLDivElement>) => pop.toggle(event.currentTarget)}
+        variant="title"
+        title="Rounding step"
+        slotRight={selected && <ItemValue value={selected.label} />}
+      />
+      <SelectPopoverList pop={pop} mobile={mobile} title="Rounding step">
+        <SelectListItemGroup>
+          {ROUNDING_STEPS.map((option) => (
+            <SelectListItem
+              key={option.value}
+              label={option.label}
+              selected={option.value === String(minutes)}
+              onClick={() => {
+                onChange(Number(option.value));
+                pop.close();
+              }}
+            />
+          ))}
+        </SelectListItemGroup>
+      </SelectPopoverList>
+    </>
   );
 }
 

@@ -6,7 +6,7 @@ import { Icon } from "../../../../components/Icon/Icon";
 import Input from "../../../../components/Input/Input";
 import SelectListItem from "../../../../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../../../../components/SelectList/SelectListItemGroup";
-import { activeInventoryLocations, COMPANY, onHandAt, PRODUCT_SUBTYPES } from "../../../../data/db";
+import { activeInventoryLocations, canViewJobFinancials, COMPANY, onHandAt, PRODUCT_SUBTYPES } from "../../../../data/db";
 import type { ProductItem, ProductLine } from "../../../../data/db";
 import { LOCATION_TYPE_ICON, locationTitle } from "../../../Product/NewProductForm/InventoryLevelsField";
 import { isBlank, numberOf, quantity } from "../../../Product/NewProductForm/productRules";
@@ -93,8 +93,8 @@ export const productLineOf = (product: ProductItem, values: ProductValues): Prod
 /** What blocks each group of inputs from saving. */
 export function productProblems(product: ProductItem, values: ProductValues) {
   const missingLocation = product.trackInventory && values.locationId == null;
-  const missingCost = isBlank(values.cost);
-  const missingPrice = isBlank(values.price);
+  const missingCost = canViewJobFinancials() && isBlank(values.cost);
+  const missingPrice = canViewJobFinancials() && isBlank(values.price);
   const missingQuantity = isBlank(values.quantity);
   const zeroQuantity = !missingQuantity && numberOf(values.quantity) <= 0;
   return {
@@ -208,6 +208,8 @@ interface PricingFieldsProps extends FieldsProps {
 /** Cost + Price + Quantity, with the stock warning. */
 export function ProductPricingFields({ product, line, values, set, showErrors, costChanged, onCostChanged }: PricingFieldsProps) {
   const problems = productProblems(product, values);
+  // The Quantity field has lost the focus once: from then on a 0 shows its error.
+  const [quantityBlurred, setQuantityBlurred] = useState(false);
   const costMismatch = costChanged && !problems.missingCost && numberOf(values.cost) !== product.cost;
   const belowCost = !problems.missingCost && !problems.missingPrice && numberOf(values.price) < numberOf(values.cost);
 
@@ -236,35 +238,49 @@ export function ProductPricingFields({ product, line, values, set, showErrors, c
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [values.locationId]);
 
+  // Hidden when the user cannot view job financials (Demo setting "View
+  // financials", production `cannot_view_job_financials`): the money inputs
+  // are not drawn, so they cannot block the save either (the problems skip
+  // them). Hours and Quantity stay.
+  const financials = canViewJobFinancials();
+
   return (
     <>
-      <MoneyInput
-        label="Cost"
-        value={values.cost}
-        onChange={(cost) => {
-          if (cost !== values.cost) onCostChanged();
-          set({ cost });
-        }}
-        isValid={!(showErrors && problems.missingCost)}
-        helpText={costMismatch ? costMismatchHelp() : undefined}
-        helpTextStatus="info"
-      />
+      {financials && (
+        <MoneyInput
+          label="Cost"
+          value={values.cost}
+          onChange={(cost) => {
+            if (cost !== values.cost) onCostChanged();
+            set({ cost });
+          }}
+          isValid={!(showErrors && problems.missingCost)}
+          helpText={costMismatch ? costMismatchHelp() : undefined}
+          helpTextStatus="info"
+        />
+      )}
 
-      <MoneyInput
-        label="Price"
-        value={values.price}
-        onChange={(price) => set({ price })}
-        isValid={!(showErrors && problems.missingPrice)}
-        helpText={belowCost ? "Less than cost" : undefined}
-        helpTextStatus="warning"
-      />
+      {financials && (
+        <MoneyInput
+          label="Price"
+          value={values.price}
+          onChange={(price) => set({ price })}
+          isValid={!(showErrors && problems.missingPrice)}
+          helpText={belowCost ? "Less than cost" : undefined}
+          helpTextStatus="warning"
+        />
+      )}
 
       <NumberInput
         label="Quantity"
         value={values.quantity}
         onChange={(next) => set({ quantity: next })}
-        onBlur={checkStock}
-        isValid={!(showErrors && (problems.missingQuantity || problems.zeroQuantity))}
+        onBlur={() => {
+          setQuantityBlurred(true);
+          checkStock();
+        }}
+        // "0 Value — validates when the field loses the focus"; missing — on submit (Daniel, 2026-12-25: same as Hours).
+        isValid={!((showErrors || quantityBlurred) && problems.zeroQuantity) && !(showErrors && problems.missingQuantity)}
         errorMessage={problems.zeroQuantity ? "Must be greater than 0" : undefined}
         helpText={stockWarning}
         helpTextStatus="warning"

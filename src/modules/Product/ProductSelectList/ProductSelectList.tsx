@@ -48,6 +48,7 @@ export default function ProductSelectList({
   onSelect,
   selectedId,
   onAddProduct,
+  showPrices = true,
   breakpoint = "auto",
 }: ProductSelectListProps) {
   const options = pickableProducts(products);
@@ -96,8 +97,8 @@ export default function ProductSelectList({
             caption={captionOf(product)}
             // The search reads what the row shows: name, manufacturer, part #.
             searchText={joinWithSeparator(product.name, product.manufacturer, product.partNumber)}
-            rightTitle={money(product.price)}
-            rightCaption={`Cost: ${money(product.cost)}`}
+            rightTitle={showPrices ? money(product.price) : undefined}
+            rightCaption={showPrices ? `Cost: ${money(product.cost)}` : undefined}
             selected={product.id === selectedId}
             onClick={() => {
               onSelect(product);

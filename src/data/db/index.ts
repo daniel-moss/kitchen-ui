@@ -6,7 +6,7 @@
 //   import { CLIENTS, locationsOf, warrantiesOf } from "../../data/db";
 
 import { BILLS, CLIENT_CONTACTS, COMPANY, CLIENTS, CREDIT_NOTES, EQUIPMENT, EQUIPMENT_FILES, EQUIPMENT_LABELS, ESTIMATES, INVOICES, JOB_LABELS, JOB_SERIES, JOBS, LABOR_ITEMS, LOCATION_CONTACTS, LOCATIONS, PRODUCT_ITEMS, PURCHASE_ORDERS, SHIPPING_CARRIERS, SHIPPING_METHODS, TAX_RATE_ITEMS, TODAY, VENDORS, WARRANTIES } from "./db";
-import { Bill, Client, ClientContact, CreditNote, Equipment, EquipmentLabel, Estimate, Invoice, Job, JobLabel, JobSeries, JobSubStatusRecord, LaborItem, Location, LocationContact, ProductItem, PurchaseOrder, TaxRateItem, Vendor, Warranty, PermissionAction, PermissionLevel, ViewerPermissions } from "./types";
+import { Bill, Client, ClientContact, CreditNote, Equipment, EquipmentLabel, Estimate, Invoice, Job, JobLabel, JobSeries, JobSubStatusRecord, LaborItem, Location, LocationContact, ProductItem, PurchaseOrder, TaxRateItem, Vendor, Warranty, PermissionAction, PermissionLevel, ViewerPermissions, RequirableEquipmentField } from "./types";
 
 export * from "./types";
 export {
@@ -264,6 +264,10 @@ export type { Charge, ChargeGroup, DiscountLine, LaborLine, OtherLine, ProductLi
 
 // The modifiers of the demo pricebook items, by item id (2026-12-18).
 export { PRICEBOOK_MODIFIERS } from "./modifiers";
+// Client price overrides + the labor line's price math (2026-12-23).
+export { CLIENT_GENERAL_OVERRIDES, CLIENT_ITEM_OVERRIDES } from "./clientOverrides";
+export type { ClientGeneralOverride, ClientItemOverride } from "./clientOverrides";
+export * from "./linePricing";
 
 // The files a visit produced (2026-09-28).
 export { filesOf } from "./jobFiles";
@@ -355,6 +359,47 @@ const LEVEL_RANK: Record<PermissionLevel, number> = { none: 0, restricted: 1, fu
  */
 export function canClassifySubtypes(): boolean {
   return COMPANY.viewerFlags.canClassifySubtypes;
+}
+
+/**
+ * The signed-in user may see a job's money (production
+ * `cannot_view_job_financials` off). Read at render time.
+ */
+export function canViewJobFinancials(): boolean {
+  return COMPANY.viewerFlags.canViewJobFinancials;
+}
+
+/** How each requirable field is NAMED in the missing-fields warning (production verbose names, sentence case). */
+export const REQUIRABLE_EQUIPMENT_FIELD_LABELS: Record<RequirableEquipmentField, string> = {
+  type: "Equipment type",
+  manufacturer: "Manufacturer",
+  modelNumber: "Model number",
+  serialNumber: "Serial number",
+  physicalLocation: "Location in building",
+  installationDate: "Installation date",
+  notes: "Notes",
+};
+
+/**
+ * The company's required fields this piece leaves empty, in the settings'
+ * order (production `get_missing_required_equipment_field_labels`). Read at
+ * call time, so a Demo-settings change applies on the next render.
+ */
+export function missingRequiredEquipmentFields(piece: Equipment): RequirableEquipmentField[] {
+  return COMPANY.requiredEquipmentFields.filter((field) => {
+    const value = piece[field];
+    return value == null || String(value).trim() === "";
+  });
+}
+
+/**
+ * A job line's "Equipment attribution" is OPEN: it lists all equipment at the
+ * service location and can create equipment (production
+ * `feature_open_equipment_attribution_enabled`). A viewer with Equipment List
+ * below Restricted gets the closed list.
+ */
+export function isEquipmentAttributionOpen(): boolean {
+  return COMPANY.featureOpenEquipmentAttributionEnabled && hasPermission("equipment", "list", "restricted");
 }
 
 export function hasPermission(

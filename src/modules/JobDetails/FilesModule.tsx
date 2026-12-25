@@ -1,4 +1,6 @@
 import { toast } from "../../components/Toast/Toaster";
+import { hasPermission } from "../../data/db";
+import { VIEWER_ID } from "../shared/staff";
 import SharedFilesModule from "../FilesModule/FilesModule";
 import { FileVisibility, ModuleFile } from "../FilesModule/FilesModule.types";
 
@@ -84,7 +86,10 @@ export default function FilesModule({
       onReorder={reorder}
       onToggleVisibility={toggleVisibility}
       onDelete={deleteFile}
+      // "Jobs Edit" = Full deletes any file; Restricted only the files they added (production).
+      canDelete={(file) => hasPermission("jobs", "edit", "full") || file.addedById === VIEWER_ID}
       onPreview={() => {}}
+      currentUserId={VIEWER_ID}
       onFilesAdded={(added) => {
         setFiles((prev) => [...prev, ...added]);
         if (added.length > 0) onLog?.({ kind: "added", names: added.map((file) => file.name) });

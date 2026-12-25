@@ -60,6 +60,9 @@ export default function SummaryPanel({
   onTextLog,
   isPublicView = false,
   readOnly = false,
+  chargesReadOnly = readOnly,
+  finalizedEdit = false,
+  formsAddLocked = false,
   isDraft = false,
   onAddLaborRate,
   laborRates,
@@ -107,6 +110,12 @@ export default function SummaryPanel({
    * and no "Forms updated" banner. Default false.
    */
   readOnly?: boolean;
+  /** The Charges segment's own read-only (its status and permission rule). Default `readOnly`. */
+  chargesReadOnly?: boolean;
+  /** A Finalized job, "Jobs Edit" = Full: the line items keep a narrowed Edit and Notes keep Edit. */
+  finalizedEdit?: boolean;
+  /** A Completed job: the Forms module has no "Add forms" plus (rows stay editable). */
+  formsAddLocked?: boolean;
   /**
    * A DRAFT job (Figma 23821-17148, 2026-12-03): no SegmentedControl and only
    * the "Tech work" content — and of it only the Forms module (read-only: forms
@@ -242,7 +251,8 @@ export default function SummaryPanel({
         <ChargesSegment
           job={jobById(jobId)!}
           mobile={mobile}
-          readOnly={readOnly}
+          readOnly={chargesReadOnly}
+          finalizedEdit={finalizedEdit}
           laborRates={laborRates}
           onAddLaborRate={onAddLaborRate}
           lineEquipment={lineEquipment}
@@ -265,6 +275,7 @@ export default function SummaryPanel({
               onLog={onFormsLog}
               isPublicView={isPublicView}
               readOnly={readOnly}
+              addLocked={formsAddLocked}
             />
           )}
 
@@ -304,7 +315,8 @@ export default function SummaryPanel({
           {!isPublicView && !isDraft && (
           <DisplayModule
             title="Notes to dispatcher(s)"
-            slotRight={readOnly ? undefined : <EditButton label="Edit" onClick={() => setNotesOpen(true)} />}
+            // Also on a Finalized job with "Jobs Edit" = Full (2026-12-25).
+            slotRight={readOnly && !finalizedEdit ? undefined : <EditButton label="Edit" onClick={() => setNotesOpen(true)} />}
             bodyPadded={notes !== ""}
             content={notes !== "" ? <p className={styles.paragraph}>{notes}</p> : <EmptyState caption="No notes here yet" />}
           />

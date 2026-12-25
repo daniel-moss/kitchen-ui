@@ -46,7 +46,7 @@ export default function LaborRatesGroup({ job, lines, setLines, hasSubtypes, isP
       </CardGroup>
 
       {/* A footer action ("Add labor rate") only closes the list, as in the other concepts. */}
-      <LaborRateSelectList {...cards.list} rates={LABOR_ITEMS} onAddLaborRate={noop} useTaxes={COMPANY.useTaxes} />
+      <LaborRateSelectList {...cards.list} rates={LABOR_ITEMS} onAddCustom={noop} useTaxes={COMPANY.useTaxes} />
       {rate != null && (
         <LaborLineForm
           {...cards.formProps}

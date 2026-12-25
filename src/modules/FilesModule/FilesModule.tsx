@@ -77,6 +77,7 @@ export const toModuleFile = (file: ManagedFile, userId: number): ModuleFile => (
   size: formatSize(file.sizeBytes),
   visibility: file.visibility,
   meta: addedCaption(userId),
+  addedById: userId,
 });
 
 // ---- one file in the PUBLIC view: a plain list row with a Download button ----
@@ -147,6 +148,7 @@ const FileEntry = ({
   dragging,
   disabled,
   readOnly = false,
+  canDelete = true,
   onToggleVisibility,
   onDelete,
   onPreview,
@@ -159,6 +161,8 @@ const FileEntry = ({
   disabled?: boolean;
   /** Read-only: the menu keeps Preview and Download, and the row cannot drag. */
   readOnly?: boolean;
+  /** False: no Delete in the menu (someone else's file, Restricted permission). */
+  canDelete?: boolean;
   onToggleVisibility?: (file: ModuleFile) => void;
   onDelete?: (file: ModuleFile) => void;
   onPreview?: (file: ModuleFile) => void;
@@ -206,7 +210,7 @@ const FileEntry = ({
           onClick={menu.close}
         />
       </MenuItemGroup>
-      {!readOnly && (
+      {!readOnly && canDelete && (
         <MenuItemGroup>
           <MenuItem
             danger
@@ -317,6 +321,7 @@ export default function FilesModule({
   onReorder,
   onToggleVisibility,
   onDelete,
+  canDelete,
   onPreview,
   onFilesAdded,
   currentUserId = 1,
@@ -403,6 +408,7 @@ export default function FilesModule({
             view={view}
             mobile={mobile}
             readOnly={readOnly}
+            canDelete={canDelete?.(file) ?? true}
             onToggleVisibility={onToggleVisibility}
             // The row's Delete ASKS; `onDelete` runs from the Prompt below.
             onDelete={onDelete == null ? undefined : setDeleting}

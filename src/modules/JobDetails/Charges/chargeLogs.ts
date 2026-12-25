@@ -37,15 +37,15 @@ function fieldsOf(kind: ChargeKind, charge: Charge, equipmentName: EquipmentName
   if (kind === "labor") {
     const labor = charge.labor!;
     const hourly = labor.type === "hourly";
-    const perHour = (n: number) => (hourly ? `${formatAmount(n)}/hr` : formatAmount(n));
+    const perHour = (n: number | null) => (n == null ? undefined : hourly ? `${formatAmount(n)}/hr` : formatAmount(n));
     // The log spells the day out in full, like the other log dates.
     const dates = serviceDates(labor, (iso) => formatFullDate(new Date(iso)));
     return [
       { label: "Subtype", value: subtypeName(LABOR_SUBTYPES, labor.subtypeId) ?? "" },
       { label: dates.plural ? "Service dates" : "Service date", value: dates.text ?? "" },
       { label: "Type", value: hourly ? "Hourly" : "Flat" },
-      { label: "Cost", value: perHour(labor.cost) },
-      { label: "Price", value: perHour(labor.price) },
+      { label: "Cost", value: perHour(labor.cost) ?? "" },
+      { label: "Price", value: perHour(labor.price) ?? "" },
       { label: "Hours", value: hourly ? `${labor.hours} hr` : "" },
       { label: "Equipment attribution", value: equipmentName(labor.equipmentId) },
       { label: "Technician attribution", value: techName(labor.technicianId) },

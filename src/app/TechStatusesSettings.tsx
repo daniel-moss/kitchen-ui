@@ -3,6 +3,7 @@ import { MouseEvent, useEffect, useState } from "react";
 import Avatar from "../components/Avatar/Avatar";
 import Button from "../components/Button/Button";
 import Dialog from "../components/Dialog/Dialog";
+import DisplayModule from "../components/DisplayModule/DisplayModule";
 import SelectField from "../components/Fields/SelectField/SelectField";
 import TextField from "../components/Fields/TextField/TextField";
 import { Icon } from "../components/Icon/Icon";
@@ -13,11 +14,11 @@ import ListItem from "../components/ListItem/ListItem";
 import PopoverFooter from "../components/Popover/PopoverFooter";
 import SelectListItem from "../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../components/SelectList/SelectListItemGroup";
-import ToggleItem from "../components/Toggle/ToggleItem";
 import HoverTooltip from "../components/Tooltip/HoverTooltip";
 import { TechStatus } from "../data/db";
 import { SelectPopoverList, useSelectPopover } from "../modules/shared/selectPopover";
 
+import ToggleCard from "./ToggleCard";
 import { useCompanySettings } from "./store/CompanySettingsStore";
 
 import styles from "./DemoSettingsPage.module.scss";
@@ -190,43 +191,55 @@ export default function TechStatusesSettings({ mobile }: { mobile: boolean }) {
     // No module title (Daniel, 2026-12-03): it sits in its own "Tech check-in
     // statuses" tab of the Jobs settings page, which names it.
     <div className={styles.tabBody}>
-      <ToggleItem
-        label="Tech check-in statuses"
+      {/* The feature switch is a Card + ListItem (Daniel, 2026-12-24). */}
+      <ToggleCard
+        title="Tech check-in statuses"
         caption="What a tech is doing while checked in. Past sessions keep the name they were logged under. Off: checking in asks nothing, and sessions carry no status"
         checked={enabled}
-        onChange={(event) => update({ techStatusesEnabled: event.target.checked })}
+        onChange={(on) => update({ techStatusesEnabled: on })}
       />
+      {/* The statuses use the "Sub-statuses" module's build (Daniel,
+          2026-12-24): a titled DisplayModule, a plus IconButton in the header
+          instead of an "Add status" Button, one ItemGroup of rows. It never
+          needs an empty state — the list keeps at least one status. */}
       {enabled && (
-        <div className={styles.statusList}>
-          <ItemGroup onReorder={reorder}>
-            {statuses.map((status) => (
-              <ListItem
-                key={status.id}
-                variant="title"
-                title={status.name}
-                avatar={statusAvatar(status.icon)}
-                isDraggable
-                isClickable
-                onClick={() => setEditing(status)}
-                slotRight={
-                  <HoverTooltip text={lastOne ? "Keep at least one status" : "Remove"}>
-                    <IconButton
-                      icon="xmark"
-                      variant="muted"
-                      size="md"
-                      aria-label={`Remove ${status.name}`}
-                      isDisabled={lastOne}
-                      onClick={() => setStatuses(statuses.filter((s) => s.id !== status.id))}
-                    />
-                  </HoverTooltip>
-                }
-              />
-            ))}
-          </ItemGroup>
-          <Button size="lg" variant="subtle" leftIcon="plus" onClick={() => setEditing(null)}>
-            Add status
-          </Button>
-        </div>
+        <DisplayModule
+          title="Statuses"
+          slotRight={
+            <HoverTooltip text="Add status">
+              <IconButton icon="plus" variant="ghost" size="md" aria-label="Add status" onClick={() => setEditing(null)} />
+            </HoverTooltip>
+          }
+          bodyPadded={false}
+          content={
+            <ItemGroup onReorder={lastOne ? undefined : reorder}>
+              {statuses.map((status) => (
+                <ListItem
+                  key={status.id}
+                  variant="title"
+                  title={status.name}
+                  avatar={statusAvatar(status.icon)}
+                  // One status has nothing to reorder against.
+                  {...(lastOne ? ({ isDraggable: false } as const) : ({ isDraggable: true } as const))}
+                  isClickable
+                  onClick={() => setEditing(status)}
+                  slotRight={
+                    <HoverTooltip text={lastOne ? "Keep at least one status" : "Remove"}>
+                      <IconButton
+                        icon="xmark"
+                        variant="muted"
+                        size="md"
+                        aria-label={`Remove ${status.name}`}
+                        isDisabled={lastOne}
+                        onClick={() => setStatuses(statuses.filter((s) => s.id !== status.id))}
+                      />
+                    </HoverTooltip>
+                  }
+                />
+              ))}
+            </ItemGroup>
+          }
+        />
       )}
       <StatusDialog
         open={editing !== undefined}

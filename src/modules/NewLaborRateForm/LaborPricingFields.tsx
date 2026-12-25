@@ -19,10 +19,10 @@ import { LaborRateType } from "./NewLaborRateForm.types";
 // shared "Price strategy"): Type, Cost and Price strategy — shared by the
 // "Create" form and the side panel's "Base price" dialog, so the rules live once.
 //
-//   Type            Hourly / Flat. Required, no default. "Picking an option
-//                   shows the Cost and the Price strategy inputs below it" (in
-//                   an edit form the record always has one), and Hourly adds
-//                   "per hour" to the typed money.
+//   Type            Hourly / Flat. Never empty (Figma Type → States
+//                   3054-8750, 2026-12-24): the create form starts on Hourly,
+//                   an edit form opens on the record's type — so there is no
+//                   missing-value error. Hourly adds "per hour" to the money.
 //   Cost            Required ("Missing Value" on Create or Save). Only digits
 //                   and a dot — a typed comma becomes a dot. 3 decimals, 7
 //                   digits before the dot, no minus; "$100" → "$100.00" when the
@@ -64,7 +64,9 @@ interface LaborPricingStart {
   strategy: PriceStrategyValues;
 }
 
-const EMPTY: LaborPricingStart = { rateType: null, cost: "", strategy: EMPTY_PRICE_STRATEGY };
+/** The create form's start: Type on Hourly ("create form: Hourly"). */
+export const EMPTY_LABOR_PRICING: LaborPricingStart = { rateType: "hourly", cost: "", strategy: EMPTY_PRICE_STRATEGY };
+const EMPTY = EMPTY_LABOR_PRICING;
 
 /**
  * The three fields' state for their owner — the values, what blocks Create /
@@ -112,7 +114,7 @@ interface LaborPricingFieldsProps {
 }
 
 export default function LaborPricingFields({ state, showErrors }: LaborPricingFieldsProps) {
-  const { rateType, setRateType, cost, setCost, strategy, missingRateType, missingCost } = state;
+  const { rateType, setRateType, cost, setCost, strategy, missingCost } = state;
   const hourly = rateType === "hourly";
 
   return (
@@ -122,7 +124,6 @@ export default function LaborPricingFields({ state, showErrors }: LaborPricingFi
           orientation="horizontal"
           value={rateType ?? undefined}
           onChange={(value) => setRateType(value as LaborRateType)}
-          isValid={!(showErrors && missingRateType)}
         >
           <RadioItem value="hourly" label="Hourly" />
           <RadioItem value="flat" label="Flat" />

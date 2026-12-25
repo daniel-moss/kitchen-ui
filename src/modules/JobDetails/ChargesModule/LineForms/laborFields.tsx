@@ -54,7 +54,7 @@ export const laborValuesOf = (job: Job, rate: LaborItem, line: LaborLine | null 
         start: dayOf(line.serviceStart),
         end: dayOf(line.serviceEnd),
         type: line.type,
-        cost: moneyText(line.cost),
+        cost: moneyText(line.cost ?? undefined),
         price: moneyText(line.price),
         hours: numberText(line.hours),
         description: line.description,

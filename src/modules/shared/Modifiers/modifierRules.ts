@@ -78,9 +78,11 @@ export function modifierPriceCheck(values: ModifierPriceValues) {
 
 // ---- the copy -----------------------------------------------------------------
 
-/** "+$25.00", "−10.00%", "$0.00" — zero has no sign, and no "/hr" anywhere. */
+/** "+$25.00", "10.00%", "−10.00%", "$0.00" — zero has no sign, and no "/hr" anywhere. */
 export const markupText = ({ priceStrategy, markup }: Pick<PricebookModifierOption, "priceStrategy" | "markup">) => {
-  const sign = markup > 0 ? "+" : markup < 0 ? "−" : "";
+  // A negative value has a minus; a positive FIXED amount a plus; a positive
+  // percent no sign (Figma "Modifiers" ValueDisplay, Daniel 2026-12-25).
+  const sign = markup < 0 ? "−" : markup > 0 && priceStrategy === "fixedMarkup" ? "+" : "";
   const size = Math.abs(markup);
   return (
     sign +

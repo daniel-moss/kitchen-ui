@@ -40,6 +40,8 @@ interface JobPropertiesFormProps {
   initial: JobProperties;
   /** Commits the edited values — the Job properties module re-renders from them. */
   onSave: (next: JobProperties) => void;
+  /** A Finalized job: only the Job ID changes, the rest reads as ValueDisplays (Figma 31466-7810). */
+  finalized?: boolean;
   mobile?: boolean;
 }
 
@@ -48,7 +50,7 @@ interface JobPropertiesFormProps {
  * fields it shares with the New job form. Created at / Created by / Last
  * modified are system values: they show in the module but are not editable.
  */
-export default function JobPropertiesForm({ open, onClose, initial, onSave, mobile = false }: JobPropertiesFormProps) {
+export default function JobPropertiesForm({ open, onClose, initial, onSave, finalized = false, mobile = false }: JobPropertiesFormProps) {
   const [value, setValue] = useState(initial);
   const [showErrors, setShowErrors] = useState(false);
 
@@ -104,7 +106,7 @@ export default function JobPropertiesForm({ open, onClose, initial, onSave, mobi
         </PopoverFooter>
       }
     >
-      <JobPropertiesFields value={value} onChange={setValue} showErrors={showErrors} mobile={mobile} />
+      <JobPropertiesFields value={value} onChange={setValue} showErrors={showErrors} jobIdOnly={finalized} mobile={mobile} />
     </Dialog>
   );
 }

@@ -633,6 +633,7 @@ export default function FormsModule({
   onLog,
   isPublicView = false,
   readOnly = false,
+  addLocked = false,
 }: {
   mobile?: boolean;
   /** The job's live Equipment-module list (the Service call form reads it). */
@@ -685,6 +686,8 @@ export default function FormsModule({
    * no re-ordering — a completed form still opens its preview. Default false.
    */
   readOnly?: boolean;
+  /** No "Add forms" plus — a Completed job (Figma 2026-12-25). The rows keep their menus. */
+  addLocked?: boolean;
 }) {
   // The job's forms and their saved answers \u2014 SHARED by every Forms module of
   // the job page when a JobFormsProvider is above (the Summary tab and the
@@ -933,7 +936,7 @@ export default function FormsModule({
             slotRight={
               // One shared tooltip for BOTH groups (Figma 21820-59251, Daniel
               // 2026-07-27) — the opened picker's title still says which group.
-              readOnly ? undefined : (
+              readOnly || addLocked ? undefined : (
                 <HoverTooltip text="Add forms">
                   <IconButton icon="plus" variant="ghost" size="md" aria-label="Add forms" onClick={() => setAddTarget(visibility)} />
                 </HoverTooltip>

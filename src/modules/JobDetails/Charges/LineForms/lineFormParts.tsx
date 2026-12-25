@@ -1,6 +1,10 @@
 import { MouseEvent, ReactNode, RefObject, useState } from "react";
 
 import AvatarUser from "../../../../components/Avatar/AvatarUser";
+import AvatarWarning from "../../../../components/Avatar/AvatarWarning";
+import Card from "../../../../components/Card/Card";
+import ListItem from "../../../../components/ListItem/ListItem";
+import ListItemSlotIcon from "../../../../components/ListItem/ListItemSlotIcon";
 import Button from "../../../../components/Button/Button";
 import Dialog from "../../../../components/Dialog/Dialog";
 import SelectField from "../../../../components/Fields/SelectField/SelectField";
@@ -14,16 +18,18 @@ import MenuItem from "../../../../components/Menu/MenuItem";
 import SelectListFooter from "../../../../components/SelectList/SelectListFooter";
 import SelectListItem from "../../../../components/SelectList/SelectListItem";
 import SelectListItemGroup from "../../../../components/SelectList/SelectListItemGroup";
-import { historyOf } from "../../../../data/db";
+import { EQUIPMENT_LABELS, historyOf, missingRequiredEquipmentFields, REQUIRABLE_EQUIPMENT_FIELD_LABELS } from "../../../../data/db";
+import type { RequirableEquipmentField } from "../../../../data/db";
 import type { Job } from "../../../../data/db";
 import { users } from "../../../../data/users";
 import { Breakpoint } from "../../../../hooks/useIsDesktop";
 import { TEXT_SEPARATOR } from "../../../../utils/textSeparator";
 import { decimalText, isMoneyText, isQuantityText, padMoneyOnBlur } from "../../../Product/NewProductForm/productRules";
+import EquipmentPanel from "../../../EquipmentPanel/EquipmentPanel";
 import NewEquipmentForm from "../../../NewEquipmentForm/NewEquipmentForm";
 import DismissCancelButton from "../../../shared/DismissCancelButton";
 import { EquipmentAvatar, equipmentCaptionText, equipmentLabel, equipmentTitle } from "../../../shared/equipmentRow";
-import { useLineEquipment } from "../lineEquipment";
+import { editedRow, editEquipmentRecord, useEquipmentRecords, useLineEquipment } from "../lineEquipment";
 import { SelectPopoverList, useSelectPopover } from "../../../shared/selectPopover";
 
 import styles from "./LineForms.module.scss";
@@ -103,18 +109,38 @@ interface LineFormDialogProps {
   onDelete?: () => void;
   /** False: no Cancel in the footer, the × is the way out (the line forms). Default true. */
   hasCancel?: boolean;
+  /** The item's avatar before the title (xl), e.g. AvatarLaborRate. */
+  avatar?: ReactNode;
+  /** The main button on a NEW line, e.g. "Add labor rate". Default "Add". An edit always reads "Save". */
+  addLabel?: string;
   breakpoint?: Breakpoint;
   bodyRef?: RefObject<HTMLDivElement>;
   children: ReactNode;
 }
 
-export function LineFormDialog({ open, onClose, title, caption, isEdit, dirty, onSubmit, onDelete, hasCancel = true, breakpoint, bodyRef, children }: LineFormDialogProps) {
+export function LineFormDialog({
+  open,
+  onClose,
+  title,
+  caption,
+  isEdit,
+  dirty,
+  onSubmit,
+  onDelete,
+  hasCancel = true,
+  avatar,
+  addLabel = "Add",
+  breakpoint,
+  bodyRef,
+  children,
+}: LineFormDialogProps) {
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title={title}
       caption={caption}
+      avatar={avatar}
       breakpoint={breakpoint}
       confirmOnDismiss={dirty}
       footer={
@@ -132,7 +158,7 @@ export function LineFormDialog({ open, onClose, title, caption, isEdit, dirty, o
         >
           {onDelete != null && hasCancel && <DismissCancelButton />}
           <Button size="lg" variant="solid" onClick={onSubmit}>
-            {isEdit ? "Save" : "Add"}
+            {isEdit ? "Save" : addLabel}
           </Button>
         </PopoverFooter>
       }
@@ -152,6 +178,8 @@ export const scrollToFirstError = (body: HTMLDivElement | null) =>
 
 interface MoneyInputProps {
   label: string;
+  /** "(optional)" after the label — Cost on a job line. */
+  labelCondition?: "optional";
   value: string;
   onChange: (value: string) => void;
   /** Runs after the value is padded on blur. */
@@ -166,9 +194,9 @@ interface MoneyInputProps {
   helpTextStatus?: InputHelpTextStatus;
 }
 
-export function MoneyInput({ label, value, onChange, onBlur, prefix = "$", perHour = false, isValid, errorMessage, helpText, helpTextStatus }: MoneyInputProps) {
+export function MoneyInput({ label, labelCondition, value, onChange, onBlur, prefix = "$", perHour = false, isValid, errorMessage, helpText, helpTextStatus }: MoneyInputProps) {
   return (
-    <Input label={label} helpText={helpText} helpTextStatus={helpTextStatus}>
+    <Input label={label} labelCondition={labelCondition} helpText={helpText} helpTextStatus={helpTextStatus}>
       <TextField
         value={value}
         onChange={(event) => {
@@ -230,19 +258,25 @@ export function DescriptionInput({ value, onChange }: { value: string; onChange:
 }
 
 /**
- * The Cost help text (Figma 27856-63874): shown only once the user changed
- * the cost and it no longer matches the pricebook. "Click here" opens the
- * pricebook item — a labor rate opens its side panel above the dialog; the
- * other types have no panel yet, so their link does nothing.
+ * The "Doesn't match the pricebook" help text — Cost and Subtype (Figma
+ * "Shared Fields" Cost 3054-8673 / Subtype 3060-14052, 2026-12-23): status
+ * info. "Edit pricebook" opens the pricebook item — a labor rate opens its
+ * side panel above the dialog; the other types have no panel yet, so their
+ * link does nothing. The link is only shown with "Pricebook Edit" Full.
+ * When it shows is the caller's rule.
  */
-export function costMismatchHelp(onOpenItem?: () => void) {
+export function costMismatchHelp(onOpenItem?: () => void, canEdit = true) {
   return (
     <>
-      {"Doesn't match the cost in the pricebook. "}
-      <button type="button" className={styles.inlineLink} onClick={onOpenItem}>
-        Click here
-      </button>
-      {" to update the pricebook."}
+      {"Doesn't match the pricebook"}
+      {canEdit && (
+        <>
+          {TEXT_SEPARATOR}
+          <button type="button" className={styles.inlineLink} onClick={onOpenItem}>
+            Edit pricebook
+          </button>
+        </>
+      )}
     </>
   );
 }
@@ -257,55 +291,129 @@ interface AttributionFieldsProps {
   onTechnicianChange: (id: number | undefined) => void;
   mobile: boolean;
   /**
+   * The form was submitted with problems: a picked piece that would JOIN the
+   * job while missing required fields shows "Fill in the missing details".
+   * Check it with `useAttributionBlocked`.
+   */
+  showErrors?: boolean;
+  /**
    * The labels without "attribution" — the side panel's "Attribution" dialog
    * (Figma 28009-16862), whose title already says it.
    */
   shortLabels?: boolean;
 }
 
+/** "Missing manufacturer, model number" — two names and "N more" past three (Figma 3434-36823). */
+const missingFieldsText = (fields: RequirableEquipmentField[]) => {
+  // Lower case inside the sentence: "Missing manufacturer, model number".
+  const names = fields.map((field) => REQUIRABLE_EQUIPMENT_FIELD_LABELS[field].toLowerCase());
+  return names.length <= 3 ? `Missing ${names.join(", ")}` : `Missing ${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+};
+
 /**
- * "Equipment attribution" and "Technician attribution" — each only shown when
- * the job has at least one equipment / assignee. Single-select, no default,
- * always optional; the list is the job's own, A → Z, with no search (an
- * inline card on desktop, a drawer titled "Equipment" / "Assignees" on
- * mobile). Both fields are clearable — the field's own × empties them.
- * The equipment list ends with an "Add equipment" footer when Job Details
- * provides a create action (Figma 29380-43809; see ../lineEquipment).
+ * The picked piece blocks the save: it would JOIN the job (open attribution,
+ * not on the job yet) and misses one of the company's required fields
+ * (production `validate_line_item_equipment`). A piece already on the job only
+ * shows the warning. Checked on submit.
  */
-export function AttributionFields({ job, equipmentId, onEquipmentChange, technicianId, onTechnicianChange, mobile, shortLabels = false }: AttributionFieldsProps) {
+export function useAttributionBlocked(job: Job): (equipmentId: string | undefined) => boolean {
+  const { isOpen, isOnJob, find } = useLineEquipment(job);
+  // Read through the session's side-panel edits, like the card.
+  const recordOf = useEquipmentRecords(job.locationId);
+  return (equipmentId) => {
+    const piece = find(equipmentId);
+    if (piece == null || !isOpen || isOnJob(piece.id)) return false;
+    return missingRequiredEquipmentFields(recordOf(piece)).length > 0;
+  };
+}
+
+/**
+ * "Equipment attribution" and "Technician attribution". Single-select, no
+ * default, always optional (Figma 3434-36823 / 3434-37176). Both fields are
+ * clearable — the field's own × empties them.
+ *
+ * Equipment: what the list offers is the company's "Open equipment
+ * attribution" (./lineEquipment) — ON, every piece at the service location
+ * plus an "Add equipment" footer; OFF, only the job's equipment, and the field
+ * is hidden when the job has none. A picked piece shows as a Card 12px under
+ * the field that opens its Equipment side panel; a piece missing required
+ * fields turns it into the warning Card with "Missing …" in the banner.
+ *
+ * Technician: the job's assignees, hidden when the job has none.
+ */
+export function AttributionFields({
+  job,
+  equipmentId,
+  onEquipmentChange,
+  technicianId,
+  onTechnicianChange,
+  mobile,
+  showErrors = false,
+  shortLabels = false,
+}: AttributionFieldsProps) {
   const equipmentPop = useSelectPopover(mobile);
   const techPop = useSelectPopover(mobile);
   const [createOpen, setCreateOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
 
-  // The job's LIVE equipment when Job Details provides it (./lineEquipment).
-  const { equipment: jobEquipment, onCreate, locationLabel } = useLineEquipment(job);
-  // "Add equipment" (Figma 29380-43809): closes the list, opens the
-  // New-equipment form; the created piece joins the job and is selected.
+  const { options, onCreate, onEdit, locationLabel, find } = useLineEquipment(job);
+  const blocked = useAttributionBlocked(job);
+  // "Add equipment": closes the list, opens the New-equipment form; the
+  // created piece is selected and joins the job when the line is saved.
   const openCreate = () => {
     equipmentPop.close();
     setCreateOpen(true);
   };
   const assignees = users.filter((user) => job.assigneeIds?.includes(user.id)).sort((a, b) => a.name.localeCompare(b.name));
-  const equipment = jobEquipment.find((row) => row.id === equipmentId);
+  const picked = find(equipmentId);
+  const recordOf = useEquipmentRecords(job.locationId);
+  const record = picked != null ? recordOf(picked) : undefined;
+  const equipment = picked != null && record != null ? editedRow(picked, record) : picked;
+  const missing = record != null ? missingRequiredEquipmentFields(record) : [];
   const technician = assignees.find((user) => user.id === technicianId);
+  const equipmentFieldLabel = shortLabels ? "Equipment" : "Equipment attribution";
+  const techFieldLabel = shortLabels ? "Technician" : "Technician attribution";
+  // OFF hides the field when the job has none; ON keeps it while the location
+  // has a piece or one can be created. A piece already picked keeps it too.
+  const showEquipment = options.length > 0 || onCreate != null || picked != null;
 
   return (
     <>
-      {jobEquipment.length > 0 && (
-        <>
-          <Input label={shortLabels ? "Equipment" : "Equipment attribution"} labelCondition="optional">
+      {showEquipment && (
+        <div className={styles.attribution}>
+          <Input label={equipmentFieldLabel} labelCondition="optional">
             <SelectField
               value={equipment != null ? equipmentLabel(equipment) : undefined}
               open={equipmentPop.open}
               onClick={(event: MouseEvent<HTMLDivElement>) => equipmentPop.toggle(event.currentTarget)}
               isClearable
               onClear={() => onEquipmentChange(undefined)}
+              isValid={!(showErrors && blocked(equipmentId))}
+              errorMessage="Fill in the missing details"
             />
           </Input>
+          {equipment != null && (
+            <Card
+              padding={4}
+              onClick={() => setPanelOpen(true)}
+              status={missing.length > 0 ? "warning" : undefined}
+              alertRing={missing.length > 0}
+              banner={missing.length > 0 ? { children: missingFieldsText(missing) } : undefined}
+            >
+              <ListItem
+                variant="titleCaption"
+                title={equipmentTitle(equipment)}
+                caption={equipmentCaptionText(equipment)}
+                avatar={missing.length > 0 ? <AvatarWarning size="xl" /> : <EquipmentAvatar equipment={equipment} />}
+                slotRight={<ListItemSlotIcon icon="angle-right" />}
+              />
+            </Card>
+          )}
           <SelectPopoverList
             pop={equipmentPop}
             mobile={mobile}
-            title="Equipment"
+            // The drawer title follows the field label (Figma: "Title: Equipment attribution").
+            title={equipmentFieldLabel}
             // The same footer MenuItem on both breakpoints (the node's two SelectLists).
             footer={
               onCreate != null ? (
@@ -316,7 +424,7 @@ export function AttributionFields({ job, equipmentId, onEquipmentChange, technic
             }
           >
             <SelectListItemGroup>
-              {jobEquipment.map((row) => (
+              {options.map((row) => (
                 <SelectListItem
                   key={row.id}
                   variant="object"
@@ -341,12 +449,32 @@ export function AttributionFields({ job, equipmentId, onEquipmentChange, technic
               breakpoint={mobile ? "mobile" : "desktop"}
             />
           )}
-        </>
+          {/* The Card opens the piece's side panel; its General and Notes forms
+              can fill in the missing fields, which clears the warning. */}
+          {record != null && (
+            <EquipmentPanel
+              open={panelOpen}
+              onClose={() => setPanelOpen(false)}
+              equipment={record}
+              breakpoint={mobile ? "mobile" : "desktop"}
+              onSaveDetails={(edits) => {
+                editEquipmentRecord(record.id, edits);
+                if (picked != null) onEdit?.(editedRow(picked, { ...record, ...edits }));
+              }}
+              onSaveLabels={(labels) =>
+                editEquipmentRecord(record.id, {
+                  labelIds: EQUIPMENT_LABELS.filter((label) => labels.includes(label.name)).map((label) => label.id),
+                })
+              }
+              onSaveNotes={(notes) => editEquipmentRecord(record.id, { notes: notes === "" ? undefined : notes })}
+            />
+          )}
+        </div>
       )}
 
       {assignees.length > 0 && (
         <>
-          <Input label={shortLabels ? "Technician" : "Technician attribution"} labelCondition="optional">
+          <Input label={techFieldLabel} labelCondition="optional">
             <SelectField
               value={technician?.name}
               slotLeft={technician != null ? <AvatarUser size="xs" imageSrc={technician.avatar} /> : undefined}
@@ -356,7 +484,7 @@ export function AttributionFields({ job, equipmentId, onEquipmentChange, technic
               onClear={() => onTechnicianChange(undefined)}
             />
           </Input>
-          <SelectPopoverList pop={techPop} mobile={mobile} title="Assignees">
+          <SelectPopoverList pop={techPop} mobile={mobile} title={techFieldLabel}>
             <SelectListItemGroup>
               {assignees.map((user) => (
                 <SelectListItem

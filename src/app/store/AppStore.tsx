@@ -183,6 +183,12 @@ export interface NewLaborRateInput {
   labels: string[];
   description: string;
   notes: string;
+  /**
+   * A REVIEW item — the one a custom labor line mints when its name matches no
+   * labor rate (production `get_or_create_pricebook_item`, `confirmed=False`).
+   * No creator: the system writes those, not a user.
+   */
+  review?: boolean;
 }
 
 interface AppStoreValue {
@@ -391,7 +397,7 @@ const seedNewTaxRate = (input: NewTaxRateInput, id: string): TaxRateRow => ({
 const seedNewLaborRate = (input: NewLaborRateInput, id: string): LaborRow => ({
   id,
   name: input.name,
-  status: "active",
+  status: input.review ? "review" : "active",
   isActive: true,
   subtypeId: input.subtypeId ?? null,
   description: input.description,
@@ -405,7 +411,7 @@ const seedNewLaborRate = (input: NewLaborRateInput, id: string): LaborRow => ({
   priceAdjustmentPercent: input.percentMarkup,
   labelIds: input.labels.map((name) => LABOR_LABEL_ID_OF.get(name)).filter((value): value is string => value != null),
   createdAt: new Date().toISOString(),
-  createdById: users[0].id,
+  createdById: input.review ? undefined : users[0].id,
   lastModifiedAt: new Date().toISOString(),
   quickbooksAccountId: input.quickbooksAccountId,
   needsSyncing: true,

@@ -284,76 +284,65 @@ function SubStatusDialog({
           </RadioGroup>
         </Input>
         )}
-        {/* The General tab's build (Daniel, 2026-12-03): clickable ListItems
-            with toggles in one body-only DisplayModule, each row its own
-            ItemGroup with the default divider. Billable / travel time only
-            where production allows a sub-status to count time. Last in the
-            form (Daniel, 2026-12-03). */}
+        {/* Clickable ListItems with toggles in one body-only DisplayModule,
+            ONE "separated" ItemGroup (Daniel, 2026-12-24 — the per-row groups
+            left only some rows divided). Billable / travel time only where
+            production allows a sub-status to count time. Last in the form. */}
         <DisplayModule
           variant="bodyOnly"
           bodyPadded={false}
           content={
-            <div className={styles.moduleStack}>
-              <ItemGroup>
-                <ListItem
-                  isClickable
-                  toggle
-                  checked={reasonRequired}
-                  onCheckedChange={setReasonRequired}
-                  variant="titleCaption"
-                  title="Reason required"
-                  caption="A reason must be collected when transitioning to this sub-status"
-                  captionLines="wrap"
-                />
-              </ItemGroup>
+            <ItemGroup separated>
+              <ListItem
+                isClickable
+                toggle
+                checked={reasonRequired}
+                onCheckedChange={setReasonRequired}
+                variant="titleCaption"
+                title="Reason required"
+                caption="A reason must be collected when transitioning to this sub-status"
+                captionLines="wrap"
+              />
               {/* "Default" (Daniel, 2026-12-03) — production's one default
                   completed sub-status, applied when a job is completed. */}
               {kind === "completed" && (
-                <ItemGroup>
-                  <ListItem
-                    isClickable
-                    toggle
-                    checked={isDefault}
-                    onCheckedChange={setIsDefault}
-                    variant="titleCaption"
-                    title="Default"
-                    caption="Sets automatically when completing a job"
-                    captionLines="wrap"
-                  />
-                </ItemGroup>
+                <ListItem
+                  isClickable
+                  toggle
+                  checked={isDefault}
+                  onCheckedChange={setIsDefault}
+                  variant="titleCaption"
+                  title="Default"
+                  caption="Sets automatically when completing a job"
+                  captionLines="wrap"
+                />
               )}
               {kind !== "completed" && (
-                <>
-                  <ItemGroup divider={kind === "active"}>
-                    <ListItem
-                      isClickable
-                      toggle
-                      checked={billableTime}
-                      onCheckedChange={setBillableTime}
-                      variant="titleCaption"
-                      title="Billable time"
-                      caption="Time spent in this sub-status is billable"
-                      captionLines="wrap"
-                    />
-                  </ItemGroup>
-                  {/* Travel time is for ACTIVE only (production; Daniel, 2026-12-03). */}
-                  {kind === "active" && (
-                    <ItemGroup>
-                      <ListItem
-                        isClickable
-                        toggle
-                        checked={travelling}
-                        onCheckedChange={setTravelling}
-                        variant="titleCaption"
-                        title="Travelling time"
-                        caption="Time spent in this sub-status is travel time"
-                        captionLines="wrap"
-                      />
-                    </ItemGroup>
-                  )}
-                </>
+                <ListItem
+                  isClickable
+                  toggle
+                  checked={billableTime}
+                  onCheckedChange={setBillableTime}
+                  variant="titleCaption"
+                  title="Billable time"
+                  caption="Time spent in this sub-status is billable"
+                  captionLines="wrap"
+                />
               )}
-            </div>
+              {/* Travel time is for ACTIVE only (production; Daniel, 2026-12-03). */}
+              {kind === "active" && (
+                <ListItem
+                  isClickable
+                  toggle
+                  checked={travelling}
+                  onCheckedChange={setTravelling}
+                  variant="titleCaption"
+                  title="Travelling time"
+                  caption="Time spent in this sub-status is travel time"
+                  captionLines="wrap"
+                />
+              )}
+            </ItemGroup>
           }
         />
       </Dialog>

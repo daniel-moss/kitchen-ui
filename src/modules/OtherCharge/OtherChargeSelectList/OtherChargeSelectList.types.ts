@@ -21,5 +21,10 @@ export interface OtherChargeSelectListProps {
    */
   onAddCharge?: () => void;
   /** Presentation: "auto" (default) picks the dialog ≥ 1024px, else the drawer. */
+  /**
+   * Show the price and cost on the right of each row. Default true. False when
+   * the user cannot view job financials (Demo setting "View financials").
+   */
+  showPrices?: boolean;
   breakpoint?: "auto" | "desktop" | "mobile";
 }

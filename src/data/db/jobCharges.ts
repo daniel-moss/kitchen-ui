@@ -1,6 +1,7 @@
-import { DISCOUNT_ITEMS, ESTIMATES, LABOR_ITEMS, OTHER_ITEMS, PRODUCT_ITEMS } from "./db";
+import { DISCOUNT_ITEMS, ESTIMATES, LABOR_ITEMS, LOCATIONS, OTHER_ITEMS, PRODUCT_ITEMS } from "./db";
 import { historyOf } from "./jobHistory";
-import { Job, LaborItem } from "./types";
+import { laborOverridesOf, laborPriceSteps, LineModifierPick, originalLaborPricing } from "./linePricing";
+import { Job, LaborItem, PriceStrategy } from "./types";
 import { semanticIcons } from "../../styles/semanticIcons";
 
 // WHAT A JOB COST — its labour, its parts and its fees.
@@ -116,8 +117,24 @@ export interface LaborLine {
   type: "hourly" | "flat";
   /** → LABOR_SUBTYPES. Pre-filled from the rate when it has one. */
   subtypeId: string | null;
-  cost: number;
+  /** Optional on a job line (2026-12-23): null when the cost was cleared. */
+  cost: number | null;
+  /**
+   * The price the line BILLS per unit: the strategy's price, then the
+   * client's general override, then the modifiers (see `linePricing.ts`).
+   */
   price: number;
+  /**
+   * "Price strategy" (2026-12-23). Absent on a line written before it — read
+   * as Manual at `price`.
+   */
+  priceStrategy?: PriceStrategy;
+  /** The Manual price — the field's own value, before the override and the modifiers. */
+  basePrice?: number;
+  fixedMarkup?: number;
+  percentMarkup?: number;
+  /** The modifier options picked on the line — its own copies. */
+  modifierPicks?: LineModifierPick[];
   /** Hourly only: up to 3 decimals, more than 0. */
   hours?: number;
   /** "Service date(s)" — ISO days; the same day when the work took one. */
@@ -239,6 +256,13 @@ const PART_PRODUCT: Record<string, string> = {
   "Door seal": "prod-combi-door-gasket",
   "Fryer filter pads": "prod-fryer-filter-paper",
   "Thermocouple": "prod-thermocouple",
+  "Burner head": "prod-burner-head",
+  "Condenser fan motor": "prod-condenser-fan-motor",
+  "Door assembly": "prod-door-assembly",
+  "Group head gasket": "prod-group-head-gasket",
+  "Rinse-aid line kit": "prod-rinse-aid-kit",
+  "Thermostat": "prod-well-thermostat",
+  "Service parts": "prod-shop-supplies",
 };
 
 const GENERIC_PART: Part = {
@@ -343,18 +367,27 @@ export function chargesOf(job: Job): ChargeGroup[] {
     const hourly = rate.unitType === "hourly";
     const qty = hourly ? hours : 1;
     const description = rate.description !== "" ? rate.description : caption;
+    // Priced like a line added in the form (2026-12-23): the client's
+    // overrides apply, so a Wildwood diagnostic line opens on its own price.
+    const overrides = laborOverridesOf(LOCATIONS.find((row) => row.id === job.locationId)?.clientId, rate);
+    const pricing = originalLaborPricing(rate, overrides);
+    const price = laborPriceSteps(pricing, rate.cost, rate, overrides, []).final;
     return {
       id,
       title: rate.name,
       caption: description,
-      total: money(qty * rate.rate),
-      unit: hourly ? `${money(rate.rate)} × ${qty} hr` : `${money(rate.rate)} × 1`,
+      total: money(qty * price),
+      unit: hourly ? `${money(price)} × ${qty} hr` : `${money(price)} × 1`,
       laborRateId: rate.id,
       labor: {
         type: hourly ? "hourly" : "flat",
         subtypeId: rate.subtypeId ?? null,
         cost: rate.cost,
-        price: rate.rate,
+        price,
+        priceStrategy: pricing.strategy,
+        basePrice: pricing.price,
+        fixedMarkup: pricing.fixedMarkup,
+        percentMarkup: pricing.percentMarkup,
         hours: hourly ? qty : undefined,
         // Pre-selected from "Scheduled for": start and end on the same day.
         serviceStart: job.scheduledFor ?? null,

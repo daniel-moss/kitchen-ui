@@ -1,4 +1,5 @@
-import { COMPANY, OTHER_SUBTYPES } from "../../../../data/db";
+import { useState } from "react";
+import { canViewJobFinancials, COMPANY, OTHER_SUBTYPES } from "../../../../data/db";
 import type { ChargeItem, OtherLine } from "../../../../data/db";
 import { isBlank, numberOf } from "../../../Product/NewProductForm/productRules";
 import { SubtypeField } from "../../../shared/pricebookFields";
@@ -55,8 +56,8 @@ export const otherLineOf = (values: OtherValues): OtherLine => ({
 
 /** What blocks the pricing inputs from saving. */
 export function otherProblems(values: OtherValues) {
-  const missingCost = isBlank(values.cost);
-  const missingPrice = isBlank(values.price);
+  const missingCost = canViewJobFinancials() && isBlank(values.cost);
+  const missingPrice = canViewJobFinancials() && isBlank(values.price);
   const missingQuantity = isBlank(values.quantity);
   const zeroQuantity = !missingQuantity && numberOf(values.quantity) <= 0;
   return { missingCost, missingPrice, missingQuantity, zeroQuantity, pricing: missingCost || missingPrice || missingQuantity || zeroQuantity };
@@ -102,37 +103,51 @@ interface PricingFieldsProps extends FieldsProps {
 /** Cost + Price + Quantity. */
 export function OtherPricingFields({ charge, values, set, showErrors, costChanged, onCostChanged }: PricingFieldsProps) {
   const problems = otherProblems(values);
+  // The Quantity field has lost the focus once: from then on a 0 shows its error.
+  const [quantityBlurred, setQuantityBlurred] = useState(false);
   const costMismatch = costChanged && !problems.missingCost && numberOf(values.cost) !== charge.cost;
   const belowCost = !problems.missingCost && !problems.missingPrice && numberOf(values.price) < numberOf(values.cost);
 
+  // Hidden when the user cannot view job financials (Demo setting "View
+  // financials", production `cannot_view_job_financials`): the money inputs
+  // are not drawn, so they cannot block the save either (the problems skip
+  // them). Hours and Quantity stay.
+  const financials = canViewJobFinancials();
+
   return (
     <>
-      <MoneyInput
-        label="Cost"
-        value={values.cost}
-        onChange={(cost) => {
-          if (cost !== values.cost) onCostChanged();
-          set({ cost });
-        }}
-        isValid={!(showErrors && problems.missingCost)}
-        helpText={costMismatch ? costMismatchHelp() : undefined}
-        helpTextStatus="info"
-      />
+      {financials && (
+        <MoneyInput
+          label="Cost"
+          value={values.cost}
+          onChange={(cost) => {
+            if (cost !== values.cost) onCostChanged();
+            set({ cost });
+          }}
+          isValid={!(showErrors && problems.missingCost)}
+          helpText={costMismatch ? costMismatchHelp() : undefined}
+          helpTextStatus="info"
+        />
+      )}
 
-      <MoneyInput
-        label="Price"
-        value={values.price}
-        onChange={(price) => set({ price })}
-        isValid={!(showErrors && problems.missingPrice)}
-        helpText={belowCost ? "Less than cost" : undefined}
-        helpTextStatus="warning"
-      />
+      {financials && (
+        <MoneyInput
+          label="Price"
+          value={values.price}
+          onChange={(price) => set({ price })}
+          isValid={!(showErrors && problems.missingPrice)}
+          helpText={belowCost ? "Less than cost" : undefined}
+          helpTextStatus="warning"
+        />
+      )}
 
       <NumberInput
         label="Quantity"
         value={values.quantity}
         onChange={(quantity) => set({ quantity })}
-        isValid={!(showErrors && (problems.missingQuantity || problems.zeroQuantity))}
+        onBlur={() => setQuantityBlurred(true)}
+        // "0 Value — validates when the field loses the focus"; missing — on submit (Daniel, 2026-12-25: same as Hours).
+        isValid={!((showErrors || quantityBlurred) && problems.zeroQuantity) && !(showErrors && problems.missingQuantity)}
         errorMessage={problems.zeroQuantity ? "Must be greater than 0" : undefined}
       />
     </>

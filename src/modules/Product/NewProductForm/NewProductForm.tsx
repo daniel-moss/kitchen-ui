@@ -7,6 +7,7 @@ import Input from "../../../components/Input/Input";
 import PopoverFooter from "../../../components/Popover/PopoverFooter";
 import RadioGroup from "../../../components/Radio/RadioGroup";
 import RadioItem from "../../../components/Radio/RadioItem";
+import StockTypeField from "./StockTypeField";
 import { toast } from "../../../components/Toast/Toaster";
 import useIsDesktop from "../../../hooks/useIsDesktop";
 import PricebookEntryPrompt, { entryPromptReason } from "../../shared/PricebookEntryPrompt";
@@ -34,10 +35,11 @@ import styles from "./NewProductForm.module.scss";
 // only the fields the user must fill in, and a required field with only one
 // option read-only, with that option selected.
 //
-// Stock type (Product → Fields → Stock Type 3167-33088): pre-selected from the
-// company setting; with no active inventory location it is locked on
-// Non-inventory with "No active inventory locations", which wins over the
-// company default. The stock levels per location are no longer set here —
+// Stock type (Product → Fields → Stock Type 3167-33088, the shared
+// StockTypeField): pre-selected from the company setting; with no active
+// inventory location it is Non-inventory with Inventory disabled, which wins
+// over the company default; Inventory shows the "can't be switched back"
+// warning. The stock levels per location are no longer set here —
 // they move to the product side panel's "Inventory levels" tab.
 //
 // The two inventory accounts (Cost of goods, Inventory asset) show only while
@@ -308,25 +310,7 @@ export default function NewProductForm({
         {/* Only when the company has inventory. "Pre-selected based on a
             service company settings on Django." */}
         {inventory != null && (
-          <Input label="Stock type" helpText={noActiveLocations ? "No active inventory locations" : undefined}>
-            <RadioGroup
-              orientation="vertical"
-              value={trackInventory ? "inventory" : "nonInventory"}
-              onChange={(value) => setTrackInventory(value === "inventory")}
-            >
-              <RadioItem value="nonInventory" label="Non-inventory" caption="Stock isn't tracked" readOnly={noActiveLocations} />
-              <RadioItem
-                value="inventory"
-                label="Inventory"
-                caption={
-                  noActiveLocations
-                    ? "Add an inventory location first. Contact Roopairs support."
-                    : "Stock is tracked at each location and updates with jobs and purchase orders"
-                }
-                readOnly={noActiveLocations}
-              />
-            </RadioGroup>
-          </Input>
+          <StockTypeField trackInventory={trackInventory} onChange={setTrackInventory} noActiveLocations={noActiveLocations} />
         )}
 
         {/* QuickBooks Desktop with the "Detailed Split" line-item setup only. */}

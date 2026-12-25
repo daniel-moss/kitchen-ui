@@ -442,7 +442,15 @@ export const InventoryHistoryHiddenDocuments: Story = {
  * chips only show while "Barcode or QR code" is empty. Click a chip to fill the
  * field; clear it to bring them back.
  */
-const CodeSuggestionsDemo = ({ productId, breakpoint }: { productId: string; breakpoint: "desktop" | "mobile" }) => {
+const CodeSuggestionsDemo = ({
+  productId,
+  breakpoint,
+  noActiveLocations = false,
+}: {
+  productId: string;
+  breakpoint: "desktop" | "mobile";
+  noActiveLocations?: boolean;
+}) => {
   const product = productItemById(productId)!;
   // Opened after mount: a Dialog that STARTS open skips its enter transition and stays hidden.
   const [open, setOpen] = useState(false);
@@ -459,6 +467,7 @@ const CodeSuggestionsDemo = ({ productId, breakpoint }: { productId: string; bre
         existingNames={pricebookNames()}
         registeredBarcodes={barcodeOwnersExcept(product.id)}
         codeSuggestions={codeSuggestionsOf(catalogLinksOf(product.id))}
+        noActiveLocations={noActiveLocations}
         simulatedScanner
         onSave={() => setOpen(false)}
         breakpoint={breakpoint}
@@ -505,6 +514,29 @@ export const CodeSuggestionsMobile: Story = {
       <CodeSuggestionsDemo productId="prod-condenser-fan-blade" breakpoint="mobile" />
     </DeviceFrame>
   ),
+};
+
+// ---- "Stock type" (Figma 3167-33088, 2026-12-22) ---------------------------
+
+/** Saved as Inventory: Non-inventory is disabled, for every company. */
+export const StockTypeLocked: Story = {
+  name: '"General" Form — Stock Type Locked',
+  parameters: { layout: "centered" },
+  render: () => <CodeSuggestionsDemo productId="prod-defrost-timer" breakpoint="desktop" />,
+};
+
+/** Saved as Non-inventory: pick Inventory and the warning shows; pick Non-inventory again and it goes. */
+export const StockTypeWarning: Story = {
+  name: '"General" Form — Stock Type Warning',
+  parameters: { layout: "centered" },
+  render: () => <CodeSuggestionsDemo productId="prod-door-gasket-48" breakpoint="desktop" />,
+};
+
+/** No active inventory location: Inventory is disabled — but a product saved as Inventory stays locked instead. */
+export const StockTypeNoLocations: Story = {
+  name: '"General" Form — Stock Type No Locations',
+  parameters: { layout: "centered" },
+  render: () => <CodeSuggestionsDemo productId="prod-door-gasket-48" breakpoint="desktop" noActiveLocations />,
 };
 
 /** The demo company's 5 locations: ONE list, no group, no search. */

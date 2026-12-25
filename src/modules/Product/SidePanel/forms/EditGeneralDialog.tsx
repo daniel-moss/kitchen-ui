@@ -7,6 +7,7 @@ import Dialog from "../../../../components/Dialog/Dialog";
 import TextField from "../../../../components/Fields/TextField/TextField";
 import IconButton from "../../../../components/IconButton/IconButton";
 import Input from "../../../../components/Input/Input";
+import StockTypeField from "../../NewProductForm/StockTypeField";
 import PopoverFooter from "../../../../components/Popover/PopoverFooter";
 import RadioGroup from "../../../../components/Radio/RadioGroup";
 import RadioItem from "../../../../components/Radio/RadioItem";
@@ -39,7 +40,8 @@ import { PricebookName } from "../../../shared/pricebookNames";
 //                         While empty, the product's catalog codes show as
 //                         chips below (CodeSuggestions, Figma 3167-27861).
 //   Stock type            "Only shown if the feature is enabled in a service
-//                         company settings (Django)."
+//                         company settings (Django)." The shared StockTypeField:
+//                         a product SAVED as Inventory is locked (2026-12-22).
 //
 // Save "applies the changes, closes the Dialog, triggers the Toast"
 // ('"General" module updated', 3167-22892).
@@ -54,6 +56,8 @@ interface EditGeneralDialogProps {
   codeSuggestions?: CodeSuggestion[];
   requireSubtypes?: boolean;
   hasInventory?: boolean;
+  /** No active inventory location — Stock type's "no locations" state. */
+  noActiveLocations?: boolean;
   simulatedScanner?: boolean;
   /** Return `false` to say the save FAILED: the error toast shows and the form stays open. */
   onSave: (edits: ProductGeneral) => void | boolean | Promise<void | boolean>;
@@ -69,6 +73,7 @@ export default function EditGeneralDialog({
   codeSuggestions = [],
   requireSubtypes = false,
   hasInventory = true,
+  noActiveLocations = false,
   simulatedScanner = false,
   onSave,
   breakpoint = "auto",
@@ -243,20 +248,12 @@ export default function EditGeneralDialog({
           </Input>
 
           {hasInventory && (
-            <Input label="Stock type">
-              <RadioGroup
-                orientation="vertical"
-                value={trackInventory ? "inventory" : "nonInventory"}
-                onChange={(value) => setTrackInventory(value === "inventory")}
-              >
-                <RadioItem value="nonInventory" label="Non-inventory" caption="Stock isn't tracked" />
-                <RadioItem
-                  value="inventory"
-                  label="Inventory"
-                  caption="Stock is tracked at each location and updates with jobs and purchase orders"
-                />
-              </RadioGroup>
-            </Input>
+            <StockTypeField
+              trackInventory={trackInventory}
+              onChange={setTrackInventory}
+              savedAsInventory={product.trackInventory}
+              noActiveLocations={noActiveLocations}
+            />
           )}
         </div>
       </Dialog>

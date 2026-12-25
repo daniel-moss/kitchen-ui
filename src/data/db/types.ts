@@ -1883,7 +1883,28 @@ export interface ViewerPermissions {
   invoices: Record<PermissionAction, PermissionLevel>;
   pricebook: Record<PermissionAction, PermissionLevel>;
   vendors: Record<PermissionAction, PermissionLevel>;
+  /**
+   * Production's "Equipment" permission. The Demo reads only "List": below
+   * Restricted, a job line's "Equipment attribution" falls back to the OFF
+   * behavior of `featureOpenEquipmentAttributionEnabled` (2026-12-24).
+   */
+  equipment: Record<PermissionAction, PermissionLevel>;
 }
+
+/**
+ * The equipment fields a company can REQUIRE (production
+ * `Equipment.REQUIRABLE_FIELDS`) — only the ones the demo equipment carries.
+ * Production also allows asset tag, data plate photo, manufacture date,
+ * refrigerant type, fuel type, voltage, phase, ownership type and condition.
+ */
+export type RequirableEquipmentField =
+  | "type"
+  | "manufacturer"
+  | "modelNumber"
+  | "serialNumber"
+  | "physicalLocation"
+  | "installationDate"
+  | "notes";
 
 /**
  * A member's special flags — production `UserPermissions` "Special Flags", the
@@ -1898,6 +1919,16 @@ export interface PermissionFlags {
    * value, but not changeable. The server does not check it: it is a UI rule.
    */
   canClassifySubtypes: boolean;
+  /**
+   * Production `cannot_view_job_financials`, INVERTED so true means allowed
+   * (default false there = allowed here). Off, JOBS hide their money: the line
+   * forms' Cost / Price / Discount inputs, the picker prices, the charge rows'
+   * amounts and values, the type totals, Subtotal, Profitability, and the
+   * Related rows to estimates, invoices and purchase orders. Hours and
+   * quantities stay. Estimates, invoices and the pricebook are not affected.
+   * The server does not check it: it is a UI rule (Daniel, 2026-12-23).
+   */
+  canViewJobFinancials: boolean;
 }
 
 export interface CompanySettings {
@@ -1964,6 +1995,22 @@ export interface CompanySettings {
    * when the company has any for it. Off, no status asks for one.
    */
   featureCustomSubStatusesEnabled: boolean;
+  /**
+   * Production `feature_open_equipment_attribution_enabled` (Django: Service
+   * company → Feature Flags; ROO-4956/4957, Dec 2026). Off: a line's "Equipment
+   * attribution" lists only the equipment on its job. On: it searches all
+   * equipment at the service location and can create new equipment; picked
+   * equipment joins the job when the LINE is saved (2026-12-24: the Demo's
+   * line forms read it; a viewer with Equipment List below Restricted gets the
+   * Off behavior).
+   */
+  featureOpenEquipmentAttributionEnabled: boolean;
+  /**
+   * Production `required_equipment_fields` (ROO-4523): the fields every piece
+   * of equipment must have. A job line cannot ADD a piece that misses one to
+   * its job; a piece already on the job only shows the warning.
+   */
+  requiredEquipmentFields: RequirableEquipmentField[];
   /**
    * The company's sub-statuses themselves (Daniel, 2026-11-14) — the rows of
    * production `JobSubStatus`, each with its own reason rules. Starts as the

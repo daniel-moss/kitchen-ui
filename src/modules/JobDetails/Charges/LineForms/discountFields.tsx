@@ -1,4 +1,5 @@
-import { COMPANY, DISCOUNT_SUBTYPES } from "../../../../data/db";
+import { useState } from "react";
+import { canViewJobFinancials, COMPANY, DISCOUNT_SUBTYPES } from "../../../../data/db";
 import type { ChargeItem, DiscountLine } from "../../../../data/db";
 import { isBlank, numberOf } from "../../../Product/NewProductForm/productRules";
 import { SubtypeField } from "../../../shared/pricebookFields";
@@ -56,7 +57,7 @@ export const discountLineOf = (values: DiscountValues): DiscountLine => ({
 
 /** What blocks the pricing inputs from saving. */
 export function discountProblems(values: DiscountValues) {
-  const missingDiscount = isBlank(values.discount);
+  const missingDiscount = canViewJobFinancials() && isBlank(values.discount);
   const missingQuantity = isBlank(values.quantity);
   const zeroQuantity = !missingQuantity && numberOf(values.quantity) <= 0;
   return { missingDiscount, missingQuantity, zeroQuantity, pricing: missingDiscount || missingQuantity || zeroQuantity };
@@ -95,21 +96,33 @@ export function DiscountGeneralFields({
 /** Discount + Quantity. */
 export function DiscountPricingFields({ values, set, showErrors }: FieldsProps) {
   const problems = discountProblems(values);
+  // The Quantity field has lost the focus once: from then on a 0 shows its error.
+  const [quantityBlurred, setQuantityBlurred] = useState(false);
+  // Hidden when the user cannot view job financials (Demo setting "View
+  // financials", production `cannot_view_job_financials`): the money inputs
+  // are not drawn, so they cannot block the save either (the problems skip
+  // them). Hours and Quantity stay.
+  const financials = canViewJobFinancials();
+
   return (
     <>
-      <MoneyInput
-        label="Discount"
-        value={values.discount}
-        onChange={(discount) => set({ discount })}
-        prefix="−$"
-        isValid={!(showErrors && problems.missingDiscount)}
-      />
+      {financials && (
+        <MoneyInput
+          label="Discount"
+          value={values.discount}
+          onChange={(discount) => set({ discount })}
+          prefix="−$"
+          isValid={!(showErrors && problems.missingDiscount)}
+        />
+      )}
 
       <NumberInput
         label="Quantity"
         value={values.quantity}
         onChange={(quantity) => set({ quantity })}
-        isValid={!(showErrors && (problems.missingQuantity || problems.zeroQuantity))}
+        onBlur={() => setQuantityBlurred(true)}
+        // "0 Value — validates when the field loses the focus"; missing — on submit (Daniel, 2026-12-25: same as Hours).
+        isValid={!((showErrors || quantityBlurred) && problems.zeroQuantity) && !(showErrors && problems.missingQuantity)}
         errorMessage={problems.zeroQuantity ? "Must be greater than 0" : undefined}
       />
     </>
